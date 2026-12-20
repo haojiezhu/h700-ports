@@ -1,0 +1,15 @@
+--- a/src/JSystem/J3DGraphBase/J3DShape.cpp
++++ b/src/JSystem/J3DGraphBase/J3DShape.cpp
+@@ -1,3 +1,4 @@
+ #include "JSystem/J3DGraphBase/J3DShape.hpp"
++#include "compat/native_j3d_shape.hpp"
+ #include "JSystem/J3DGraphBase/J3DGD.hpp"
+ #include "JSystem/J3DGraphBase/J3DPacket.hpp"
+@@ -123,6 +124,5 @@
+ 
+ static void J3DLoadArrayBasePtr(GXAttr attr, void* data) {
+-    u32 idx = (attr == GX_VA_NBT) ? 1 : (attr - GX_VA_POS);
+-    J3DLoadCPCmd(0xA0 + idx, ((uintptr_t)data & 0x7FFFFFFF));
++    galaxy::compat::load_j3d_array_base(attr, data);
+ }
+ 

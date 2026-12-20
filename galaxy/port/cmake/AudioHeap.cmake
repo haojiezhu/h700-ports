@@ -1,0 +1,16 @@
+add_library(petari_native_audio_heap STATIC
+    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASHeapCtrl.cpp"
+    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JAIStreamDataMgr.cpp")
+target_link_libraries(petari_native_audio_heap PUBLIC petari_native_audio_pools)
+target_compile_options(petari_native_audio_heap PRIVATE -ffunction-sections -fdata-sections)
+if(BUILD_TESTING)
+    add_executable(petari_audio_heap_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/audio_heap_tests.cpp")
+    target_link_libraries(petari_audio_heap_test PRIVATE petari_native_audio_heap)
+    if(APPLE)
+        target_link_options(petari_audio_heap_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(petari_audio_heap_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME petari_audio_heap COMMAND petari_audio_heap_test)
+    set_tests_properties(petari_audio_heap PROPERTIES TIMEOUT 10)
+endif()

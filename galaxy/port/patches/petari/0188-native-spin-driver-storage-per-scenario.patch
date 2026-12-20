@@ -1,0 +1,45 @@
+--- a/include/Game/System/SpinDriverPathStorage.hpp
++++ b/include/Game/System/SpinDriverPathStorage.hpp
+@@ -59,6 +59,7 @@
+     /* 0x00 */ SpinDriverPathStorageScenario* mScenarioStorage;
+     /* 0x04 */ s32 mNumScenarios;
+     /* 0x08 */ const char* mGalaxyName;
++    s32 mNumStorage;
+ };
+ 
+ // NOTE/TODO: This dummy is here to ensure vtable alignment in GameDataAllGalaxyStorage.
+--- a/src/Game/System/SpinDriverPathStorage.cpp
++++ b/src/Game/System/SpinDriverPathStorage.cpp
+@@ -2,6 +2,7 @@
+ #include "Game/System/GalaxyStatusAccessor.hpp"
+ #include "Game/System/ScenarioDataParser.hpp"
+ #include "Game/Util/HashUtil.hpp"
++#include "Game/Util/JMapInfo.hpp"
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
+ #include <JSystem/JSupport/JSUMemoryInputStream.hpp>
+@@ -196,16 +197,21 @@
+ }
+ 
+ SpinDriverPathStorageGalaxy::SpinDriverPathStorageGalaxy(const GalaxyStatusAccessor& rAccessor)
+-    : mScenarioStorage(nullptr), mNumScenarios(0), mGalaxyName(nullptr) {
++    : mScenarioStorage(nullptr), mNumScenarios(0), mGalaxyName(nullptr), mNumStorage(0) {
+     s32 numScenarios = rAccessor.getScenarioNum();
+-    mScenarioStorage = new SpinDriverPathStorageScenario[rAccessor.getScenarioNum()];
++    // getScenarioStorage indexes by scenario number, but the count skips hidden stars, so a
++    // star after a hidden one (Battlerock's sixth after its hidden fourth) indexed past the
++    // array on the console. Every entry gets storage; saves keep the visible count.
++    const s32 numEntries = rAccessor.mScenarioData->mScenarioData->getNumEntries();
++    mNumStorage = numEntries > numScenarios ? numEntries : numScenarios;
++    mScenarioStorage = new SpinDriverPathStorageScenario[mNumStorage];
+     mNumScenarios = numScenarios;
+     mGalaxyName = rAccessor.getName();
+     resetAllData();
+ }
+ 
+ void SpinDriverPathStorageGalaxy::resetAllData() {
+-    for (s32 idx = 0; idx < mNumScenarios; idx++) {
++    for (s32 idx = 0; idx < mNumStorage; idx++) {
+         mScenarioStorage[idx].resetAllData();
+     }
+ }

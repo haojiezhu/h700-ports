@@ -1,0 +1,32 @@
+--- a/src/RVL_SDK/gx/GXTransform.c
++++ b/src/RVL_SDK/gx/GXTransform.c
+@@ -219,7 +219,9 @@
+ void GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
+ #if defined(GALAXY_NATIVE_GX)
+     if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(mtx && id <= 61) || !galaxy_gx_finite(&mtx[0][0],12)) return;
++    // Matrix memory takes any float bits. A degenerate particle can load NaN here;
++    // the console keeps it and its vertices clip.
++    if (!galaxy_gx_state_check(mtx && id <= 61)) return;
+ #endif
+     u32 reg, addr;
+ 
+@@ -233,7 +235,7 @@
+ void GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
+ #if defined(GALAXY_NATIVE_GX)
+     if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(mtx && id <= 29) || !galaxy_gx_finite(&mtx[0][0],12)) return;
++    if (!galaxy_gx_state_check(mtx && id <= 29)) return;
+ #endif
+     u32 reg, addr;
+ 
+@@ -259,8 +261,7 @@
+ #if defined(GALAXY_NATIVE_GX)
+     if (!galaxy_gx_sdk_guard()) return;
+     if (!galaxy_gx_state_check(mtx && (unsigned)type <= GX_MTX2x4 &&
+-        (id < GX_PTTEXMTX0 ? id <= (type == GX_MTX2x4 ? 62u : 61u) : id - GX_PTTEXMTX0 <= (type == GX_MTX2x4 ? 62u : 61u))) ||
+-        !galaxy_gx_finite(&mtx[0][0],type == GX_MTX2x4 ? 8 : 12)) return;
++        (id < GX_PTTEXMTX0 ? id <= (type == GX_MTX2x4 ? 62u : 61u) : id - GX_PTTEXMTX0 <= (type == GX_MTX2x4 ? 62u : 61u)))) return;
+ #endif
+     u32 reg;
+     u32 addr;

@@ -1,0 +1,44 @@
+--- a/src/Game/System/ResourceHolder.cpp
++++ b/src/Game/System/ResourceHolder.cpp
+@@ -1,4 +1,6 @@
+ #include "Game/System/ResourceHolder.hpp"
++#include "compat/native_bti.hpp"
++#include "compat/native_archive.hpp"
+ #include "Game/Animation/MaterialAnmBuffer.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/ModelUtil.hpp"
+@@ -242,6 +244,12 @@
+         return mModelResTable->add(pName, modelData, true);
+     }
+ 
++    if (strstr(pName, ".bti") != nullptr) {
++        const auto* texture = galaxy::compat::load_native_bti(
++            galaxy::assets::ByteView(pData, galaxy::compat::resolve_native_resource_size(pData)), mHeap);
++        return mFileInfoTable->add(pName, const_cast<ResTIMG*>(texture), false);
++    }
++
+     return mFileInfoTable->add(pName, pData, false);
+ }
+ 
+--- a/src/Game/Util/ObjUtil.cpp
++++ b/src/Game/Util/ObjUtil.cpp
+@@ -1,6 +1,3 @@
+-#ifndef __MWERKS__
+-#include "compat/native_bti.hpp"
+-#endif
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Camera/CameraDirector.hpp"
+ #include "Game/Camera/CameraShaker.hpp"
+@@ -526,11 +523,7 @@
+ }
+ 
+ const ResTIMG* MR::loadTexFromArc(const char* pArchive, const char* pFile) {
+-#ifdef __MWERKS__
+-    return static_cast< const ResTIMG* >(loadResourceFromArc(pArchive, pFile));
+-#else
+-    return galaxy::compat::load_native_bti(loadResourceFromArc(pArchive, pFile));
+-#endif
++    return static_cast<const ResTIMG*>(loadResourceFromArc(pArchive, pFile));
+ }
+ 
+ const ResTIMG* MR::loadTexFromArc(const char* pArchive) {

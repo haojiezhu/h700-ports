@@ -1,0 +1,66 @@
+--- a/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp
++++ b/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp
+@@ -1,4 +1,5 @@
+ #include "JSystem/J3DGraphBase/J3DShapeMtx.hpp"
++#include <cstring>
+ #include "JSystem/J3DGraphAnimator/J3DModel.hpp"
+ #include "JSystem/J3DGraphAnimator/J3DModelData.hpp"
+ #include "JSystem/J3DGraphBase/J3DMatBlock.hpp"
+@@ -545,6 +546,10 @@
+         psq_st fr1, 0x18(destination), 0, 0
+         stfs fr0, 0x20(destination)
+     }
++#else
++    Mtx33 values;
++    memcpy(values, src, sizeof(values));
++    memcpy(dst, values, sizeof(values));
+ #endif
+ }
+ 
+@@ -565,5 +570,12 @@
+         psq_st u, 24(dst), 0, 0
+         stfs v, 32(dst)
+     }
++#else
++    const Mtx33 values = {
++        {src[0][0], src[0][1], src[0][2]},
++        {src[1][0], src[1][1], src[1][2]},
++        {src[2][0], src[2][1], src[2][2]}
++    };
++    memcpy(dst, values, sizeof(values));
+ #endif
+ }
+--- a/src/JSystem/J3DGraphBase/J3DStruct.cpp
++++ b/src/JSystem/J3DGraphBase/J3DStruct.cpp
+@@ -25,6 +25,10 @@
+     ;
+     mEffectMtx[3][2] = kIdentityZero;
+     mEffectMtx[3][3] = kIdentityW;
++#else
++    JMath::gekko_ps_copy12(&mEffectMtx, param_0);
++    mEffectMtx[3][0] = mEffectMtx[3][1] = mEffectMtx[3][2] = 0.0f;
++    mEffectMtx[3][3] = 1.0f;
+ #endif
+ }
+ 
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DDrawBuffer.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DDrawBuffer.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <revolution.h>
++#include <cmath>
+ 
+ class J3DDrawBuffer;
+ class J3DPacket;
+@@ -30,6 +31,10 @@
+     // clang-format on
+ 
+     return out;
++#else
++    const f32 first = m[2][0] * v.x;
++    const f32 second = m[2][1] * v.y;
++    return std::fma(m[2][2], v.z, first) + (m[2][3] + second);
+ #endif
+ }
+ 

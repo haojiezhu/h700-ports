@@ -1,0 +1,7 @@
+--- a/include/Game/System/BinaryDataChunkHolder.hpp
++++ b/include/Game/System/BinaryDataChunkHolder.hpp
+@@ -27,3 +27,3 @@
+     /* 0x08 */ u32 mChunkSize;
+-    /* 0x0C */ void* mData;
++    /* 0x0C */ u8 mData[1];
+ };

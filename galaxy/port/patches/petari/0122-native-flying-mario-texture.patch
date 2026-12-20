@@ -1,0 +1,46 @@
+--- a/include/Game/Player/MarioFoo.hpp
++++ b/include/Game/Player/MarioFoo.hpp
+@@ -6,6 +6,7 @@
+ class MarioActor;
+ class AreaObj;
+ class JUTTexture;
++class JKRHeap;
+ 
+ class MarioFoo : public MarioState {
+ public:
+@@ -13,6 +14,7 @@
+ 
+     virtual f32 getStickY() const;
+     virtual void init();
++    void initTexture(JKRHeap*);
+     virtual bool start();
+     virtual bool close();
+     virtual bool update();
+--- a/src/Game/Player/MarioFoo.cpp
++++ b/src/Game/Player/MarioFoo.cpp
+@@ -12,6 +12,10 @@
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/ModelUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include "compat/native_heap.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
+ #include "Game/Util/MtxUtil.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ 
+@@ -114,6 +118,14 @@
+ }
+ 
+ void MarioFoo::init() {
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(this, &MarioFoo::initTexture, JKRHeap::getCurrentHeap()), "initFlyingMarioTexture")) {
++        MR::waitForEndFunctionAsyncExecute("initFlyingMarioTexture");
++    }
++}
++
++void MarioFoo::initTexture(JKRHeap* heap) {
++    galaxy::compat::HeapAllocationScope allocation(heap);
+     _6B8 = new JUTTexture(MR::getTexture(MR::getModelResourceHolder(mActor), "FooLine.bti"), 0);
+ }
+ 

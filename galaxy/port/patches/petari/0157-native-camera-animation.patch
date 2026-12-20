@@ -1,0 +1,56 @@
+--- a/src/Game/Camera/CameraAnim.cpp
++++ b/src/Game/Camera/CameraAnim.cpp
+@@ -1,4 +1,6 @@
+ #include "Game/Camera/CameraAnim.hpp"
++#include "compat/native_camera_animation.hpp"
++#include "compat/native_archive.hpp"
+ #include "Game/Camera/CamTranslatorAnim.hpp"
+ #include "Game/Camera/CameraLocalUtil.hpp"
+ #include "Game/Camera/CameraTargetObj.hpp"
+@@ -108,7 +110,7 @@
+         }
+     }
+ 
+-    return low - 1;
++    return low == 0 ? 0 : (low >= count ? count - 2 : low - 1);
+ }
+ 
+ f32 KeyCamAnmDataAccessor::get3f(f32 key, u32 offset, u32 count) const {
+@@ -197,22 +199,8 @@
+         return 0;
+     }
+ 
+-    CanmFileHeader* pHeader = reinterpret_cast< CanmFileHeader* >(pFile);
+-
+-    if (pHeader->mMagic[0] != 'A' || pHeader->mMagic[1] != 'N' || pHeader->mMagic[2] != 'D' || pHeader->mMagic[3] != 'O') {
+-        return 0;
+-    }
+-
+-    if ((pHeader->mType[0] != 'C' || pHeader->mType[1] != 'A' || pHeader->mType[2] != 'N' || pHeader->mType[3] != 'M') &&
+-        (pHeader->mType[0] != 'C' || pHeader->mType[1] != 'K' || pHeader->mType[2] != 'A' || pHeader->mType[3] != 'N')) {
+-        return 0;
+-    }
+-
+-    if (pHeader->_8 == 0) {
+-        return 0;
+-    }
+-
+-    return pHeader->mNrFrames;
++    return galaxy::compat::native_camera_animation_frames(
++        {pFile, galaxy::compat::resolve_native_resource_size(pFile)});
+ }
+ 
+ CamTranslatorBase* CameraAnim::createTranslator() {
+@@ -220,9 +208,11 @@
+ }
+ 
+ bool CameraAnim::loadBin(u8* pFile) {
++    // Native byte order in place, marked "ANDN"; a copy per load filled the solid scene heap.
++    pFile = galaxy::compat::native_camera_animation(pFile, galaxy::compat::resolve_native_resource_size(pFile));
+     CanmFileHeader* pHeader = reinterpret_cast< CanmFileHeader* >(pFile);
+ 
+-    if (pHeader->mMagic[0] != 'A' || pHeader->mMagic[1] != 'N' || pHeader->mMagic[2] != 'D' || pHeader->mMagic[3] != 'O') {
++    if (pHeader->mMagic[0] != 'A' || pHeader->mMagic[1] != 'N' || pHeader->mMagic[2] != 'D' || pHeader->mMagic[3] != 'N') {
+         return false;
+     }
+ 

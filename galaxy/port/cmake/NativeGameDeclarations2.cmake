@@ -1,0 +1,21 @@
+add_library(petari_native_game_declarations2 OBJECT
+    "${PETARI_SOURCE_DIR}/src/Game/AreaObj/AreaObj.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/AudioLib/AudBgmSetting.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/AudioLib/AudParams.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Boss/Dodoryu.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Boss/TripodBossKillerGeneraterCircle.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Demo/DemoStartRequestHolder.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/GameAudio/AudStageBgmTable.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/GameAudio/AudStageBgmWrap.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Map/Butterfly.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Map/WaterPlant.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/MapObj/MapPartsBreaker.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/NPC/TalkBalloon.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/NWC24/NWC24Messenger.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Player/MarioSwim.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Scene/SceneNameObjListExecutor.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/System/GameDataHolder.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Util/DemoUtil.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Util/LayoutUtil.cpp"
+)
+target_link_libraries(petari_native_game_declarations2 PRIVATE petari_headers galaxy_native_gx_sdk)

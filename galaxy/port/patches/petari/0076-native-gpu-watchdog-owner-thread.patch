@@ -1,0 +1,43 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -1,3 +1,5 @@
++#include "platform/native_alarm.hpp"
++#include "graphics/native_gx_writer.h"
+ #include "platform/native_video.hpp"
+ #include "Game/System/MainLoopFramework.hpp"
+ #include "Game/System/DrawSyncManager.hpp"
+@@ -454,6 +456,7 @@
+         }
+     }
+ 
++#ifdef __MWERKS__
+     void waitDrawDoneAndSetAlarm() {
+         MainLoopFrameworkAlarm alarm;
+         {
+@@ -471,8 +474,17 @@
+             MainLoopFrameworkAlarm::sList.remove(&alarm.mLink);
+         }
+     }
++#else
++    void waitDrawDoneAndSetAlarm() {
++        const OSTime timeout = static_cast<OSTime>(OS_BUS_CLOCK / 8);
++        galaxy::platform::ScopedAlarm watchdog(timeout, &handleGXAbortAlarm);
++        GXDrawDone();
++        DrawSyncManager::resetIfAborted();
++    }
++#endif
+ 
+     void handleGXAbortAlarm(OSAlarm* alarm, OSContext* context) {
++#ifdef __MWERKS__
+         u32 ras_busy2, clocks2, xf_wait_in2, xf_wait_out2;
+         u32 ras_busy, clocks, xf_wait_in, xf_wait_out;
+         GXReadXfRasMetric(&xf_wait_in, &xf_wait_out, &ras_busy, &clocks);
+@@ -486,5 +498,8 @@
+         GX_WRITE_U32(0x5800000f);
+         GXSetDrawDone();
+         DrawSyncManager::prepareReset();
++#else
++        galaxy_gx_request_abort();
++#endif
+     }
+ };  // namespace

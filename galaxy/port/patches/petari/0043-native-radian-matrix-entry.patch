@@ -1,0 +1,100 @@
+--- a/src/Game/System/Overwrite.cpp
++++ b/src/Game/System/Overwrite.cpp
+@@ -195,11 +195,13 @@
+ JSUInputStream::~JSUInputStream() {
+ }
+ 
++#ifdef __MWERKS__
+ extern "C" void PSMTXRotRad(Mtx pMtx, char axis, f32 radians) {
+     f32 sin = JMASinRadian(radians);
+     f32 cos = JMACosRadian(radians);
+     PSMTXRotTrig(pMtx, axis, sin, cos);
+ }
++#endif
+ 
+ bool JUTException::readPad(u32* pTrigger, u32* pHold) {
+     OSTime startTime = OSGetTime();
+--- a/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
++++ b/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include <math_types.hpp>
++#ifndef __MWERKS__
++#include "compat/native_math.hpp"
++#endif
+ #include <revolution/types.h>
+ 
+ namespace JMath {
+@@ -56,27 +59,35 @@
+             return table[v & LEN - 1].b1;
+         }
+ 
++        static u16 angleIndex(f32 value) {
++#ifdef __MWERKS__
++            return static_cast<u16>(value);
++#else
++            return static_cast<u16>(galaxy::compat::truncate_word(value));
++#endif
++        }
++
+         inline T sinRadian(f32 v) {
+             if (v < 0.0f) {
+-                return -sin_(v * -(LEN / TAngleConstant_< f32 >::RADIAN_DEG360()));
+-            } else {
+-                return sin_(v * (LEN / TAngleConstant_< f32 >::RADIAN_DEG360()));
++                return -sin_(angleIndex(v * -(LEN / TAngleConstant_< f32 >::RADIAN_DEG360())));
++            } else {
++                return sin_(angleIndex(v * (LEN / TAngleConstant_< f32 >::RADIAN_DEG360())));
+             }
+         }
+ 
+         inline T sinDegree(f32 v) {
+             if (v < 0.0f) {
+-                return -sin_(v * -(LEN / 360.0f));
+-            } else {
+-                return sin_(v * (LEN / 360.0f));
++                return -sin_(angleIndex(v * -(LEN / 360.0f)));
++            } else {
++                return sin_(angleIndex(v * (LEN / 360.0f)));
+             }
+         }
+ 
+         inline T sinLap(f32 v) {
+             if (v < 0.0f) {
+-                return -sin_(v * -(f32)LEN);
+-            } else {
+-                return sin_(v * (f32)LEN);
++                return -sin_(angleIndex(v * -(f32)LEN));
++            } else {
++                return sin_(angleIndex(v * (f32)LEN));
+             }
+         }
+ 
+@@ -85,7 +96,7 @@
+                 v = -v;
+             }
+ 
+-            return cos_(v * (LEN / TAngleConstant_< f32 >::RADIAN_DEG360()));
++            return cos_(angleIndex(v * (LEN / TAngleConstant_< f32 >::RADIAN_DEG360())));
+         }
+ 
+         inline T cosDegree(f32 v) {
+@@ -93,7 +104,7 @@
+                 v = -v;
+             }
+ 
+-            return cos_(v * (LEN / 360.0f));
++            return cos_(angleIndex(v * (LEN / 360.0f)));
+         }
+ 
+         inline T cosLap(f32 v) {
+@@ -101,7 +112,7 @@
+                 v = -v;
+             }
+ 
+-            return cos_(v * (f32)LEN);
++            return cos_(angleIndex(v * (f32)LEN));
+         }
+     };
+ 

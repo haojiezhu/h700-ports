@@ -1,0 +1,44 @@
+--- a/src/Game/Util/ModelUtil.cpp
++++ b/src/Game/Util/ModelUtil.cpp
+@@ -1,4 +1,7 @@
+ #include "Game/Util/ModelUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include "compat/native_heap.hpp"
+ #include "Game/Animation/XanimePlayer.hpp"
+ #include "Game/Animation/XanimeResource.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+@@ -556,7 +559,7 @@
+         *pOut = max.length();
+     }
+ 
+-    J3DModel* newJ3DModel(const ResourceHolder* pResourceHolder, const char* pChar, J3DMdlFlag mdlFlag) {
++    static J3DModel* createJ3DModelOnMainThread(const ResourceHolder* pResourceHolder, const char* pChar, J3DMdlFlag mdlFlag) {
+         J3DModelData* modelData = static_cast< J3DModelData* >(pResourceHolder->mModelResTable->getRes(pChar));
+         J3DModel* newModel;
+         invalidateMtxCalc(modelData);
+@@ -607,6 +610,24 @@
+         return newModel;
+     }
+ 
++    J3DModel* newJ3DModel(const ResourceHolder* holder, const char* name, J3DMdlFlag flags) {
++        struct Creation {
++            const ResourceHolder* holder;
++            const char* name;
++            J3DMdlFlag flags;
++            JKRHeap* heap;
++            J3DModel* result = nullptr;
++            void run() {
++                galaxy::compat::HeapAllocationScope allocation(heap);
++                result = createJ3DModelOnMainThread(holder, name, flags);
++            }
++        } creation{holder, name, flags, JKRHeap::getCurrentHeap()};
++        if (startFunctionAsyncExecuteOnMainThread(MR::Functor(&creation, &Creation::run), "createJ3DModel")) {
++            waitForEndFunctionAsyncExecute("createJ3DModel");
++        }
++        return creation.result;
++    }
++
+     bool isExistCollisionResource(const LiveActor* pActor, const char* pName) {
+         char buff[0x80];
+         snprintf(buff, sizeof(buff), "%s.kcl", pName);

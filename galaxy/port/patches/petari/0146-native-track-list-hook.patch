@@ -1,0 +1,51 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JASTrack.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASTrack.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <revolution/types.h>
++#include <cstddef>
+ 
+ #include "JSystem/JAudio2/JASChannel.hpp"
+ #include "JSystem/JAudio2/JASHeapCtrl.hpp"
+@@ -47,20 +48,7 @@
+         /* 0x4c */ JASTrack* mTrack;
+     };
+ 
+-    struct TList {
+-        typedef JGadget::TLinkList< JASTrack, -0x248 > TrackList;
+-        typedef TrackList::iterator iterator;
+-        TList() : mCallbackRegistered() {
+-        }
+-
+-        void append(JASTrack*);
+-        void seqMain();
+-
+-        static s32 cbSeqMain(void*);
+-
+-        /* 0x0 */ TrackList mTracks;
+-        /* 0xC */ bool mCallbackRegistered;
+-    };
++    struct TList;
+ 
+     struct MoveParam_ {
+         /* 0x00 */ f32 mValue;
+@@ -401,3 +389,18 @@
+     };
+     /* 0x248 */ JGadget::TLinkListNode mNode;
+ };
++
++struct JASTrack::TList {
++    typedef JGadget::TLinkList< JASTrack, -static_cast<int>(offsetof(JASTrack, mNode)) > TrackList;
++    typedef TrackList::iterator iterator;
++    TList() : mCallbackRegistered() {
++    }
++
++    void append(JASTrack*);
++    void seqMain();
++
++    static s32 cbSeqMain(void*);
++
++    /* 0x0 */ TrackList mTracks;
++    /* 0xC */ bool mCallbackRegistered;
++};

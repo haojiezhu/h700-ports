@@ -1,0 +1,82 @@
+--- a/src/RVL_SDK/gx/GXLight.c
++++ b/src/RVL_SDK/gx/GXLight.c
+@@ -20,8 +20,7 @@
+ 
+ void GXInitLightAttn(GXLightObj* lt_obj, f32 a0, f32 a1, f32 a2, f32 k0, f32 k1, f32 k2) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->a[0] = a0;
+@@ -34,8 +33,7 @@
+ 
+ void GXInitLightSpot(GXLightObj* lt_obj, f32 cutoff, GXSpotFn spot_func) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     f32 r, d, cr, a0, a1, a2;
+     GX_SETUP_LIGHT(obj, lt_obj)
+@@ -96,8 +94,7 @@
+ 
+ void GXInitLightDistAttn(GXLightObj* lt_obj, f32 ref_dist, f32 ref_br, GXDistAttnFn dist_func) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     f32 k0, k1, k2;
+     GX_SETUP_LIGHT(obj, lt_obj)
+@@ -141,8 +138,7 @@
+ 
+ void GXInitLightPos(GXLightObj* lt_obj, f32 x, f32 y, f32 z) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->lpos[0] = x;
+@@ -152,8 +148,7 @@
+ 
+ void GXInitLightDir(GXLightObj* lt_obj, f32 nx, f32 ny, f32 nz) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->ldir[0] = -nx;
+@@ -163,8 +158,7 @@
+ 
+ void GXInitSpecularDir(GXLightObj* lt_obj, f32 nx, f32 ny, f32 nz) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     f32 mag;
+     f32 vx, vy, vz;
+@@ -188,8 +182,7 @@
+ 
+ void GXInitSpecularDirHA(GXLightObj* lt_obj, f32 nx, f32 ny, f32 nz, f32 hx, f32 hy, f32 hz) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->ldir[0] = hx;
+@@ -202,8 +195,7 @@
+ 
+ void GXInitLightColor(GXLightObj* lt_obj, GXColor color) {
+ #if defined(GALAXY_NATIVE_GX)
+-    if (!galaxy_gx_sdk_guard()) return;
+-    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++    galaxy_gx_check_cpu_pointer(lt_obj);
+ #endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->Color = galaxy_gx_color(color);

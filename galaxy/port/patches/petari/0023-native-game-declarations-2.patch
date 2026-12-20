@@ -1,0 +1,477 @@
+diff --git a/src/Game/AreaObj/AreaObj.cpp b/src/Game/AreaObj/AreaObj.cpp
+--- a/src/Game/AreaObj/AreaObj.cpp
++++ b/src/Game/AreaObj/AreaObj.cpp
+@@ -8,7 +8,7 @@
+ #include "Game/Util/JMapUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
+ #include <algorithm>
+-#include <functional.hpp>
++#include <iterator>
+ 
+ AreaObj::AreaObj(int formType, const char* pName)
+     : NameObj(pName), mFormType(formType), mIsValid(true), _15(true), mIsAwake(true), mObjArg0(-1), mObjArg1(-1), mObjArg2(-1), mObjArg3(-1),
+@@ -110,15 +110,13 @@
+ }
+ 
+ AreaObj* AreaObjMgr::find_in(const TVec3f& rVec) const {
+-    AreaObj* const* Begin = mArray.begin();
+-    AreaObj* const* End = mArray.end();
+-    AreaObj* const* p = std::rfind_if(
+-        End - 1, Begin - 1,
++    const auto Begin = std::make_reverse_iterator(mArray.end());
++    const auto End = std::make_reverse_iterator(mArray.begin());
++    const auto p = std::find_if(
++        Begin, End,
+         galaxy::compat::binder2nd< galaxy::compat::const_mem_fun1_t< bool, AreaObj, const TVec3f& >, const TVec3f& >(galaxy::compat::mem_func(&AreaObj::isInVolume), rVec));
+ 
+-    p = (p == Begin - 1 ? End : p);
+-
+-    if (p != mArray.end()) {
++    if (p != End) {
+         return *p;
+     }
+ 
+diff --git a/src/Game/AudioLib/AudBgmSetting.cpp b/src/Game/AudioLib/AudBgmSetting.cpp
+--- a/src/Game/AudioLib/AudBgmSetting.cpp
++++ b/src/Game/AudioLib/AudBgmSetting.cpp
+@@ -212,7 +212,7 @@
+     };
+ 
+     static const u16 cExtraChordNum[][8] = {
+-        {-1, -1, -1, -1, 0, 0, 0, 0},
++        {static_cast< u16 >(-1), static_cast< u16 >(-1), static_cast< u16 >(-1), static_cast< u16 >(-1), 0, 0, 0, 0},
+     };
+ 
+     const MultiBgmSet cMultiBgmSet[] = {
+diff --git a/src/Game/AudioLib/AudParams.cpp b/src/Game/AudioLib/AudParams.cpp
+--- a/src/Game/AudioLib/AudParams.cpp
++++ b/src/Game/AudioLib/AudParams.cpp
+@@ -17,7 +17,7 @@
+     const int numFreeSeq = 3;
+     const int numFreeStream = 3;
+     const int numFreeSoundChild = 160;
+-    const int aramAddr = nullptr;
++    const int aramAddr = 0;
+     const int aramSize = 0xE00000;
+     const int workAreaSize = 0x1000;
+     const int audioThreadPriority = 2;
+diff --git a/src/Game/Boss/Dodoryu.cpp b/src/Game/Boss/Dodoryu.cpp
+--- a/src/Game/Boss/Dodoryu.cpp
++++ b/src/Game/Boss/Dodoryu.cpp
+@@ -206,7 +206,7 @@
+         5.0f,
+         -1,
+         45,
+-        -1,
++        static_cast< u32 >(-1),
+         true,
+         18.0f,
+         0.5f,
+diff --git a/src/Game/Boss/TripodBossKillerGeneraterCircle.cpp b/src/Game/Boss/TripodBossKillerGeneraterCircle.cpp
+--- a/src/Game/Boss/TripodBossKillerGeneraterCircle.cpp
++++ b/src/Game/Boss/TripodBossKillerGeneraterCircle.cpp
+@@ -23,8 +23,8 @@
+     static f32 sUnderHorizonAngleTable[] = {78.0f, 120.0f, 160.0f, -160.0f, -120.0f, -78.0f};
+     static f32 sBottomHorizonAngleTable[] = {0.0f, 120.0f, 240.0f};
+     static const SetUpData sSetUpDataTable[] = {
+-        {"TripodBossUpperKillerCannon", sUpperHorizonAngleTable, ARRAY_SIZE(sUpperHorizonAngleTable), 2150.0f, 49.0f, -29.0f, 975.0f, 1, 0x1000000},
+-        {"TripodBossUnderKillerCannon", sUnderHorizonAngleTable, ARRAY_SIZE(sUnderHorizonAngleTable), 2150.0f, 5.8f, 39.2f, 975.0f, 0, 0x1000000},
++        {"TripodBossUpperKillerCannon", sUpperHorizonAngleTable, ARRAY_SIZE(sUpperHorizonAngleTable), 2150.0f, 49.0f, -29.0f, 975.0f, 1, static_cast< bool >(0x1000000)},
++        {"TripodBossUnderKillerCannon", sUnderHorizonAngleTable, ARRAY_SIZE(sUnderHorizonAngleTable), 2150.0f, 5.8f, 39.2f, 975.0f, 0, static_cast< bool >(0x1000000)},
+         {"TripodBossBottomKillerCannon", sBottomHorizonAngleTable, ARRAY_SIZE(sBottomHorizonAngleTable), 500.0f, -50.0f, -30.0f, -1300.0f, 0, 0}};
+ 
+     const SetUpData* getSetUpData(const char* pName) {
+diff --git a/src/Game/Demo/DemoStartRequestHolder.cpp b/src/Game/Demo/DemoStartRequestHolder.cpp
+--- a/src/Game/Demo/DemoStartRequestHolder.cpp
++++ b/src/Game/Demo/DemoStartRequestHolder.cpp
+@@ -3,6 +3,15 @@
+ #include "Game/NameObj/NameObj.hpp"
+ #include "Game/Util/StringUtil.hpp"
+ #include <revolution/types.h>
++
++template <>
++MR::FixedRingBuffer< const DemoStartInfo*, 16 >::iterator::iterator(const DemoStartInfo** pHead, const DemoStartInfo** pTail);
++
++template <>
++void MR::FixedRingBuffer< const DemoStartInfo*, 16 >::push_back(const DemoStartInfo* const& rValue);
++
++template <>
++void MR::FixedRingBuffer< const DemoStartInfo*, 16 >::iterator::operator++();
+ 
+ DemoStartInfo::DemoStartInfo() {
+     _0 = nullptr;
+diff --git a/src/Game/GameAudio/AudStageBgmTable.cpp b/src/Game/GameAudio/AudStageBgmTable.cpp
+--- a/src/Game/GameAudio/AudStageBgmTable.cpp
++++ b/src/Game/GameAudio/AudStageBgmTable.cpp
+@@ -16,98 +16,98 @@
+     StageBgm sStageBgmSet[] = {
+         {
+             "OceanRingGalaxy",
+-            {-1, MBGM_GALAXY_03, MBGM_GALAXY_18, MBGM_GALAXY_01_TOMB, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {static_cast< u32 >(-1), MBGM_GALAXY_03, MBGM_GALAXY_18, MBGM_GALAXY_01_TOMB, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "OceanPhantomCaveGalaxy",
+-            {MBGM_GALAXY_12, MBGM_GALAXY_05, MBGM_GALAXY_INTER, MBGM_GALAXY_06, MBGM_GALAXY_18, -1},
+-            {0, 1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_12, MBGM_GALAXY_05, MBGM_GALAXY_INTER, MBGM_GALAXY_06, MBGM_GALAXY_18, static_cast< u32 >(-1)},
++            {0, 1, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "EggStarGalaxy",
+-            {MBGM_GALAXY_12, MBGM_GALAXY_01, MBGM_GALAXY_INTER, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_18, -1},
+-            {0, 1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_12, MBGM_GALAXY_01, MBGM_GALAXY_INTER, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_18, static_cast< u32 >(-1)},
++            {0, 1, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "StarDustGalaxy",
+             {MBGM_GALAXY_09, MBGM_GALAXY_08, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_12, MBGM_GALAXY_13, MBGM_KINOPIO_TANKEN},
+-            {0, 1, -1, -1, -1, -1, -1, -1},
++            {0, 1, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "PhantomGalaxy",
+-            {MBGM_GALAXY_INTER, MBGM_GALAXY_06, MBGM_GALAXY_12, MBGM_GALAXY_18, -1, -1},
+-            {0, 1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_INTER, MBGM_GALAXY_06, MBGM_GALAXY_12, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {0, 1, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "BattleShipGalaxy",
+-            {MBGM_GALAXY_11, MBGM_GALAXY_13, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_18, -1, -1},
+-            {0, 1, 7, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_11, MBGM_GALAXY_13, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {0, 1, 7, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "HeavenlyBeachGalaxy",
+-            {MBGM_GALAXY_03, MBGM_GALAXY_13, MBGM_GALAXY_18, MBGM_GALAXY_17, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_03, MBGM_GALAXY_13, MBGM_GALAXY_18, MBGM_GALAXY_17, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "IceVolcanoGalaxy",
+-            {MBGM_GALAXY_INTER, MBGM_GALAXY_16, MBGM_GALAXY_13, MBGM_GALAXY_18, -1, -1},
+-            {0, 1, 2, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_INTER, MBGM_GALAXY_16, MBGM_GALAXY_13, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {0, 1, 2, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "CannonFleetGalaxy",
+-            {MBGM_GALAXY_11, MBGM_GALAXY_13, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_18, -1, -1},
+-            {0, 1, 7, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_11, MBGM_GALAXY_13, MBGM_GALAXY_01_TOMB, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {0, 1, 7, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "FactoryGalaxy",
+-            {MBGM_GALAXY_22, MBGM_GALAXY_18, MBGM_BOSS_MECHA_KOOPA, MBGM_GALAXY_27, MBGM_BOSS_05_A, -1},
+-            {0, 1, 2, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_22, MBGM_GALAXY_18, MBGM_BOSS_MECHA_KOOPA, MBGM_GALAXY_27, MBGM_BOSS_05_A, static_cast< u32 >(-1)},
++            {0, 1, 2, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "SandClockGalaxy",
+-            {MBGM_GALAXY_19, MBGM_GALAXY_13, MBGM_GALAXY_18, -1, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_19, MBGM_GALAXY_13, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "HeavensDoorGalaxy",
+-            {MBGM_GALAXY_24, MBGM_GALAXY_25, MBGM_GALAXY_26, MBGM_GALAXY_18, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_24, MBGM_GALAXY_25, MBGM_GALAXY_26, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "HoneyBeeKingdomGalaxy",
+-            {MBGM_GALAXY_10, MBGM_GALAXY_18, MBGM_GALAXY_10_HURRY, -1, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_10, MBGM_GALAXY_18, MBGM_GALAXY_10_HURRY, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "ReverseKingdomGalaxy",
+-            {MBGM_GALAXY_10, MBGM_GALAXY_18, MBGM_GALAXY_INTER, MBGM_BOSS_05_A, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_10, MBGM_GALAXY_18, MBGM_GALAXY_INTER, MBGM_BOSS_05_A, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "CosmosGardenGalaxy",
+-            {MBGM_GALAXY_14, MBGM_GALAXY_13, MBGM_GALAXY_12, MBGM_GALAXY_18, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_14, MBGM_GALAXY_13, MBGM_GALAXY_12, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "HellProminenceGalaxy",
+-            {MBGM_GALAXY_02, MBGM_GALAXY_18, -1, -1, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_02, MBGM_GALAXY_18, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "KoopaBattleVs3Galaxy",
+-            {MBGM_GALAXY_28, -1, -1, -1, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_28, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "SurfingLv1Galaxy",
+-            {MBGM_GALAXY_03, -1, -1, -1, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_03, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+         {
+             "SurfingLv2Galaxy",
+-            {MBGM_GALAXY_03, -1, -1, -1, -1, -1},
+-            {-1, -1, -1, -1, -1, -1, -1, -1},
++            {MBGM_GALAXY_03, static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
++            {static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1), static_cast< u32 >(-1)},
+         },
+     };
+ 
+diff --git a/src/Game/GameAudio/AudStageBgmWrap.cpp b/src/Game/GameAudio/AudStageBgmWrap.cpp
+--- a/src/Game/GameAudio/AudStageBgmWrap.cpp
++++ b/src/Game/GameAudio/AudStageBgmWrap.cpp
+@@ -59,7 +59,7 @@
+     {"Game", "CannonFleetGalaxy", MBGM_GALAXY_11, 3},
+     {"Game", "PeachCastleFinalGalaxy", STM_PROLOGUE_02, -1},
+     {"Game", "E3HeavenlyBeachGalaxy", MBGM_GALAXY_13, -1},
+-    {nullptr, nullptr, -1, -1},
++    {nullptr, nullptr, static_cast< u32 >(-1), -1},
+ };
+ 
+ const u32 sMASenarioBgmData[][6] = {
+@@ -80,7 +80,7 @@
+         STM_ASTRO_OUT_3,
+     },
+     {
+-        -1,
++        static_cast< u32 >(-1),
+         MBGM_GALAXY_24,
+         MBGM_GALAXY_24,
+         MBGM_GALAXY_24,
+@@ -89,12 +89,12 @@
+ 
+     },
+     {
+-        -1,
+-        -1,
+-        -1,
+-        -1,
++        static_cast< u32 >(-1),
++        static_cast< u32 >(-1),
++        static_cast< u32 >(-1),
++        static_cast< u32 >(-1),
+         MBGM_GALAXY_21,
+-        -1,
++        static_cast< u32 >(-1),
+     },
+     {
+         MBGM_ASTRO_DOME,
+diff --git a/src/Game/Map/WaterPlant.cpp b/src/Game/Map/WaterPlant.cpp
+--- a/src/Game/Map/WaterPlant.cpp
++++ b/src/Game/Map/WaterPlant.cpp
+@@ -270,10 +270,10 @@
+     : NameObj("水草の描画初期化"), mAngleOffset(), mSwingPosTable(), mPlantATex(), mPlantBTex(), mPlantCTex(), mPlantDTex() {
+     MR::connectToScene(this, MR::MovementType_MapObj, -1, -1, -1);
+ 
+-    mPlantATex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantA.bti"), nullptr);
+-    mPlantBTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantB.bti"), nullptr);
+-    mPlantCTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantC.bti"), nullptr);
+-    mPlantDTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantD.bti"), nullptr);
++    mPlantATex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantA.bti"), 0);
++    mPlantBTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantB.bti"), 0);
++    mPlantCTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantC.bti"), 0);
++    mPlantDTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantD.bti"), 0);
+ 
+     MR::registerPreDrawFunction(MR::Functor(this, &WaterPlantDrawInit::initDraw), MR::DrawType_WaterPlant);
+ 
+diff --git a/src/Game/MapObj/MapPartsBreaker.cpp b/src/Game/MapObj/MapPartsBreaker.cpp
+--- a/src/Game/MapObj/MapPartsBreaker.cpp
++++ b/src/Game/MapObj/MapPartsBreaker.cpp
+@@ -55,6 +55,7 @@
+ 
+ // TODO: this SHOULD NOT be here, however moving this to its proper place causes linkage issues since
+ // TVec2f::squared is not used in this file... at all.
++template <>
+ f32 TVec2f::squared(const TVec2f& rOther) const {
+     return (x - rOther.x) * (x - rOther.x) + (y - rOther.y) * (y - rOther.y);
+ }
+diff --git a/src/Game/NPC/TalkBalloon.cpp b/src/Game/NPC/TalkBalloon.cpp
+--- a/src/Game/NPC/TalkBalloon.cpp
++++ b/src/Game/NPC/TalkBalloon.cpp
+@@ -75,11 +75,11 @@
+     MR::startAnim(this, "End", 0);
+ }
+ 
+-inline f32 fmin(f32 a, f32 b) {
++inline f32 balloonMin(f32 a, f32 b) {
+     return b >= a ? a : b;
+ }
+ 
+-inline f32 fmax(f32 a, f32 b) {
++inline f32 balloonMax(f32 a, f32 b) {
+     return b >= a ? b : a;
+ }
+ 
+@@ -102,10 +102,10 @@
+         if (v2.x * v3.y - v2.y * v3.x > 0.0f) {
+             f32 halfMax = paneAnimFrameMax;
+             halfMax *= 0.5f;
+-            paneAnimFrameMax = fmin(paneAnimFrameMax, halfMax + cosine);
++            paneAnimFrameMax = balloonMin(paneAnimFrameMax, halfMax + cosine);
+         } else {
+             f32 half = 0.5f;
+-            paneAnimFrameMax = fmax(0.0f, paneAnimFrameMax * half - cosine);
++            paneAnimFrameMax = balloonMax(0.0f, paneAnimFrameMax * half - cosine);
+         }
+ 
+         if (!_29) {
+diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.cpp
+--- a/src/Game/NWC24/NWC24Messenger.cpp
++++ b/src/Game/NWC24/NWC24Messenger.cpp
+@@ -283,7 +283,7 @@
+     }
+ 
+     void SendState::exeWait() {
+-        if (selectTask() == nullptr) {
++        if (!selectTask()) {
+             return;
+         }
+ 
+@@ -345,7 +345,7 @@
+         } else {
+             doneTask();
+ 
+-            if (selectTask() != nullptr) {
++            if (selectTask()) {
+                 if (!mTask->mIsBG) {
+                     setNerve(GET_NERVE_GLOBAL(SendStateNrvRunFG));
+                 } else {
+diff --git a/src/Game/Scene/SceneNameObjListExecutor.cpp b/src/Game/Scene/SceneNameObjListExecutor.cpp
+--- a/src/Game/Scene/SceneNameObjListExecutor.cpp
++++ b/src/Game/Scene/SceneNameObjListExecutor.cpp
+@@ -188,7 +188,7 @@
+             1,
+         },
+         {
+-            -1,  // TODO "None" MovementType name?
++            static_cast< u32 >(-1),  // TODO "None" MovementType name?
+             0,
+         },
+     };
+@@ -282,7 +282,7 @@
+             2,
+         },
+         {
+-            -1,  // TODO "None" CalcAnimType name?
++            static_cast< u32 >(-1),  // TODO "None" CalcAnimType name?
+             0,
+         },
+     };
+@@ -290,7 +290,7 @@
+         {
+             MR::DrawBufferType_0x26,
+             16,
+-            MR::LightType_None,
++            static_cast< u32 >(MR::LightType_None),
+             MR::CameraType_3D,
+         },
+         {
+@@ -524,19 +524,19 @@
+         {
+             MR::DrawBufferType_Model3DFor2D,
+             16,
+-            MR::LightType_None,
++            static_cast< u32 >(MR::LightType_None),
+             MR::CameraType_2D,
+         },
+         {
+             MR::DrawBufferType_0x25,
+             16,
+-            MR::LightType_None,
++            static_cast< u32 >(MR::LightType_None),
+             MR::CameraType_2D,
+         },
+         {
+-            -1,  // TODO "None" DrawBufferType name?
++            static_cast< u32 >(-1),  // TODO "None" DrawBufferType name?
+             0,
+-            MR::LightType_None,
++            static_cast< u32 >(MR::LightType_None),
+             MR::CameraType_3D,
+         },
+     };
+@@ -874,7 +874,7 @@
+             256,
+         },
+         {
+-            -1,  // TODO "None" DrawType name?
++            static_cast< u32 >(-1),  // TODO "None" DrawType name?
+             0,
+         },
+     };
+diff --git a/src/Game/System/GameDataHolder.cpp b/src/Game/System/GameDataHolder.cpp
+--- a/src/Game/System/GameDataHolder.cpp
++++ b/src/Game/System/GameDataHolder.cpp
+@@ -153,7 +153,7 @@
+ 
+ void GameDataHolder::addMissPoint(int points) {
+     u32 value = mEventValueChecker->getValue("MissPointForLetter");
+-    u32 newValue = MR::clamp(value + points, 0l, 20l);
++    u32 newValue = MR::clamp(static_cast< s32 >(value + points), s32(0), s32(20));
+ 
+     setGameEventValue("MissPointForLetter", newValue);
+ }
+diff --git a/src/Game/Util/DemoUtil.cpp b/src/Game/Util/DemoUtil.cpp
+--- a/src/Game/Util/DemoUtil.cpp
++++ b/src/Game/Util/DemoUtil.cpp
+@@ -599,7 +599,7 @@
+ 
+     LiveActor* getTalkingActor() {
+         if (isExistSceneObj(SceneObj_TalkDirector) == false) {
+-            return false;
++            return nullptr;
+         }
+ 
+         return ::getTalkDirector()->getTalkingActor();
+diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
+--- a/src/Game/Util/LayoutUtil.cpp
++++ b/src/Game/Util/LayoutUtil.cpp
+@@ -25,11 +25,11 @@
+ 
+ template nw4r::lyt::TextBox* nw4r::ut::DynamicCast< nw4r::lyt::TextBox*, nw4r::lyt::Pane >(nw4r::lyt::Pane*);
+ 
+-template const nw4r::lyt::Pane* nw4r::ut::LinkList< nw4r::lyt::Pane, 4 >::ConstIterator::operator->() const;
++template const nw4r::lyt::Pane* nw4r::lyt::PaneList::ConstIterator::operator->() const;
+ template void JGeometry::TVec2< f32 >::set< f32 >(f32, f32);
+ template void JGeometry::TBox2< f32 >::set(const TVec2f&, const TVec2f&);
+ 
+-template nw4r::lyt::PaneList::Iterator nw4r::ut::LinkList< nw4r::lyt::Pane, 4 >::Iterator::operator++(int);
++template nw4r::lyt::PaneList::Iterator nw4r::lyt::PaneList::Iterator::operator++(int);
+ 
+ extern "C" int vswprintf(wchar_t*, size_t, const wchar_t*, va_list);
+ 
+diff --git a/include/math_types.hpp b/include/math_types.hpp
+--- a/include/math_types.hpp
++++ b/include/math_types.hpp
+@@ -7,6 +7,9 @@
+ const f32 HALF_PI = 1.5707964f;
+ const f64 HALF_PI_D = 1.57079637050628662109375;
+ const f32 PI = 3.1415927f;
++#ifndef DEG_TO_RAD
++#define DEG_TO_RAD(degrees) ((degrees) * (PI / 180.0f))
++#endif
+ const f32 TWO_PI = 6.2831855f;
+ const f64 TWO_PI_D = 6.283185482025146;
+ 

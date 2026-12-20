@@ -1,0 +1,141 @@
+diff --git a/src/Game/Util/MemoryUtil.cpp b/src/Game/Util/MemoryUtil.cpp
+--- a/src/Game/Util/MemoryUtil.cpp
++++ b/src/Game/Util/MemoryUtil.cpp
+@@ -29,7 +29,7 @@ void* MR::NewDeleteAllocator::alloc(MEMAllocator* pAllocator, u32 size) {
+ }
+ 
+ void MR::NewDeleteAllocator::free(MEMAllocator* pAllocator, void* pPtr) {
+-    delete static_cast< u8* >(pPtr);
++    delete[] static_cast< u8* >(pPtr);
+ }
+ 
+ MEMAllocator* MR::getHomeButtonLayoutAllocator() {
+@@ -100,118 +100,30 @@ void MR::adjustHeapSize(JKRExpHeap* pHeap, const char* pParam2) {
+ }
+ 
+ void MR::copyMemory(void* pDst, const void* pSrc, u32 size) {
+-    u8* pDstBytes = static_cast< u8* >(pDst);
+-    const u8* pSrcBytes = static_cast< const u8* >(pSrc);
+-    u32 srcAlignment = reinterpret_cast< u32 >(pSrc) & 3;
+-    u32 dstAlignment = reinterpret_cast< u32 >(pDst) & 3;
+-
+-    if (srcAlignment == dstAlignment && (size & 0xF) == 0) {
+-        const u32* pSrcWords = reinterpret_cast< const u32* >(pSrcBytes);
+-        u32* pDstWords = reinterpret_cast< u32* >(pDstBytes);
+-
+-        for (u32 count = size / 16; count != 0; count--) {
+-            u32 word3, word2, word1, word0;
+-            word0 = *pSrcWords++;
+-            word1 = *pSrcWords++;
+-            word2 = *pSrcWords++;
+-            word3 = *pSrcWords++;
+-            *pDstWords++ = word0;
+-            *pDstWords++ = word1;
+-            *pDstWords++ = word2;
+-            *pDstWords++ = word3;
+-        }
+-    } else if (srcAlignment == dstAlignment && size >= 16) {
+-        if (srcAlignment != 0) {
+-            for (u8 count = 4 - srcAlignment; count != 0; count--) {
+-                *pDstBytes++ = *pSrcBytes++;
+-                size--;
+-            }
+-        }
+-
+-        while (size >= 4) {
+-            *reinterpret_cast< u32* >(pDstBytes) = *reinterpret_cast< const u32* >(pSrcBytes);
+-            size -= 4;
+-            pSrcBytes += 4;
+-            pDstBytes += 4;
+-        }
+-
+-        if (size != 0) {
+-            for (; size != 0; size--) {
+-                *pDstBytes++ = *pSrcBytes++;
+-            }
+-        }
+-    } else {
+-        for (; size != 0; size--) {
+-            *pDstBytes++ = *pSrcBytes++;
+-        }
+-    }
++    if (size) memmove(pDst, pSrc, size);
+ }
+ 
+ void MR::fillMemory(void* pDst, u8 ch, u32 size) {
+     if (ch == 0) {
+         zeroMemory(pDst, size);
+-    } else {
++    } else if (size) {
+         memset(pDst, ch, size);
+     }
+ }
+ 
+ void MR::zeroMemory(void* pDst, u32 size) {
+-    u8* pDstBytes = static_cast< u8* >(pDst);
+-    u32 alignment = reinterpret_cast< u32 >(pDst) & 3;
+-
+-    if ((reinterpret_cast< u32 >(pDst) & 0x1F) == 0 && (size & 0x1F) == 0) {
+-        DCZeroRange(pDst, size);
+-    } else if (alignment == 0 && (size & 0xF) == 0) {
+-        for (u32 count = size / 16; count != 0; count--) {
+-            u32* pWords = reinterpret_cast< u32* >(pDstBytes);
+-            pWords[0] = 0;
+-            pWords[1] = 0;
+-            pWords[2] = 0;
+-            pWords[3] = 0;
+-            pDstBytes += 16;
+-        }
+-    } else if (size >= 16) {
+-        if (alignment != 0) {
+-            for (u8 count = 4 - alignment; count != 0; count--) {
+-                *pDstBytes++ = 0;
+-                size--;
+-            }
+-        }
+-
+-        while (size >= 4) {
+-            *reinterpret_cast< u32* >(pDstBytes) = 0;
+-            pDstBytes += 4;
+-            size -= 4;
+-        }
+-
+-        if (size != 0) {
+-            for (; size != 0; size--) {
+-                *pDstBytes++ = 0;
+-            }
+-        }
+-    } else {
+-        for (; size != 0; size--) {
+-            *pDstBytes++ = 0;
+-        }
+-    }
++    if (size) memset(pDst, 0, size);
+ }
+ 
+ u32 MR::calcCheckSum(const void* pPtr, u32 size) {
+-    u16 sum;
+-    u16 invSum;
+-
+-    invSum = 0;
+-    sum = 0;
+-
+-    const u16* p = static_cast< const u16* >(pPtr);
+-    u32 checkSize = size / sizeof(u16);
+-
+-    for (int i = 0; i < checkSize; i++, p++) {
+-        sum += *p;
+-        invSum += ~(*p);
++    const u8* bytes = static_cast<const u8*>(pPtr);
++    u16 sum = 0, invSum = 0;
++    for (u32 i = 0; i < size / 2; ++i) {
++        const u16 word = (static_cast<u16>(bytes[2 * i]) << 8) | bytes[2 * i + 1];
++        sum = static_cast<u16>(sum + word);
++        invSum = static_cast<u16>(invSum + static_cast<u16>(~word));
+     }
+-
+-    return (sum << 16) | invSum;
++    return (static_cast<u32>(sum) << 16) | invSum;
+ }
+ 
+ void* MR::allocFromWPadHeap(u32 size) {

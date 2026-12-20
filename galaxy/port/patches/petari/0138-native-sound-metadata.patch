@@ -1,0 +1,96 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JAUSoundTable.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAUSoundTable.hpp
+@@ -3,5 +3,5 @@
+ #include <cstddef>
+ #include <memory>
+-namespace galaxy::compat { struct NativeSoundNames; }
++namespace galaxy::compat { struct NativeSoundNames; struct NativeSoundTable; }
+ 
+ #include "JSystem/JAudio2/JAISound.hpp"
+@@ -153,22 +153,16 @@
+     }
+ 
+-    void init(void const*);
++    void init(void const*, std::size_t size = 0);
+     u8 getTypeID(JAISoundID) const;
+-    JAUSoundTableItem* getData(JAISoundID) const;
++    void* getData(JAISoundID) const;
++    const JAUSoundTableItem* getHeader(JAISoundID) const;
++    const char* getStreamFilePath(JAISoundID) const;
+     int getNumGroups_inSection(u8) const;
+     int getNumItems_inGroup(u8, u8) const;
+-
+-    JAUSoundTableItem* getItem(const JAUSoundTableGroup* group, int index) const {
+-        return (JAUSoundTableItem*)mTable.getItem(group, index);
+-    }
+-
+-    const void* getResource() const {
+-        return mTable.mData;
+-    }
+-    bool isValid() const {
+-        return mTable.mData != nullptr;
+-    }
+-
+-    /* 0x00 */ JAUSoundTable_< JAUSoundTableRoot, JAUSoundTableSection, JAUSoundTableGroup, void > mTable;
++    void* getItem(const JAUSoundTableGroup*, int) const;
++    const void* getResource() const;
++    bool isValid() const { return bool(mNative); }
++
++    std::shared_ptr<galaxy::compat::NativeSoundTable> mNative;
+ };
+ 
+--- a/src/JSystem/JAudio2/JAUSoundTable.cpp
++++ b/src/JSystem/JAudio2/JAUSoundTable.cpp
+@@ -6,4 +6,5 @@
+ }
+ 
++#ifdef __MWERKS__
+ void JAUSoundTable::init(void const* pData) {
+     if (pData != nullptr) {
+@@ -43,4 +44,5 @@
+     return getItem(group, soundID.getWaveID());
+ }
++#endif
+ 
+ #ifdef __MWERKS__
+--- a/src/JSystem/JAudio2/JAUSectionHeap.cpp
++++ b/src/JSystem/JAudio2/JAUSectionHeap.cpp
+@@ -149,5 +149,5 @@
+ 
+         JAUSoundTable* soundTable = new JAUSoundTable(param_2);
+-        soundTable->init(bstDst);
++        soundTable->init(bstDst, param_1);
+         sectionHeap_->sectionHeapData_.soundTable = soundTable;
+         data_.mBstDst = bstDst;
+--- a/src/JSystem/JAudio2/JAUStdSoundInfo.cpp
++++ b/src/JSystem/JAudio2/JAUStdSoundInfo.cpp
+@@ -54,5 +54,5 @@
+ 
+ u32 JAUStdSoundInfo::getPriority(JAISoundID soundID) const {
+-    JAUSoundTableItem* data = JASGlobalInstance< JAUSoundTable >::getInstance()->getData(soundID);
++    const JAUSoundTableItem* data = JASGlobalInstance< JAUSoundTable >::getInstance()->getHeader(soundID);
+     u8 typeID = JASGlobalInstance< JAUSoundTable >::getInstance()->getTypeID(soundID);
+     if (data != nullptr) {
+@@ -113,5 +113,5 @@
+ 
+ void JAUStdSoundInfo::getSoundInfo_(JAISoundID soundID, JAISound* pSound) const {
+-    JAUSoundTableItem* data = JASGlobalInstance< JAUSoundTable >::getInstance()->getData(soundID);
++    const JAUSoundTableItem* data = JASGlobalInstance< JAUSoundTable >::getInstance()->getHeader(soundID);
+     u8 typeID = JASGlobalInstance< JAUSoundTable >::getInstance()->getTypeID(soundID);
+     if (data != nullptr) {
+@@ -123,14 +123,5 @@
+ 
+ const char* JAUStdSoundInfo::getStreamFilePath(JAISoundID soundID) {
+-    u8 typeID = JASGlobalInstance< JAUSoundTable >::getInstance()->getTypeID(soundID);
+-    switch (typeID & 0xF0) {
+-    case DATA_STREAM: {
+-        JAUSoundTableStream* data = (JAUSoundTableStream*)JASGlobalInstance< JAUSoundTable >::getInstance()->getData(soundID);
+-        return (const char*)JASGlobalInstance< JAUSoundTable >::getInstance()->mTable.mData + (u32)data->mStreamFileNameOffset;
+-    }
+-    default:
+-        break;
+-    }
+-    return nullptr;
++    return JASGlobalInstance< JAUSoundTable >::getInstance()->getStreamFilePath(soundID);
+ }
+ 

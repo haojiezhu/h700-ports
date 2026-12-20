@@ -1,0 +1,88 @@
+--- a/libs/nw4r/include/nw4r/lyt/animation.h
++++ b/libs/nw4r/include/nw4r/lyt/animation.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ #include <memory>
+ #include <cstddef>
+-namespace galaxy { namespace compat { struct NativeAnimationData; } }
++namespace galaxy { namespace compat { struct NativeAnimationData; struct NativeAnimationTextures; } }
+ 
+ #include "nw4r/lyt/common.h"
+ #include "nw4r/lyt/material.h"
+@@ -44,6 +44,7 @@
+             ut::LinkListNode mLink;
+             const res::AnimationBlock* mpRes;
+             std::shared_ptr<const galaxy::compat::NativeAnimationData> mNativeData;
++            std::shared_ptr<const galaxy::compat::NativeAnimationTextures> mNativeTextures;
+             f32 mFrame;
+         };
+ 
+--- a/src/nw4r/lyt/lyt_animation.cpp
++++ b/src/nw4r/lyt/lyt_animation.cpp
+@@ -190,9 +190,14 @@
+             SetResource(resource, accessor, resource.mNativeData->definition.contents.size());
+         }
+ 
+-        void AnimTransformBasic::SetResource(const AnimResource& resource, ResourceAccessor*, u16 animNum) {
++        void AnimTransformBasic::SetResource(const AnimResource& resource, ResourceAccessor* accessor, u16 animNum) {
+             if (!resource.mNativeData || mNativeData || animNum != resource.mNativeData->definition.contents.size())
+                 throw std::invalid_argument("invalid native animation attachment");
++            std::shared_ptr<const galaxy::compat::NativeAnimationTextures> textures;
++            if (!resource.mNativeData->definition.files.empty()) {
++                if (!accessor) throw std::invalid_argument("animation textures need a resource accessor");
++                textures=std::make_shared<galaxy::compat::NativeAnimationTextures>(resource.mNativeData->definition,*accessor);
++            }
+             AnimationLink* links = nullptr;
+             if (animNum) {
+                 links = Layout::NewArray<AnimationLink>(animNum);
+@@ -201,6 +206,7 @@
+             mAnimLinkAry = links;
+             mAnimLinkNum = animNum;
+             mNativeData = resource.mNativeData;
++            mNativeTextures = std::move(textures);
+             mpRes = &mNativeData->block;
+         }
+ 
+@@ -287,6 +293,14 @@
+                 switch (info.kind) {
+                 case res::ANIMATIONTYPE_RLMC: AnimateMaterialColor(material, info, mFrame); break;
+                 case res::ANIMATIONTYPE_RLTS: AnimateTextureSRT(material, info, mFrame); break;
++                case res::ANIMATIONTYPE_RLTP:
++                    if (mNativeTextures) for (const auto& target : info.targets) {
++                        if (target.id < material->GetTextureNum()) {
++                            const auto index=GetStepCurveValue(mFrame,target.steps.data(),target.steps.size());
++                            material->GetTexturePtr(target.id)->ReplaceImage(mNativeTextures->textures.at(index).textures.front());
++                        }
++                    }
++                    break;
+                 default: throw std::logic_error("unsupported native material animation");
+                 }
+             }
+--- a/src/nw4r/lyt/lyt_layout.cpp
++++ b/src/nw4r/lyt/lyt_layout.cpp
+@@ -1,3 +1,4 @@
++#include <algorithm>
+ #include "compat/native_layout.hpp"
+ #include "compat/native_archive.hpp"
+ #include "compat/native_text.h"
+@@ -223,9 +224,18 @@
+                 return;
+             }
+ 
++            auto spans=mTextureSources;
++            for (auto it=mAnimTransList.GetBeginIter();it!=mAnimTransList.GetEndIter();++it) {
++                if (!it->mNativeTextures) continue;
++                for (const auto span : it->mNativeTextures->sources) {
++                    const auto found=std::find_if(spans.begin(),spans.end(),[span](auto old){return old.data()==span.data();});
++                    if (found==spans.end()) spans.push_back(span);
++                    else if (found->size()!=span.size()) throw std::runtime_error("conflicting animated layout source extent");
++                }
++            }
+             std::vector<galaxy::gx::NativeSource> sources;
+-            sources.reserve(mTextureSources.size());
+-            for (const auto span : mTextureSources) {
++            sources.reserve(spans.size());
++            for (const auto span : spans) {
+                 sources.push_back(galaxy::gx::register_bound_source(span.data(), span.size(), galaxy::gx::SourceEncoding::canonical_big_endian));
+                 if (!sources.back()) throw std::runtime_error("invalid native layout texture registration");
+             }

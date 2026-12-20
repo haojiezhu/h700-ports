@@ -1,0 +1,62 @@
+--- a/src/Game/Map/Flag.cpp
++++ b/src/Game/Map/Flag.cpp
+@@ -1,3 +1,9 @@
++#include "graphics/native_gx_sdk.hpp"
++#include <JSystem/JKernel/JKRDisposer.hpp>
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include <memory>
++#include <stdexcept>
+ #include "Game/Map/Flag.hpp"
+ #include "Game/Ride/SwingRopePoint.hpp"
+ #include "Game/Scene/SceneFunction.hpp"
+@@ -22,6 +28,8 @@
+ #include <revolution/gx/GXTev.h>
+ #include <revolution/gx/GXTransform.h>
+ #include <revolution/gx/GXVert.h>
++
++#undef gx
+ 
+ namespace {
+     static const f32 sDefaultPointIntervalU = 40.0f;
+@@ -162,10 +170,36 @@
+         }
+     }
+ 
+-    if (mObjName != nullptr) {
+-        mTexture = new JUTTexture(MR::loadTexFromArc(mObjName), 0);
+-    } else {
+-        mTexture = new JUTTexture(MR::loadTexFromArc("Flag.arc", "Flag.bti"), 0);
++    const auto* image = mObjName != nullptr
++        ? MR::loadTexFromArc(mObjName)
++        : MR::loadTexFromArc("Flag.arc", "Flag.bti");
++    struct Creation {
++        Flag* flag;
++        const ResTIMG* image;
++        void run() {
++            struct Sources : JKRDisposer {
++                galaxy::gx::NativeSource colors, coordinates;
++                std::shared_ptr<const galaxy::gx::NativeSource> stick;
++                explicit Sources(Flag& f)
++                    : colors(galaxy::gx::register_bound_source(f.mColors,
++                          std::size_t(f.mNumPointsV) * (f.mNumPointsU + 1) * sizeof(Color8),
++                          galaxy::gx::SourceEncoding::canonical_big_endian)),
++                      coordinates(galaxy::gx::register_bound_source(f.mTexST,
++                          std::size_t(f.mNumPointsV) * (f.mNumPointsU + 1) * 2 * sizeof(f32),
++                          galaxy::gx::SourceEncoding::native_f32)),
++                      stick(galaxy::gx::share_bound_source(::sStickColors, sizeof(::sStickColors),
++                          galaxy::gx::SourceEncoding::canonical_big_endian)) {
++                    if (!colors || !coordinates || !stick) throw std::runtime_error("cannot register flag geometry");
++                }
++            };
++            auto sources = std::make_unique<Sources>(*flag);
++            flag->mTexture = new JUTTexture(image, 0);
++            sources.release();
++        }
++    } creation{this, image};
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(&creation, &Creation::run), "initializeFlagGraphics")) {
++        MR::waitForEndFunctionAsyncExecute("initializeFlagGraphics");
+     }
+ 
+     initSound(4, false);

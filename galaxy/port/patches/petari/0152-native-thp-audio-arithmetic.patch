@@ -1,0 +1,68 @@
+--- a/src/RVL_SDK/thp/THPAudio.c
++++ b/src/RVL_SDK/thp/THPAudio.c
+@@ -40,8 +40,8 @@
+             sample = __THPAudioGetNewSample(&decInfo);
+             yn  = header->lCoef[decInfo.predictor][1] * yn2;
+             yn += header->lCoef[decInfo.predictor][0] * yn1;
+-            yn += (sample << decInfo.scale) << 11;
+-            yn <<= 5;
++            yn += (s64)sample * ((s64)1 << decInfo.scale) * 2048;
++            yn *= 32;
+             yn += 0x8000;
+       
+             if (yn > 2147483647LL) {
+@@ -70,8 +70,8 @@
+             sample = __THPAudioGetNewSample(&decInfo);
+             yn  = header->lCoef[decInfo.predictor][1] * yn2;
+             yn += header->lCoef[decInfo.predictor][0] * yn1;
+-            yn += (sample << decInfo.scale) << 11;
+-            yn <<= 5;
++            yn += (s64)sample * ((s64)1 << decInfo.scale) * 2048;
++            yn *= 32;
+             yn += 0x8000;
+             
+             if (yn > 2147483647LL) {
+@@ -97,8 +97,8 @@
+             sample = __THPAudioGetNewSample(&decInfo);
+             yn  = header->rCoef[decInfo.predictor][1] * yn2;
+             yn += header->rCoef[decInfo.predictor][0] * yn1;
+-            yn += (sample << decInfo.scale) << 11;
+-            yn <<= 5;
++            yn += (s64)sample * ((s64)1 << decInfo.scale) * 2048;
++            yn *= 32;
+             yn += 0x8000;
+             
+             if (yn > 2147483647LL) {
+@@ -119,7 +119,7 @@
+     return header->sampleSize;
+ }
+ 
+-static s32 __THPAudioGetNewSample(THPAudioDecodeInfo* info) {
++s32 __THPAudioGetNewSample(THPAudioDecodeInfo* info) {
+     s32 sample;
+   
+     if (!(info->offsetNibbles & 0x0f)) {
+@@ -130,18 +130,20 @@
+     }
+ 
+     if (info->offsetNibbles & 0x1) {
+-        sample = (s32)((*(info->encodeData) & 0xF) << 28) >> 28;
++        sample = *(info->encodeData) & 0xF;
++        if (sample >= 8) sample -= 16;
+         info->encodeData++;
+     }
+     else {
+-        sample = (s32)((*(info->encodeData) & 0xF0) << 24) >> 28;
++        sample = *(info->encodeData) >> 4;
++        if (sample >= 8) sample -= 16;
+     }
+ 
+     info->offsetNibbles++;
+     return sample;
+ }
+ 
+-static void __THPAudioInitialize(THPAudioDecodeInfo* info, u8* ptr) {
++void __THPAudioInitialize(THPAudioDecodeInfo* info, u8* ptr) {
+     info->encodeData = ptr;
+     info->offsetNibbles = 2;
+     info->predictor = (u8)((*(info->encodeData) & 0x70) >> 4);

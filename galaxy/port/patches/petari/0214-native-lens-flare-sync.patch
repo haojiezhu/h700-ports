@@ -1,0 +1,17 @@
+diff --git a/src/Game/Screen/LensFlare.cpp b/src/Game/Screen/LensFlare.cpp
+--- a/src/Game/Screen/LensFlare.cpp
++++ b/src/Game/Screen/LensFlare.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/native_gx_writer.h"
+ #include "Game/Screen/LensFlare.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/MapObj/BrightObj.hpp"
+@@ -217,7 +218,7 @@
+ void LensFlareDirector::setDrawSyncToken() {
+     DrawSyncManager::sInstance->pushBreakPoint();
+
+-    GXSetDrawSync(_7C + mDrawSyncTokenIndex);
++    galaxy_gx_set_effect_draw_sync(_7C + mDrawSyncTokenIndex, this);
+
+     mDrawSyncTokenIndex = mDrawSyncTokenIndex ^ 0x1;
+ }

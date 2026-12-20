@@ -1,0 +1,527 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASHeapCtrl.hpp b/libs/JSystem/include/JSystem/JAudio2/JASHeapCtrl.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASHeapCtrl.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASHeapCtrl.hpp
+@@ -6,6 +6,10 @@
+ #include <revolution/os/OSInterrupt.h>
+ #include <revolution/os.h>
+ #include <revolution/types.h>
++#include <cstddef>
++#include <cstdint>
++#include <limits>
++#include <new>
+ 
+ class JASDisposer;
+ class JKRHeap;
+@@ -60,10 +64,12 @@
+     JASGenericMemPool();
+     ~JASGenericMemPool();
+ 
+-    void newMemPool(u32, int);
+-    void* alloc(u32);
+-
+-    void free(void*, u32);
++    JASGenericMemPool(const JASGenericMemPool&) = delete;
++    JASGenericMemPool& operator=(const JASGenericMemPool&) = delete;
++
++    void newMemPool(std::size_t, int, std::size_t alignment = alignof(std::max_align_t));
++    void* alloc(std::size_t, std::size_t alignment = alignof(std::max_align_t));
++    void free(void*, std::size_t);
+ 
+     u32 getFreeMemCount() const {
+         return mFreeMemCount;
+@@ -81,6 +87,8 @@
+     /* 0x4 */ u32 mFreeMemCount;
+     /* 0x8 */ u32 mTotalMemCount;
+     /* 0xC */ u32 mUsedMemCount;
++    std::size_t mObjectSize;
++    std::size_t mAlignment;
+ };
+ 
+ namespace JASThreadingModel {
+@@ -105,7 +113,17 @@
+             OSInitMutex(this);
+         }
+ 
++        ~ObjectLevelLockable() {
++            OSDestroyMutex(this);
++        }
++
++        ObjectLevelLockable(const ObjectLevelLockable&) = delete;
++        ObjectLevelLockable& operator=(const ObjectLevelLockable&) = delete;
++
+         struct Lock {
++            Lock(const Lock&) = delete;
++            Lock& operator=(const Lock&) = delete;
++
+             Lock(T const& mutex) {
+                 mMutex = (T*)&mutex;
+                 OSLockMutex(mMutex);
+@@ -133,15 +151,15 @@
+ public:
+     void newMemPool(int n) {
+         typename JASThreadingModel::SingleThreaded< JASMemPool< T > >::Lock lock(*this);
+-        JASGenericMemPool::newMemPool(sizeof(T), n);
+-    }
+-
+-    void* alloc(u32 n) {
+-        typename JASThreadingModel::SingleThreaded< JASMemPool< T > >::Lock lock(*this);
+-        return JASGenericMemPool::alloc(n);
+-    }
+-
+-    void free(void* ptr, u32 n) {
++        JASGenericMemPool::newMemPool(sizeof(T), n, alignof(T));
++    }
++
++    void* alloc(std::size_t n, std::size_t alignment = alignof(T)) {
++        typename JASThreadingModel::SingleThreaded< JASMemPool< T > >::Lock lock(*this);
++        return JASGenericMemPool::alloc(n, alignment);
++    }
++
++    void free(void* ptr, std::size_t n) {
+         typename JASThreadingModel::SingleThreaded< JASMemPool< T > >::Lock lock(*this);
+         JASGenericMemPool::free(ptr, n);
+     }
+@@ -162,116 +180,103 @@
+ };  // namespace JASKernel
+ 
+ template < u32 ChunkSize, template < typename > class T >
+-class JASMemChunkPool : public T< JASMemChunkPool< ChunkSize, T > >::ObjectLevelLockable {
++class JASMemChunkPool : public T< JASMemChunkPool< ChunkSize, T > > {
+ public:
+     struct MemoryChunk {
+-        MemoryChunk(MemoryChunk* nextChunk) {
+-            mNextChunk = nextChunk;
+-            mUsedSize = 0;
+-            mChunks = 0;
+-        }
++        explicit MemoryChunk(MemoryChunk* nextChunk)
++            : mNextChunk(nextChunk), mUsedSize(0), mChunks(0) {}
+ 
+         bool checkArea(const void* ptr) const {
+-            return (u8*)this + 0xc <= (u8*)ptr && (u8*)ptr < (u8*)this + (0xc + ChunkSize);
+-        }
+-
+-        MemoryChunk* getNextChunk() {
+-            return mNextChunk;
+-        }
+-
+-        void* alloc(u32 size) {
+-            u8* rv = mBuffer + mUsedSize;
++            const auto address = reinterpret_cast<std::uintptr_t>(ptr);
++            const auto begin = reinterpret_cast<std::uintptr_t>(mBuffer);
++            return address >= begin && address - begin < ChunkSize;
++        }
++
++        MemoryChunk* getNextChunk() { return mNextChunk; }
++
++        void* alloc(std::size_t size) {
++            if (size > getFreeSize()) return nullptr;
++            u8* result = mBuffer + mUsedSize;
+             mUsedSize += size;
+-            mChunks++;
+-            return rv;
+-        }
+-
+-        void free(void* mem) {
+-            mChunks--;
+-        }
+-
+-        bool isEmpty() const {
+-            return mChunks == 0;
+-        }
+-
+-        void setNextChunk(MemoryChunk* chunk) {
+-            mNextChunk = chunk;
+-        }
+-
+-        u32 getFreeSize() const {
+-            return ChunkSize - mUsedSize;
+-        }
+-
+-        void revive() {
+-            mUsedSize = 0;
+-        }
+-
+-        /* 0x0 */ MemoryChunk* mNextChunk;
+-        /* 0x4 */ u32 mUsedSize;
+-        /* 0x8 */ u32 mChunks;
+-        /* 0xC */ u8 mBuffer[ChunkSize];
++            ++mChunks;
++            return result;
++        }
++
++        void free(void*) { --mChunks; }
++        bool isEmpty() const { return mChunks == 0; }
++        void setNextChunk(MemoryChunk* chunk) { mNextChunk = chunk; }
++        std::size_t getFreeSize() const { return ChunkSize - mUsedSize; }
++        void revive() { mUsedSize = 0; }
++
++        MemoryChunk* mNextChunk;
++        std::size_t mUsedSize;
++        std::size_t mChunks;
++        alignas(std::max_align_t) u8 mBuffer[ChunkSize];
+     };
+ 
+-    JASMemChunkPool() {
+-        mChunk = nullptr;
+-        createNewChunk();
++    JASMemChunkPool() : mChunk(nullptr) { createNewChunk(); }
++    JASMemChunkPool(const JASMemChunkPool&) = delete;
++    JASMemChunkPool& operator=(const JASMemChunkPool&) = delete;
++
++    ~JASMemChunkPool() {
++        while (mChunk) {
++            MemoryChunk* next = mChunk->getNextChunk();
++            releaseChunk(mChunk);
++            mChunk = next;
++        }
+     }
+ 
+     bool createNewChunk() {
++        typename T< JASMemChunkPool >::Lock lock(*this);
+         if (mChunk != nullptr && mChunk->isEmpty()) {
+             mChunk->revive();
+             return true;
+         }
+-        MemoryChunk* pMVar4 = mChunk;
+-        mChunk = new (JASKernel::getSystemHeap(), 0) MemoryChunk(pMVar4);
+-        if (mChunk != nullptr) {
+-            return true;
+-        }
+-
+-        mChunk = new (JKRHeap::getSystemHeap(), 0) MemoryChunk(pMVar4);
+-        if (mChunk != nullptr) {
+-            return true;
+-        }
+-
+-        mChunk = pMVar4;
+-        return false;
+-    }
+-
+-    void* alloc(u32 size) {
+-        typename T< JASMemChunkPool< ChunkSize, T > >::Lock lock(*this);
+-        u32 freeSize = mChunk->getFreeSize();
+-        if (freeSize < size) {
+-            if (ChunkSize < size) {
+-                return nullptr;
+-            }
+-            if (createNewChunk() == 0) {
+-                return nullptr;
+-            }
++        MemoryChunk* next = new (JASKernel::getSystemHeap(), 0) MemoryChunk(mChunk);
++        if (!next) next = new (JKRHeap::getSystemHeap(), 0) MemoryChunk(mChunk);
++        if (!next) return false;
++        mChunk = next;
++        return true;
++    }
++
++    void* alloc(std::size_t size) {
++        typename T< JASMemChunkPool >::Lock lock(*this);
++        constexpr std::size_t alignment = alignof(std::max_align_t);
++        if (size == 0) size = 1;
++        if (size > ChunkSize || size > std::numeric_limits<std::size_t>::max() - (alignment - 1)) return nullptr;
++        size = (size + alignment - 1) & ~(alignment - 1);
++        if (size > ChunkSize) return nullptr;
++        if (!mChunk || mChunk->getFreeSize() < size) {
++            if (!createNewChunk()) return nullptr;
+         }
+         return mChunk->alloc(size);
+     }
+ 
+     void free(void* ptr) {
+-        typename T< JASMemChunkPool< ChunkSize, T > >::Lock lock(*this);
++        typename T< JASMemChunkPool >::Lock lock(*this);
+         MemoryChunk* chunk = mChunk;
+-        MemoryChunk* prevChunk = nullptr;
+-        while (chunk != nullptr) {
++        MemoryChunk* previous = nullptr;
++        while (chunk) {
+             if (chunk->checkArea(ptr)) {
+                 chunk->free(ptr);
+-                bool r26 = false;
+                 if (chunk != mChunk && chunk->isEmpty()) {
+-                    MemoryChunk* nextChunk = chunk->getNextChunk();
+-                    delete chunk;
+-                    prevChunk->setNextChunk(nextChunk);
++                    previous->setNextChunk(chunk->getNextChunk());
++                    releaseChunk(chunk);
+                 }
+                 return;
+             }
+-            prevChunk = chunk;
++            previous = chunk;
+             chunk = chunk->getNextChunk();
+         }
+     }
+ 
+-    /* 0x18 */ MemoryChunk* mChunk;
++    MemoryChunk* mChunk;
++
++private:
++    static void releaseChunk(MemoryChunk* chunk) {
++        chunk->~MemoryChunk();
++        JKRHeap::free(chunk, nullptr);
++    }
+ };
+ 
+ namespace JASKernel {
+@@ -292,11 +297,23 @@
+ template < typename T >
+ class JASPoolAllocObject {
+ public:
+-    static void* operator new(u32 size) {
++    static void* operator new(std::size_t size) noexcept {
+         return memPool_.alloc(size);
+     }
+ 
+-    static void operator delete(void* addr, u32 size) {
++    static void* operator new(std::size_t size, std::align_val_t alignment) noexcept {
++        return memPool_.alloc(size, static_cast<std::size_t>(alignment));
++    }
++
++    static void operator delete(void* addr, std::size_t size) noexcept {
++        memPool_.free(addr, size);
++    }
++
++    static void operator delete(void* addr, std::align_val_t) noexcept {
++        memPool_.free(addr, sizeof(T));
++    }
++
++    static void operator delete(void* addr, std::size_t size, std::align_val_t) noexcept {
+         memPool_.free(addr, size);
+     }
+ 
+@@ -311,31 +328,59 @@
+ JASMemPool< T > JASPoolAllocObject< T >::memPool_;
+ 
+ template < typename T >
+-class JASMemPool_MultiThreaded : public JASGenericMemPool {
++class JASMemPool_MultiThreaded : public JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded< T > >,
++                               public JASGenericMemPool {
+ public:
+     void newMemPool(int n) {
+-        typename JASThreadingModel::InterruptsDisable< JASMemPool_MultiThreaded< T > >::Lock lock(*this);
+-        JASGenericMemPool::newMemPool(sizeof(T), n);
+-    }
+-
+-    void* alloc(u32 size) {
+-        typename JASThreadingModel::InterruptsDisable< JASMemPool_MultiThreaded >::Lock lock(*this);
+-        return JASGenericMemPool::alloc(size);
+-    }
+-    void free(void* addr, u32 size) {
+-        typename JASThreadingModel::InterruptsDisable< JASMemPool_MultiThreaded >::Lock lock(*this);
++        typename JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded< T > >::Lock lock(*this);
++        JASGenericMemPool::newMemPool(sizeof(T), n, alignof(T));
++    }
++
++    void* alloc(std::size_t size, std::size_t alignment = alignof(T)) {
++        typename JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded >::Lock lock(*this);
++        return JASGenericMemPool::alloc(size, alignment);
++    }
++    void free(void* addr, std::size_t size) {
++        typename JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded >::Lock lock(*this);
+         JASGenericMemPool::free(addr, size);
+     }
++
++    u32 getFreeMemCount() const {
++        typename JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded >::Lock lock(*this);
++        return JASGenericMemPool::getFreeMemCount();
++    }
++
++    u32 getTotalMemCount() const {
++        typename JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded >::Lock lock(*this);
++        return JASGenericMemPool::getTotalMemCount();
++    }
++
++    u32 getUsedMemCount() const {
++        typename JASThreadingModel::ObjectLevelLockable< JASMemPool_MultiThreaded >::Lock lock(*this);
++        return JASGenericMemPool::getUsedMemCount();
++    }
+ };
+ 
+ template < typename T >
+ class JASPoolAllocObject_MultiThreaded {
+ public:
+-    static void* operator new(u32 size) {
++    static void* operator new(std::size_t size) noexcept {
+         return memPool_.alloc(size);
+     }
+ 
+-    static void operator delete(void* addr, u32 size) {
++    static void* operator new(std::size_t size, std::align_val_t alignment) noexcept {
++        return memPool_.alloc(size, static_cast<std::size_t>(alignment));
++    }
++
++    static void operator delete(void* addr, std::size_t size) noexcept {
++        memPool_.free(addr, size);
++    }
++
++    static void operator delete(void* addr, std::align_val_t) noexcept {
++        memPool_.free(addr, sizeof(T));
++    }
++
++    static void operator delete(void* addr, std::size_t size, std::align_val_t) noexcept {
+         memPool_.free(addr, size);
+     }
+ 
+diff --git a/src/JSystem/JAudio2/JASHeapCtrl.cpp b/src/JSystem/JAudio2/JASHeapCtrl.cpp
+--- a/src/JSystem/JAudio2/JASHeapCtrl.cpp
++++ b/src/JSystem/JAudio2/JASHeapCtrl.cpp
+@@ -199,61 +199,7 @@
+     return offset;
+ }
+ 
+-JASGenericMemPool::JASGenericMemPool() : _0(), mFreeMemCount(), mTotalMemCount(), mUsedMemCount() {
+-}
+-
+-JASGenericMemPool::~JASGenericMemPool() {
+-    void* pChunk = _0;
+-    while (pChunk != nullptr) {
+-        void* pNextChunk = *(void**)pChunk;
+-        delete[] pChunk;
+-        pChunk = pNextChunk;
+-    }
+-}
+-
+-JKRSolidHeap* JASDram;
+-
+-void JASGenericMemPool::newMemPool(u32 size, int n) {
+-    void* pChunk;
+-    for (int i = 0; i < n; i++) {
+-        pChunk = new (JASDram, 0) u8[size];
+-        *(void**)pChunk = _0;
+-        _0 = pChunk;
+-    }
+-
+-    mFreeMemCount += n;
+-    mTotalMemCount += n;
+-}
+-
+-void* JASGenericMemPool::alloc(u32 size) {
+-    if (_0 == nullptr) {
+-        return nullptr;
+-    }
+-
+-    void* pChunk = _0;
+-    _0 = *(void**)pChunk;
+-    mFreeMemCount--;
+-    if (mUsedMemCount < mTotalMemCount - mFreeMemCount) {
+-        mUsedMemCount = mTotalMemCount - mFreeMemCount;
+-    }
+-
+-    return pChunk;
+-}
+-
+-void JASGenericMemPool::free(void* pMemory, u32 size) {
+-    if (pMemory == nullptr) {
+-        return;
+-    }
+-
+-    void* pChunk = pMemory;
+-    *(void**)pChunk = _0;
+-    _0 = pChunk;
+-    mFreeMemCount++;
+-}
+-
+ u32 JASKernel::sAramBase;
+-
+-JKRHeap* JASKernel::sSystemHeap;
+ 
+ JASMemChunkPool< 1024, JASThreadingModel::ObjectLevelLockable >* JASKernel::sCommandHeap;
+ 
+@@ -261,10 +207,6 @@
+     sSystemHeap = JKRExpHeap::create(size, pHeap, false);
+     sCommandHeap = new (pHeap, 0) JASMemChunkPool< 1024, JASThreadingModel::ObjectLevelLockable >();
+     JASDram = pHeap;
+-}
+-
+-JKRHeap* JASKernel::getSystemHeap() {
+-    return JASKernel::sSystemHeap;
+ }
+ 
+ JASMemChunkPool< 1024, JASThreadingModel::ObjectLevelLockable >* JASKernel::getCommandHeap() {
+diff --git a/src/JSystem/JAudio2/JASMemPool.cpp b/src/JSystem/JAudio2/JASMemPool.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/JSystem/JAudio2/JASMemPool.cpp
+@@ -0,0 +1,58 @@
++#include "JSystem/JAudio2/JASHeapCtrl.hpp"
++#include "JSystem/JKernel/JKRSolidHeap.hpp"
++#include <climits>
++#include <cstring>
++
++JASGenericMemPool::JASGenericMemPool()
++    : _0(), mFreeMemCount(), mTotalMemCount(), mUsedMemCount(), mObjectSize(), mAlignment() {}
++
++JASGenericMemPool::~JASGenericMemPool() {
++    void* chunk = _0;
++    while (chunk) {
++        void* next;
++        std::memcpy(&next, chunk, sizeof(next));
++        JKRHeap::free(chunk, nullptr);
++        chunk = next;
++    }
++}
++
++JKRSolidHeap* JASDram;
++JKRHeap* JASKernel::sSystemHeap;
++
++JKRHeap* JASKernel::getSystemHeap() {
++    return sSystemHeap;
++}
++
++void JASGenericMemPool::newMemPool(std::size_t size, int n, std::size_t alignment) {
++    if (n <= 0 || size > INT_MAX || !alignment || (alignment & (alignment - 1)) || alignment > INT_MAX ||
++        static_cast<u32>(n) > std::numeric_limits<u32>::max() - mTotalMemCount) return;
++    if (alignment < alignof(std::max_align_t)) alignment = alignof(std::max_align_t);
++    if (mTotalMemCount && (size != mObjectSize || alignment != mAlignment)) return;
++    const std::size_t storageSize = size < sizeof(void*) ? sizeof(void*) : size;
++    for (int i = 0; i < n; ++i) {
++        void* chunk = ::operator new(storageSize, JASDram, static_cast<int>(alignment));
++        if (!chunk) break;
++        std::memcpy(chunk, &_0, sizeof(_0));
++        _0 = chunk;
++        mObjectSize = size;
++        mAlignment = alignment;
++        ++mFreeMemCount;
++        ++mTotalMemCount;
++    }
++}
++
++void* JASGenericMemPool::alloc(std::size_t size, std::size_t alignment) {
++    if (!_0 || size > mObjectSize || !alignment || (alignment & (alignment - 1)) || alignment > mAlignment) return nullptr;
++    void* chunk = _0;
++    std::memcpy(&_0, chunk, sizeof(_0));
++    --mFreeMemCount;
++    if (mUsedMemCount < mTotalMemCount - mFreeMemCount) mUsedMemCount = mTotalMemCount - mFreeMemCount;
++    return chunk;
++}
++
++void JASGenericMemPool::free(void* memory, std::size_t) {
++    if (!memory) return;
++    std::memcpy(memory, &_0, sizeof(_0));
++    _0 = memory;
++    ++mFreeMemCount;
++}
+diff --git a/src/JSystem/JAudio2/JASTaskThread.cpp b/src/JSystem/JAudio2/JASTaskThread.cpp
+--- a/src/JSystem/JAudio2/JASTaskThread.cpp
++++ b/src/JSystem/JAudio2/JASTaskThread.cpp
+@@ -22,7 +22,8 @@
+ 
+ void* JASTaskThread::allocCallStack(JASThreadCallback callback, const void* msg, u32 msgSize) {
+     ThreadMemPool* heap;
+-    u32 size = msgSize + 8;
++    if (msgSize > sizeof(JASThreadCallStack::msg.buffer)) return nullptr;
++    const std::size_t size = offsetof(JASThreadCallStack, msg) + static_cast<std::size_t>(msgSize);
+     JASThreadCallStack* callStack = (JASThreadCallStack*)JASKernel::getCommandHeap()->alloc(size);
+     if (callStack == NULL) {
+         return NULL;
+@@ -36,7 +37,7 @@
+ 
+ void* JASTaskThread::allocCallStack(JASThreadCallback callback, void* msg) {
+     JASThreadCallStack* callStack;
+-    callStack = (JASThreadCallStack*)JASKernel::getCommandHeap()->alloc(12);
++    callStack = (JASThreadCallStack*)JASKernel::getCommandHeap()->alloc(offsetof(JASThreadCallStack, msg) + sizeof(JASThreadCallStack::msg.bufferPtr));
+     if (callStack == NULL) {
+         return NULL;
+     }

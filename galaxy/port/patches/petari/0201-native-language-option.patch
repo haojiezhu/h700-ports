@@ -1,0 +1,170 @@
+--- a/include/Game/Screen/PauseMenu.hpp
++++ b/include/Game/Screen/PauseMenu.hpp
+@@ -62,8 +62,10 @@
+     virtual void control();
+ 
+     void open();
++    void close();
+     bool isClosed() const;
+     void updateLevel();
++    void updateLanguage();
+     s32 findPointedStar() const;
+     void exeClosed();
+     void exeSelecting();
+--- a/src/Game/Screen/PauseMenu.cpp
++++ b/src/Game/Screen/PauseMenu.cpp
+@@ -33,13 +33,38 @@
+ 
+     const char* cOptionStarNames[] = {"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE"};
+     const char* cOptionStarPicNames[] = {"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE"};
+-    const PetariChar16* cOptionLevelTexts[] = {
+-        u"Point at Star Bits to collect them",
+-        u"Collects Star Bits near the pointer",
+-        u"Collects Star Bits farther away",
+-        u"Collects Star Bits much farther away",
+-        u"Collects every Star Bit on screen",
++    const PetariChar16* cOptionLevelTexts[][5] = {
++        {
++            u"Point at Star Bits to collect them",
++            u"Collects Star Bits near the pointer",
++            u"Collects Star Bits farther away",
++            u"Collects Star Bits much farther away",
++            u"Collects every Star Bit on screen",
++        },
++        {
++            u"Apunta a los Trozos para recogerlos",
++            u"Recoge Trozos de Estrellas cerca del cursor",
++            u"Recoge Trozos de Estrellas m\u00e1s lejos",
++            u"Recoge Trozos de Estrellas mucho m\u00e1s lejos",
++            u"Recoge todos los Trozos en pantalla",
++        },
++        {
++            u"Pointe les \u00c9clats pour les ramasser",
++            u"Ramasse les \u00c9clats d'\u00c9toile pr\u00e8s du curseur",
++            u"Ramasse les \u00c9clats d'\u00c9toile plus loin",
++            u"Ramasse les \u00c9clats beaucoup plus loin",
++            u"Ramasse tous les \u00c9clats d'\u00c9toile \u00e0 l'\u00e9cran",
++        },
+     };
++    const PetariChar16* cOptionTitles[] = {u"Star Bit Reach", u"Alcance de Trozos", u"Port\u00e9e des \u00c9clats"};
++    const PetariChar16* cOptionOpenTexts[] = {u"Options", u"Opciones", u"Options"};
++    const PetariChar16* cOptionBackTexts[] = {u"Back", u"Volver", u"Retour"};
++    const PetariChar16* cOptionLanguageTexts[] = {u"Language: English", u"Idioma: Espa\u00f1ol", u"Langue : Fran\u00e7ais"};
++    const PetariChar16* cOptionRestartTexts[] = {
++        u"Restart the game to apply",
++        u"Reinicia el juego para aplicar",
++        u"Red\u00e9marre le jeu pour appliquer",
++    };
+     const f32 cOptionStarPointRadius = 24.0f;
+     const u8 cOptionStarOffAlpha = 70;
+ };  // namespace
+@@ -471,7 +496,6 @@
+             _38->disappear();
+         }
+ 
+-        mOptions->mOpenButton->disappear();
+         mOptions->open();
+     }
+ 
+@@ -488,7 +512,6 @@
+             _38->appear();
+         }
+ 
+-        mOptions->mOpenButton->appear();
+         setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+     }
+ }
+@@ -517,15 +540,16 @@
+     MR::hidePaneRecursive(this, "LetterButton");
+     MR::hidePaneRecursive(this, "ShaStarF");
+     MR::hidePaneRecursive(this, "ShaStarG");
+-    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", u"Star Bit Reach");
++    s32 language = static_cast< s32 >(galaxy::platform::language());
++    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", cOptionTitles[language]);
+ 
+     mOpenButton = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
+     mOpenButton->_22 = false;
+-    MR::setTextBoxMessageRecursive(this, "NBackDown", u"Options");
++    MR::setTextBoxMessageRecursive(this, "NBackDown", cOptionOpenTexts[language]);
+ 
+     mBackButton = new ButtonPaneController(this, "NBackUp", "BoxButton1", 0, true);
+     mBackButton->_22 = false;
+-    MR::setTextBoxMessageRecursive(this, "NBackUp", u"Back");
++    MR::setTextBoxMessageRecursive(this, "NBackUp", cOptionBackTexts[language]);
+ 
+     MR::startPaneAnim(this, "Stars", "Star", 1);
+     MR::setPaneAnimFrameAndStop(this, "Stars", ARRAY_SIZEU(cOptionStarNames) - 1, 1);
+@@ -549,9 +573,20 @@
+     MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
+     MR::startPaneAnim(this, "Stars", "Appear", 0);
+     mBackButton->appear();
++    // The Options button stays, as the language button, a row above Back.
++    mOpenButtonPos.y = -40.0f;
++    mBackButtonPos.y = 125.0f;
++    mOpenButton->forceToWait();
++    updateLanguage();
+     setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvSelecting));
+ }
+ 
++void PauseMenuOptions::close() {
++    mOpenButtonPos.y = 25.0f;
++    mOpenButton->forceToWait();
++    MR::setTextBoxMessageRecursive(this, "NBackDown", cOptionOpenTexts[static_cast< s32 >(galaxy::platform::language())]);
++}
++
+ bool PauseMenuOptions::isClosed() const {
+     return isNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
+ }
+@@ -561,9 +593,13 @@
+         MR::setPaneAlpha(this, cOptionStarPicNames[i], i < mLevel ? 255 : cOptionStarOffAlpha);
+     }
+ 
+-    MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionLevelTexts[mLevel - 1]);
++    MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionLevelTexts[static_cast< s32 >(galaxy::platform::language())][mLevel - 1]);
+ }
+ 
++void PauseMenuOptions::updateLanguage() {
++    MR::setTextBoxMessageRecursive(this, "NBackDown", cOptionLanguageTexts[static_cast< s32 >(galaxy::platform::next_language())]);
++}
++
+ s32 PauseMenuOptions::findPointedStar() const {
+     if (!MR::isStarPointerInScreen(WPAD_CHAN0)) {
+         return -1;
+@@ -599,11 +635,27 @@
+         return;
+     }
+ 
+-    if (mBackButton->isPointingTrigger()) {
++    if (mOpenButton->mIsSelected) {
++        if (mOpenButton->isTimingForSelectedSe()) {
++            MR::startSystemSE("SE_SY_FILE_SEL_UPPER_DECIDE");
++        }
++
++        if (mOpenButton->isDecidedWait()) {
++            s32 next = (static_cast< s32 >(galaxy::platform::next_language()) + 1) % galaxy::platform::language_count;
++            galaxy::platform::set_next_language(static_cast< galaxy::platform::Language >(next));
++            mOpenButton->forceToWait();
++            updateLanguage();
++            MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionRestartTexts[next]);
++        }
++
++        return;
++    }
++
++    if (mBackButton->isPointingTrigger() || mOpenButton->isPointingTrigger()) {
+         MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
+     }
+ 
+-    if (mBackButton->trySelect()) {
++    if (mBackButton->trySelect() || mOpenButton->trySelect()) {
+         return;
+     }
+ 
+@@ -649,6 +701,7 @@
+     }
+ 
+     if (MR::isPaneAnimStopped(this, "PicStagebase", 0) && mBackButton->isHidden()) {
++        close();
+         setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
+     }
+ }

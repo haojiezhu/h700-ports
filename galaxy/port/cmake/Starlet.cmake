@@ -1,0 +1,8 @@
+option(GALAXY_GLES "Build the GLES3.1 renderer" OFF)
+set(GALAXY_STARLET_DIR "${CMAKE_SOURCE_DIR}/../../engine/starlet" CACHE PATH "Starlet source tree")
+if(NOT EXISTS "${GALAXY_STARLET_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "Starlet not found at ${GALAXY_STARLET_DIR}; set GALAXY_STARLET_DIR")
+endif()
+set(STARLET_GLES ${GALAXY_GLES})
+set(STARLET_TESTS ${BUILD_TESTING})
+add_subdirectory("${GALAXY_STARLET_DIR}" "${CMAKE_BINARY_DIR}/starlet")

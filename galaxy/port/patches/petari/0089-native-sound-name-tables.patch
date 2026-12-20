@@ -1,0 +1,57 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JAUSoundTable.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAUSoundTable.hpp
+@@ -1,4 +1,8 @@
+ #pragma once
++
++#include <cstddef>
++#include <memory>
++namespace galaxy::compat { struct NativeSoundNames; }
+ 
+ #include "JSystem/JAudio2/JAISound.hpp"
+ #include "JSystem/JAudio2/JASGlobal.hpp"
+@@ -215,13 +219,11 @@
+     }
+     int getNumGroups_inSection(u8) const;
+     int getNumItems_inGroup(u8, u8) const;
+-    void init(void const*);
++    void init(void const*, std::size_t size = 0);
+     const char* getName(JAISoundID) const;
+     const char* getGroupName(JAISoundID) const;
+ 
+-    const char* getItem(const JAUSoundNameTableGroup* group, int index) const {
+-        return (const char*)mTable.getItem(group, index);
+-    }
+-
+-    /* 0x00 */ JAUSoundTable_< JAUSoundNameTableRoot, JAUSoundNameTableSection, JAUSoundNameTableGroup, char > mTable;
+-};
++    const char* getItem(const JAUSoundNameTableGroup*, int) const;
++
++    std::shared_ptr<galaxy::compat::NativeSoundNames> mNative;
++};
+--- a/src/JSystem/JAudio2/JAUSoundTable.cpp
++++ b/src/JSystem/JAudio2/JAUSoundTable.cpp
+@@ -43,6 +43,7 @@
+     return getItem(group, soundID.getWaveID());
+ }
+ 
++#ifdef __MWERKS__
+ int JAUSoundNameTable::getNumGroups_inSection(u8 sectionID) const {
+     JAUSoundNameTableSection* section = mTable.getSection(sectionID);
+     if (section == nullptr) {
+@@ -85,3 +86,5 @@
+     }
+     return mTable.getItem(group, soundID.getWaveID());
+ }
++
++#endif
+--- a/src/JSystem/JAudio2/JAUSectionHeap.cpp
++++ b/src/JSystem/JAudio2/JAUSectionHeap.cpp
+@@ -166,7 +166,7 @@
+         }
+ 
+         JAUSoundNameTable* soundNameTable = new JAUSoundNameTable(param_2);
+-        soundNameTable->init(bstnDst);
++        soundNameTable->init(bstnDst, param_1);
+         sectionHeap_->sectionHeapData_.soundNameTable = soundNameTable;
+         data_.mBstnDst = bstnDst;
+     }

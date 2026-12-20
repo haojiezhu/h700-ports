@@ -1,0 +1,1067 @@
+diff --git a/include/Game/System/FileLoader.hpp b/include/Game/System/FileLoader.hpp
+--- a/include/Game/System/FileLoader.hpp
++++ b/include/Game/System/FileLoader.hpp
+@@ -13,6 +13,9 @@
+ class FileLoader {
+ public:
+     FileLoader();
++    ~FileLoader();
++    FileLoader(const FileLoader&) = delete;
++    FileLoader& operator=(const FileLoader&) = delete;
+ 
+     void requestLoadToMainRAM(const char*, u8*, JKRHeap*, JKRDvdRipper::EAllocDirection, bool);
+     void requestMountArchive(const char*, JKRHeap*, bool);
+@@ -28,13 +31,19 @@
+     void removeHolderIfIsEqualHeap(JKRHeap*);
+     void removeFile(const char*);
+     bool isNeedToLoad(const char*) const;
++    // The returned request view is valid only while producers and clears are quiescent.
+     const RequestFileInfo* getRequestFileInfoConst(const char*) const;
+-    RequestFileInfo* addRequest(const char*);
+ 
+     /* 0x00 */ FileLoaderThread* mLoaderThread;
+-    /* 0x04 */ OSMutex mMutex;
++    /* 0x04 */ mutable OSMutex mMutex;
+     /* 0x1C */ RequestFileInfo* mRequestFileInfos;
+     /* 0x20 */ s32 mRequestedFileCount;
+     /* 0x24 */ FileHolder* mFileHolder;
+     /* 0x28 */ ArchiveHolder* mArchiveHolder;
++
++private:
++    void request(const char*, u8*, JKRHeap*, s32, bool jam, bool mount);
++    void drain(bool reportError);
++    const RequestFileInfo* findRequestUnlocked(const char*) const;
++    bool mStopping;
+ };
+diff --git a/include/Game/System/FileLoaderThread.hpp b/include/Game/System/FileLoaderThread.hpp
+--- a/include/Game/System/FileLoaderThread.hpp
++++ b/include/Game/System/FileLoaderThread.hpp
+@@ -3,20 +3,26 @@
+ #include "Game/System/FileHolder.hpp"
+ #include "Game/System/OSThreadWrapper.hpp"
+ 
++class FileLoader;
++
+ struct RequestFileInfo {
+     /* 0x00 */ u32 _0;
+     /* 0x04 */ s32 mRequestType;
+     /* 0x08 */ char mFileName[0x80];
+-    /* 0x88 */ volatile u32 _88;
++    /* 0x88 */ u32 _88;
+     /* 0x8C */ FileHolderFileEntry* mFileEntry;
+ };
+ 
+ class FileLoaderThread : public OSThreadWrapper {
+ public:
+-    FileLoaderThread(int, int, JKRHeap*);
++    FileLoaderThread(int, int, JKRHeap*, FileLoader*);
+ 
+     virtual void* run();
+ 
+     void loadToMainRAM(RequestFileInfo*);
+     void mountArchiveAndStartCreateResource(RequestFileInfo*);
++
++private:
++    void execute(RequestFileInfo*, bool mount);
++    FileLoader* mOwner;
+ };
+diff --git a/include/Game/System/FileHolder.hpp b/include/Game/System/FileHolder.hpp
+--- a/include/Game/System/FileHolder.hpp
++++ b/include/Game/System/FileHolder.hpp
+@@ -2,6 +2,7 @@
+ 
+ #include "Game/Util/Array.hpp"
+ #include <revolution/os/OSMessage.h>
++#include <revolution/os/OSMutex.h>
+ #include <revolution/types.h>
+ 
+ class JKRHeap;
+@@ -20,17 +21,17 @@
+     /// @brief Waits until the file read is done.
+     void waitReadDone();
+ 
+-    /// @brief Sets the context data for the file.
+-    /// @param pContext The context data.
+-    /// @param pHeap The heap used for allocation.
+-    void setContext(void*, JKRHeap*);
++    // Completion is published once, after the worker has finished all request accesses.
++    void finish(void*, u32, const char* error);
++    bool failed() const;
+ 
+     /* 0x00 */ s32 mEntryNum;
+     /* 0x04 */ void* mContext;
+     /* 0x08 */ JKRHeap* mHeap;
+     /* 0x0C */ s32 mState;
+-    /* 0x10 */ OSMessageQueue mQueue;
+-    /* 0x30 */ OSMessage mMessage;
++    OSThreadQueue mCompletion;
++    u32 mContextSize;
++    char mError[128];
+     /* 0x34 */ bool mContextSet;
+ };
+ 
+@@ -38,6 +39,9 @@
+ public:
+     /// @brief Creates a new `FileHolder`.
+     FileHolder();
++    ~FileHolder();
++    FileHolder(const FileHolder&) = delete;
++    FileHolder& operator=(const FileHolder&) = delete;
+ 
+     /// @brief Adds a new file entry.
+     /// @param pFilePath The path to the file.
+@@ -66,7 +70,9 @@
+     /// @brief Finds the file entry for the given file.
+     /// @param pFilePath The path to the file.
+     /// @return The pointer to the found entry, or `nullptr` if not found.
++    // Raw entry views require quiescent removal.
+     FileHolderFileEntry* findEntry(const char*) const;
+ 
+     /* 0x0 */ MR::Vector< MR::AssignableArray< FileHolderFileEntry* > > mEntries;
++    mutable OSMutex mMutex;
+ };
+diff --git a/include/Game/System/ArchiveHolder.hpp b/include/Game/System/ArchiveHolder.hpp
+--- a/include/Game/System/ArchiveHolder.hpp
++++ b/include/Game/System/ArchiveHolder.hpp
+@@ -16,12 +16,18 @@
+     /* 0x0 */ JKRMemArchive* mArchive;
+     /* 0x4 */ JKRHeap* mHeap;
+     /* 0x8 */ char* mArchiveName;
++    const void* mSource;
++    u32 mSourceSize;
+ };
+ 
+ class ArchiveHolder {
+ public:
+     /// @brief Creates a new `ArchiveHolder`.
+     ArchiveHolder();
++    ~ArchiveHolder();
++    ArchiveHolder(const ArchiveHolder&) = delete;
++    ArchiveHolder& operator=(const ArchiveHolder&) = delete;
++    bool containsBacking(const void*) const;
+ 
+     /// @brief Creates and adds a new archive entry.
+     /// @param pData The data for the archive.
+@@ -49,8 +55,12 @@
+     /// @brief Finds the entry with the given archive name.
+     /// @param pArchiveName The name of the archive.
+     /// @return The pointer to the found entry, or `nullptr` if not found.
++    // Raw entry views require quiescent removal.
+     ArchiveHolderArchiveEntry* findEntry(const char*) const;
+ 
+     /* 0x0 */ MR::Vector< MR::AssignableArray< ArchiveHolderArchiveEntry* > > mEntries;
+-    /* 0xC */ OSMutex mMutex;
++    /* 0xC */ mutable OSMutex mMutex;
++
++private:
++    ArchiveHolderArchiveEntry* findEntryUnlocked(const char*) const;
+ };
+diff --git a/include/Game/System/FileRipper.hpp b/include/Game/System/FileRipper.hpp
+--- a/include/Game/System/FileRipper.hpp
++++ b/include/Game/System/FileRipper.hpp
+@@ -15,5 +15,7 @@
+     // Legacy entry point requires at least four readable bytes.
+     static s32 checkCompressed(const u8*);
+     static void* loadToMainRAM(const char*, u8*, bool, JKRHeap*, AllocDirection);
++    static void* loadToMainRAM(const char*, u8*, bool, JKRHeap*, AllocDirection, u32* outputSize);
+     static void* loadToMainRAM(const char*, u8*, std::size_t capacity, bool, JKRHeap*, AllocDirection);
++    static void* loadToMainRAM(const char*, u8*, std::size_t capacity, bool, JKRHeap*, AllocDirection, u32* outputSize);
+ };
+diff --git a/include/Game/Util/FileUtil.hpp b/include/Game/Util/FileUtil.hpp
+--- a/include/Game/Util/FileUtil.hpp
++++ b/include/Game/Util/FileUtil.hpp
+@@ -101,6 +101,7 @@
+     /// @param[in] align The alignment for the allocation.
+     /// @return A pointer to the decompressed file data.
+     void* decompressFileFromArchive(JKRArchive* pArchive, const char* pFilePath, JKRHeap* pHeap, int align);
++    void* decompressFileFromArchive(JKRArchive*, const char*, JKRHeap*, int align, u32* outputSize);
+ 
+     /// @brief Determines if an file is currently loaded.
+     /// @param[in] pFilePath A pointer to the null-terminated absolute path of the file.
+diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
+--- a/src/Game/System/FileLoader.cpp
++++ b/src/Game/System/FileLoader.cpp
+@@ -1,150 +1,182 @@
+ #include "Game/System/FileLoader.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
++#include "compat/native_heap.hpp"
++#include "platform/native_file_loader.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
++#include <cstring>
++#include <exception>
++#include <memory>
++#include <stdexcept>
+ 
+-FileLoader::FileLoader() {
+-    mLoaderThread = nullptr;
+-    mRequestFileInfos = nullptr;
+-    mRequestedFileCount = 0;
+-    mFileHolder = nullptr;
+-    mArchiveHolder = nullptr;
+-    mLoaderThread = new FileLoaderThread(13, 320, MR::getStationedHeapNapa());
+-    OSResumeThread(mLoaderThread->mThread);
++using galaxy::platform::LoaderLock;
++
++FileLoader::FileLoader()
++    : mLoaderThread(nullptr), mRequestFileInfos(nullptr), mRequestedFileCount(0), mFileHolder(nullptr),
++      mArchiveHolder(nullptr), mStopping(false) {
+     OSInitMutex(&mMutex);
+-    mRequestFileInfos = new RequestFileInfo[0x140];
+-    mFileHolder = new FileHolder();
+-    mArchiveHolder = new ArchiveHolder();
+-    mRequestedFileCount = 0;
+-}
+-
+-void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHeap, JKRDvdRipper::EAllocDirection direction, bool jam) {
+-    if (isNeedToLoad(pName)) {
+-        if (pHeap == nullptr) {
+-            pHeap = MR::getCurrentHeap();
+-        }
+-
+-        RequestFileInfo* info = addRequest(pName);
+-        info->_0 = 0;
+-        info->mRequestType = direction;
+-        info->mFileEntry = mFileHolder->add(pName, pHeap, pData);
+-
+-        if (jam) {
+-            OSJamMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
+-        } else {
+-            OSSendMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
+-        }
++    try {
++        JKRHeap* heap = MR::getStationedHeapNapa();
++        galaxy::compat::HeapAllocationScope scope(heap);
++        auto requests = std::make_unique<RequestFileInfo[]>(320);
++        auto files = std::make_unique<FileHolder>();
++        auto archives = std::make_unique<ArchiveHolder>();
++        auto worker = std::make_unique<FileLoaderThread>(13, 320, heap, this);
++        mRequestFileInfos = requests.release();
++        mFileHolder = files.release();
++        mArchiveHolder = archives.release();
++        mLoaderThread = worker.release();
++        OSResumeThread(mLoaderThread->mThread);
++    } catch (...) {
++        OSDestroyMutex(&mMutex);
++        throw;
+     }
+ }
+ 
+-void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam) {
+-    if (isNeedToLoad(pName)) {
+-        if (pHeap == nullptr) {
+-            pHeap = MR::getCurrentHeap();
+-        }
++FileLoader::~FileLoader() {
++    galaxy::platform::CancellationDeferral defer;
++    {
++        LoaderLock lock(mMutex);
++        mStopping = true;
++        drain(false);
++        delete mLoaderThread;
++        delete mArchiveHolder;
++        delete mFileHolder;
++        delete[] mRequestFileInfos;
++    }
++    OSDestroyMutex(&mMutex);
++}
+ 
+-        RequestFileInfo* info = addRequest(pName);
+-        info->_0 = 1;
+-        info->mRequestType = 1;
+-        info->mFileEntry = mFileHolder->add(pName, pHeap, nullptr);
++void FileLoader::request(const char* name, u8* data, JKRHeap* heap, s32 direction, bool jam, bool mount) {
++    LoaderLock lock(mMutex);
++    if (mStopping)
++        throw std::runtime_error("FileLoader is stopping");
++    if (!name || std::strlen(name) >= sizeof(RequestFileInfo::mFileName))
++        throw std::runtime_error("FileLoader: invalid file name");
++    if (mount && mArchiveHolder->getArchive(name))
++        return;
++    if (auto* existing = mFileHolder->findEntry(name)) {
++        if (existing->failed())
++            existing->waitReadDone();
++        return;
++    }
++    if (DVDConvertPathToEntrynum(name) < 0)
++        throw std::runtime_error("FileLoader: file does not exist");
++    if (mRequestedFileCount == 320)
++        throw std::runtime_error("FileLoader request capacity exceeded");
++    if (!heap)
++        heap = MR::getCurrentHeap();
++    auto* entry = mFileHolder->add(name, heap, data);
++    auto& info = mRequestFileInfos[mRequestedFileCount];
++    info = {};
++    info._0 = mount ? 1 : 0;
++    info.mRequestType = direction;
++    info.mFileEntry = entry;
++    std::memcpy(info.mFileName, name, std::strlen(name) + 1);
++    try {
++        const bool accepted = jam ? OSJamMessage(&mLoaderThread->mQueue, &info, OS_MESSAGE_NOBLOCK)
++                                  : OSSendMessage(&mLoaderThread->mQueue, &info, OS_MESSAGE_NOBLOCK);
++        if (!accepted)
++            throw std::runtime_error("FileLoader queue is full");
++    } catch (...) {
++        mFileHolder->removeFile(name);
++        info = {};
++        throw;
++    }
++    ++mRequestedFileCount;
++}
+ 
+-        if (jam) {
+-            OSJamMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
+-        } else {
+-            OSSendMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
++void FileLoader::requestLoadToMainRAM(const char* name, u8* data, JKRHeap* heap,
++                                      JKRDvdRipper::EAllocDirection direction, bool jam) {
++    request(name, data, heap, direction, jam, false);
++}
++void FileLoader::requestMountArchive(const char* name, JKRHeap* heap, bool jam) {
++    request(name, nullptr, heap, 1, jam, true);
++}
++bool FileLoader::isLoaded(const char* name) const {
++    LoaderLock lock(mMutex);
++    return mFileHolder->isExist(name);
++}
++bool FileLoader::isMountedArchive(const char* name) const {
++    LoaderLock lock(mMutex);
++    return mArchiveHolder->getArchive(name) != nullptr;
++}
++void* FileLoader::receiveFile(const char* name) {
++    LoaderLock lock(mMutex);
++    return mFileHolder->getContext(name);
++}
++JKRMemArchive* FileLoader::receiveArchive(const char* name) {
++    LoaderLock lock(mMutex);
++    if (auto* entry = mFileHolder->findEntry(name))
++        entry->waitReadDone();
++    return mArchiveHolder->getArchive(name);
++}
++void FileLoader::drain(bool reportError) {
++    std::exception_ptr first;
++    for (s32 i = 0; i < mRequestedFileCount; ++i) {
++        try {
++            mRequestFileInfos[i].mFileEntry->waitReadDone();
++        } catch (const std::exception&) {
++            if (!first)
++                first = std::current_exception();
+         }
+     }
++    if (reportError && first)
++        std::rethrow_exception(first);
+ }
+-
+-bool FileLoader::isLoaded(const char* pName) const {
+-    return mFileHolder->isExist(pName);
++void FileLoader::receiveAllRequestedFile() {
++    LoaderLock lock(mMutex);
++    drain(true);
+ }
+-
+-bool FileLoader::isMountedArchive(const char* pName) const {
+-    return mArchiveHolder->getArchive(pName) != nullptr;
++JKRMemArchive* FileLoader::createAndAddArchive(void* data, JKRHeap* heap, const char* name) {
++    LoaderLock lock(mMutex);
++    return mArchiveHolder->createAndAdd(data, heap, name)->mArchive;
+ }
+-
+-void* FileLoader::receiveFile(const char* pName) {
+-    const RequestFileInfo* info = getRequestFileInfoConst(pName);
+-    if (info != nullptr) {
+-        info->mFileEntry->waitReadDone();
+-    }
+-
+-    return mFileHolder->getContext(pName);
+-}
+-
+-JKRMemArchive* FileLoader::receiveArchive(const char* pName) {
+-    const RequestFileInfo* info = getRequestFileInfoConst(pName);
+-    if (info != nullptr) {
+-        info->mFileEntry->waitReadDone();
+-    }
+-
+-    return mArchiveHolder->getArchive(pName);
+-}
+-
+-void FileLoader::receiveAllRequestedFile() {
+-    for (u32 i = 0; i < mRequestedFileCount; i++) {
+-        mRequestFileInfos[i].mFileEntry->waitReadDone();
+-    }
+-}
+-
+-JKRMemArchive* FileLoader::createAndAddArchive(void* pData, JKRHeap* pHeap, const char* pName) {
+-    return mArchiveHolder->createAndAdd(pData, pHeap, pName)->mArchive;
+-}
+-
+ JKRMemArchive* FileLoader::createAndAddArchive(void* data, u32 size, JKRHeap* heap, const char* name) {
++    LoaderLock lock(mMutex);
+     return mArchiveHolder->createAndAdd(data, size, heap, name)->mArchive;
+ }
+-
+-void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchive, JKRHeap** pHeap) const {
+-    mArchiveHolder->getArchiveAndHeap(pName, pArchive, pHeap);
++void FileLoader::getMountedArchiveAndHeap(const char* name, JKRArchive** archive, JKRHeap** heap) const {
++    LoaderLock lock(mMutex);
++    mArchiveHolder->getArchiveAndHeap(name, archive, heap);
+ }
+-
+ void FileLoader::clearRequestFileInfo(bool) {
++    LoaderLock lock(mMutex);
++    try {
++        drain(true);
++    } catch (const std::exception&) {
++        mRequestedFileCount = 0;
++        throw;
++    }
+     mRequestedFileCount = 0;
+ }
+-
+-void FileLoader::removeHolderIfIsEqualHeap(JKRHeap* pHeap) {
+-    mFileHolder->removeIfIsEqualHeap(pHeap);
+-    mArchiveHolder->removeIfIsEqualHeap(pHeap);
++void FileLoader::removeHolderIfIsEqualHeap(JKRHeap* heap) {
++    LoaderLock lock(mMutex);
++    drain(false);
++    mRequestedFileCount = 0;
++    mArchiveHolder->removeIfIsEqualHeap(heap);
++    mFileHolder->removeIfIsEqualHeap(heap);
+ }
+-
+-void FileLoader::removeFile(const char* pName) {
+-    mFileHolder->removeFile(pName);
++void FileLoader::removeFile(const char* name) {
++    LoaderLock lock(mMutex);
++    drain(false);
++    mRequestedFileCount = 0;
++    auto* entry = mFileHolder->findEntry(name);
++    if (entry && mArchiveHolder->containsBacking(entry->mContext))
++        throw std::runtime_error("FileLoader: cannot remove mounted archive backing");
++    mFileHolder->removeFile(name);
+ }
+-
+-bool FileLoader::isNeedToLoad(const char* pName) const {
+-    if (getRequestFileInfoConst(pName) != nullptr) {
+-        return false;
+-    }
+-
+-    return !isLoaded(pName);
++bool FileLoader::isNeedToLoad(const char* name) const {
++    LoaderLock lock(mMutex);
++    return !mFileHolder->isExist(name) && !findRequestUnlocked(name);
+ }
+-
+-const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) const {
+-    for (u32 i = 0; i < mRequestedFileCount; i++) {
+-        RequestFileInfo* info = &mRequestFileInfos[i];
+-
+-        if (MR::isEqualStringCase(info->mFileName, pName)) {
+-            return info;
+-        }
+-    }
+-
++const RequestFileInfo* FileLoader::findRequestUnlocked(const char* name) const {
++    for (s32 i = 0; i < mRequestedFileCount; ++i)
++        if (MR::isEqualStringCase(mRequestFileInfos[i].mFileName, name))
++            return &mRequestFileInfos[i];
+     return nullptr;
+ }
+-
+-// string load is in the wrong spot for some reason
+-RequestFileInfo* FileLoader::addRequest(const char* pName) {
+-    OSMutex* mutex = &mMutex;
+-    OSLockMutex(mutex);
+-
+-    RequestFileInfo* info = &mRequestFileInfos[mRequestedFileCount];
+-    mRequestedFileCount++;
+-    info->mFileEntry = nullptr;
+-    info->_88 = 0;
+-    snprintf(info->mFileName, sizeof(info->mFileName), "%s", pName);
+-
+-    OSUnlockMutex(mutex);
+-
+-    return info;
++const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* name) const {
++    LoaderLock lock(mMutex);
++    return findRequestUnlocked(name);
+ }
+diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderThread.cpp
+--- a/src/Game/System/FileLoaderThread.cpp
++++ b/src/Game/System/FileLoaderThread.cpp
+@@ -1,53 +1,64 @@
+ #include "Game/System/FileLoaderThread.hpp"
++#include "Game/System/FileLoader.hpp"
+ #include "Game/System/FileRipper.hpp"
+-#include "Game/Util/FileUtil.hpp"
++#include "platform/native_file_loader.hpp"
++#include <cstdio>
++#include <exception>
++#include <stdexcept>
+ 
+ namespace {
+-    void* loadFileUsingRipper(RequestFileInfo* pInfo) {
+-        s32 val = 0;
+-
+-        if (pInfo->mRequestType != 1) {
+-            val = 1;
+-        }
+-
+-        return FileRipper::loadToMainRAM(pInfo->mFileName, (u8*)pInfo->mFileEntry->mContext, true, pInfo->mFileEntry->mHeap,
+-                                         (FileRipper::AllocDirection)val);
++struct LoadedData {
++    void* data = nullptr;
++    JKRHeap* heap;
++    bool owned;
++    ~LoadedData() {
++        galaxy::platform::CancellationDeferral defer;
++        if (owned && data)
++            JKRHeap::free(data, heap);
+     }
+-};  // namespace
+-
+-FileLoaderThread::FileLoaderThread(int priority, int msgCount, JKRHeap* pHeap) : OSThreadWrapper(0x8000, msgCount, priority, pHeap) {
+-}
+-
++};
++} // namespace
++FileLoaderThread::FileLoaderThread(int priority, int count, JKRHeap* heap, FileLoader* owner)
++    : OSThreadWrapper(0x8000, count, priority, heap), mOwner(owner) {}
+ void* FileLoaderThread::run() {
+-    OSInitFastCast();
+-
+     while (true) {
+-        OSMessage msg;
+-        OSReceiveMessage(&mQueue, &msg, OS_MESSAGE_BLOCK);
+-        RequestFileInfo* info = (RequestFileInfo*)msg;
+-
+-        switch (info->_0) {
+-        case 0:
+-            loadToMainRAM(info);
+-            break;
+-        case 1:
+-            mountArchiveAndStartCreateResource(info);
+-            break;
+-        }
++        OSMessage message;
++        OSReceiveMessage(&mQueue, &message, OS_MESSAGE_BLOCK);
++        auto* info = static_cast<RequestFileInfo*>(message);
++        execute(info, info->_0 == 1);
+     }
+ }
+-
+-void FileLoaderThread::loadToMainRAM(RequestFileInfo* pInfo) {
+-    pInfo->_88 = 1;
+-    void* data = ::loadFileUsingRipper(pInfo);
+-    pInfo->mFileEntry->setContext(data, pInfo->mFileEntry->mHeap);
+-    pInfo->_88 = 2;
++void FileLoaderThread::execute(RequestFileInfo* info, bool mount) {
++    auto* entry = info->mFileEntry;
++    {
++        galaxy::platform::LoaderCompletionGuard guard;
++        info->_88 = 1;
++    }
++    LoadedData result{nullptr, entry->mHeap, entry->mContextSet};
++    u32 size = 0;
++    char error[128]{};
++    bool failed = false;
++    try {
++        result.data = FileRipper::loadToMainRAM(info->mFileName, static_cast<u8*>(entry->mContext), true, entry->mHeap,
++                                                info->mRequestType == 1 ? FileRipper::UNK_0 : FileRipper::UNK_1, &size);
++        if (!result.data)
++            throw std::runtime_error("FileLoader: disc read or decompression failed");
++        if (mount)
++            mOwner->mArchiveHolder->createAndAdd(result.data, size, entry->mHeap, info->mFileName);
++    } catch (const std::exception& failure) {
++        failed = true;
++        std::snprintf(error, sizeof(error), "%s", failure.what());
++    }
++    if (failed) {
++        if (result.owned && result.data)
++            JKRHeap::free(result.data, result.heap);
++        result.data = nullptr;
++        size = 0;
++    }
++    result.owned = false;
++    galaxy::platform::LoaderCompletionGuard guard;
++    info->_88 = 2;
++    entry->finish(result.data, size, failed ? error : nullptr);
+ }
+-
+-void FileLoaderThread::mountArchiveAndStartCreateResource(RequestFileInfo* pInfo) {
+-    pInfo->_88 = 1;
+-    void* data = ::loadFileUsingRipper(pInfo);
+-    MR::createAndAddArchive(data, pInfo->mFileEntry->mHeap, pInfo->mFileName);
+-    pInfo->mFileEntry->setContext(data, pInfo->mFileEntry->mHeap);
+-    pInfo->_88 = 2;
+-}
++void FileLoaderThread::loadToMainRAM(RequestFileInfo* info) { execute(info, false); }
++void FileLoaderThread::mountArchiveAndStartCreateResource(RequestFileInfo* info) { execute(info, true); }
+diff --git a/src/Game/System/FileHolder.cpp b/src/Game/System/FileHolder.cpp
+--- a/src/Game/System/FileHolder.cpp
++++ b/src/Game/System/FileHolder.cpp
+@@ -1,93 +1,106 @@
+ #include "Game/System/FileHolder.hpp"
+-#include "Game/Util.hpp"
++#include "Game/Util/MemoryUtil.hpp"
++#include "platform/native_file_loader.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
++#include <cstdio>
++#include <new>
++#include <stdexcept>
+ 
+-#define FILE_HOLDER_STATE_NONE 0
+-#define FILE_HOLDER_STATE_READING 1
+-#define FILE_HOLDER_STATE_DONE 2
+-
+-FileHolderFileEntry::FileHolderFileEntry(const char* pFilePath, JKRHeap* pHeap, void* pContext)
+-    : mEntryNum(DVDConvertPathToEntrynum(pFilePath)), mContext(nullptr), mHeap(pHeap), mState(FILE_HOLDER_STATE_NONE), mContextSet(true) {
+-    OSInitMessageQueue(&mQueue, &mMessage, 1);
+-
+-    if (pContext) {
+-        mContextSet = false;
+-        mContext = pContext;
+-    }
++using galaxy::platform::LoaderCompletionGuard;
++using galaxy::platform::LoaderLock;
++namespace {
++constexpr s32 state_pending = 0, state_succeeded = 1, state_failed = 2;
+ }
+ 
++FileHolderFileEntry::FileHolderFileEntry(const char* path, JKRHeap* heap, void* context)
++    : mEntryNum(DVDConvertPathToEntrynum(path)), mContext(context), mHeap(heap), mState(state_pending), mCompletion{},
++      mContextSize(0), mError{}, mContextSet(context == nullptr) {
++    OSInitThreadQueue(&mCompletion);
++}
+ FileHolderFileEntry::~FileHolderFileEntry() {
+-    if (mContextSet && (mContext != nullptr)) {
+-        delete (u8*)mContext;
+-    }
++    if (mContextSet && mContext)
++        JKRHeap::free(mContext, mHeap);
+ }
+-
+ void FileHolderFileEntry::waitReadDone() {
+-    if (mState != FILE_HOLDER_STATE_DONE) {
+-        OSMessage msg;
+-        OSReceiveMessage(&mQueue, &msg, OS_MESSAGE_BLOCK);
+-        mState = FILE_HOLDER_STATE_DONE;
+-    }
++    LoaderCompletionGuard guard;
++    while (mState == state_pending)
++        OSSleepThread(&mCompletion);
++    if (mState == state_failed)
++        throw std::runtime_error(mError);
+ }
+-
+-void FileHolderFileEntry::setContext(void* pContext, JKRHeap* pHeap) {
+-    mContext = pContext;
+-    mHeap = pHeap;
+-
+-    OSSendMessage(&mQueue, nullptr, OS_MESSAGE_NOBLOCK);
+-    mState = FILE_HOLDER_STATE_READING;
++bool FileHolderFileEntry::failed() const {
++    LoaderCompletionGuard guard;
++    return mState == state_failed;
+ }
+-
++void FileHolderFileEntry::finish(void* context, u32 size, const char* error) {
++    LoaderCompletionGuard guard;
++    mContext = context;
++    mContextSize = size;
++    std::snprintf(mError, sizeof(mError), "%s", error ? error : "");
++    mState = error ? state_failed : state_succeeded;
++    OSWakeupThread(&mCompletion);
++}
+ FileHolder::FileHolder() {
+     mEntries.init(0x180);
++    OSInitMutex(&mMutex);
+ }
+-
+-FileHolderFileEntry* FileHolder::add(const char* pFilePath, JKRHeap* pHeap, void* pContext) {
+-    FileHolderFileEntry* pEntry = new (pHeap, 0) FileHolderFileEntry(pFilePath, pHeap, pContext);
+-    mEntries.push_back(pEntry);
+-    return pEntry;
++FileHolder::~FileHolder() {
++    for (auto* entry : mEntries)
++        delete entry;
++    OSDestroyMutex(&mMutex);
+ }
+-
+-bool FileHolder::isExist(const char* pFilePath) const {
+-    return findEntry(pFilePath);
++FileHolderFileEntry* FileHolder::add(const char* path, JKRHeap* heap, void* context) {
++    LoaderLock lock(mMutex);
++    if (mEntries.size() == mEntries.capacity())
++        throw std::runtime_error("FileHolder capacity exceeded");
++    auto* entry = new (heap, 0) FileHolderFileEntry(path, heap, context);
++    if (!entry)
++        throw std::bad_alloc();
++    mEntries.push_back(entry);
++    return entry;
+ }
+-
+-void* FileHolder::getContext(const char* pFilePath) const {
+-    return findEntry(pFilePath)->mContext;
++bool FileHolder::isExist(const char* path) const {
++    LoaderLock lock(mMutex);
++    auto* entry = findEntry(path);
++    return entry && !entry->failed();
+ }
+-
+-void FileHolder::removeIfIsEqualHeap(JKRHeap* pHeap) {
+-    if (pHeap == nullptr) {
++void* FileHolder::getContext(const char* path) const {
++    LoaderLock lock(mMutex);
++    auto* entry = findEntry(path);
++    if (!entry)
++        return nullptr;
++    entry->waitReadDone();
++    return entry->mContext;
++}
++void FileHolder::removeIfIsEqualHeap(JKRHeap* heap) {
++    if (!heap)
+         return;
+-    }
+-
+-    for (FileHolderFileEntry** i = mEntries.begin(); i != mEntries.end();) {
+-        if ((*i)->mHeap == pHeap || MR::getHeapNapa((*i)->mHeap) == pHeap || MR::getHeapGDDR3((*i)->mHeap) == pHeap) {
+-            delete *i;
+-            mEntries.erase(i);
+-        } else {
+-            i++;
++    LoaderLock lock(mMutex);
++    for (int i = mEntries.size() - 1; i >= 0; --i) {
++        auto* entry = mEntries[i];
++        if (entry->mHeap == heap || MR::getHeapNapa(entry->mHeap) == heap || MR::getHeapGDDR3(entry->mHeap) == heap) {
++            delete entry;
++            mEntries.erase(mEntries.begin() + i);
+         }
+     }
+ }
+-
+-FileHolderFileEntry** FileHolder::removeFile(const char* pFilePath) {
+-    FileHolderFileEntry** p;
+-    FileHolderFileEntry* pEntry = findEntry(pFilePath);
+-
+-    for (p = mEntries.begin(); p != mEntries.end() && *p != pEntry; p++)
+-        ;
+-    delete *p;
+-
+-    return mEntries.erase(p);
++FileHolderFileEntry** FileHolder::removeFile(const char* path) {
++    LoaderLock lock(mMutex);
++    auto* entry = findEntry(path);
++    for (auto** p = mEntries.begin(); p != mEntries.end(); ++p)
++        if (*p == entry) {
++            delete entry;
++            return mEntries.erase(p);
++        }
++    return mEntries.end();
+ }
+-
+-FileHolderFileEntry* FileHolder::findEntry(const char* pFilePath) const {
+-    s32 entryNum = DVDConvertPathToEntrynum(pFilePath);
+-    for (FileHolderFileEntry* const* pEntry = mEntries.begin(); pEntry != mEntries.end(); pEntry++) {
+-        if (entryNum == (*pEntry)->mEntryNum) {
+-            return *pEntry;
+-        }
+-    }
+-
++FileHolderFileEntry* FileHolder::findEntry(const char* path) const {
++    LoaderLock lock(mMutex);
++    const auto id = path ? DVDConvertPathToEntrynum(path) : -1;
++    if (id < 0)
++        return nullptr;
++    for (auto* entry : mEntries)
++        if (entry->mEntryNum == id)
++            return entry;
+     return nullptr;
+ }
+diff --git a/src/Game/System/ArchiveHolder.cpp b/src/Game/System/ArchiveHolder.cpp
+--- a/src/Game/System/ArchiveHolder.cpp
++++ b/src/Game/System/ArchiveHolder.cpp
+@@ -1,94 +1,104 @@
+ #include "Game/System/ArchiveHolder.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
++#include "compat/native_archive.hpp"
++#include "platform/native_file_loader.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <cstring>
+-#include <new>
++#include <memory>
+ #include <stdexcept>
+ 
++using galaxy::platform::LoaderLock;
+ ArchiveHolderArchiveEntry::ArchiveHolderArchiveEntry(void* data, JKRHeap* heap, const char* name)
+-    : ArchiveHolderArchiveEntry(data, 0, heap, name) {}
+-
++    : ArchiveHolderArchiveEntry(data, galaxy::compat::resolve_native_resource_size(data), heap, name) {}
+ ArchiveHolderArchiveEntry::ArchiveHolderArchiveEntry(void* data, u32 size, JKRHeap* heap, const char* name)
+-    : mArchive(nullptr), mHeap(heap), mArchiveName(nullptr) {
+-    JKRMemArchive* archive = new (heap, 0) JKRMemArchive();
+-    if (!archive) throw std::bad_alloc();
+-    const bool mounted = size ? archive->mountFixed(data, size, JKR_MEM_BREAK_FLAG_0)
+-                              : archive->mountFixed(data, JKR_MEM_BREAK_FLAG_0);
+-    if (!mounted) {
+-        delete archive;
+-        throw std::runtime_error("ArchiveHolder: invalid or unbounded archive");
+-    }
+-    const auto length = strlen(name) + 1;
+-    mArchiveName = new (heap, 0) char[length];
+-    if (!mArchiveName) {
+-        archive->unmount();
++    : mArchive(nullptr), mHeap(heap ? heap : JKRHeap::getCurrentHeap()), mArchiveName(nullptr), mSource(data),
++      mSourceSize(size) {
++    if (!name)
++        throw std::runtime_error("ArchiveHolder requires a name");
++    std::unique_ptr<JKRMemArchive> archive(new (mHeap, 0) JKRMemArchive());
++    if (!archive)
+         throw std::bad_alloc();
+-    }
+-    memcpy(mArchiveName, name, length);
+-    mArchive = archive;
++    if (!archive->mountFixed(data, size, JKR_MEM_BREAK_FLAG_0))
++        throw std::runtime_error("ArchiveHolder: invalid bounded archive");
++    const auto length = std::strlen(name) + 1;
++    std::unique_ptr<char[]> copied(new (mHeap, 0) char[length]);
++    if (!copied)
++        throw std::bad_alloc();
++    std::memcpy(copied.get(), name, length);
++    mArchiveName = copied.release();
++    mArchive = archive.release();
+ }
+-
+ ArchiveHolderArchiveEntry::~ArchiveHolderArchiveEntry() {
+     mArchive->unmount();
+     delete[] mArchiveName;
+ }
+-
+ ArchiveHolder::ArchiveHolder() {
+     mEntries.init(0x180);
+     OSInitMutex(&mMutex);
+ }
+-
+-ArchiveHolderArchiveEntry* ArchiveHolder::createAndAdd(void* pData, JKRHeap* pHeap, const char* pArchiveName) {
+-    return createAndAdd(pData, 0, pHeap, pArchiveName);
++ArchiveHolder::~ArchiveHolder() {
++    for (int i = mEntries.size() - 1; i >= 0; --i)
++        delete mEntries[i];
++    OSDestroyMutex(&mMutex);
+ }
+-
+-ArchiveHolderArchiveEntry* ArchiveHolder::createAndAdd(void* pData, u32 size, JKRHeap* pHeap, const char* pArchiveName) {
+-    ArchiveHolderArchiveEntry* entry = new (pHeap, 0) ArchiveHolderArchiveEntry(pData, size, pHeap, pArchiveName);
+-    OSMutex* mutex = &mMutex;
+-    OSLockMutex(mutex);
+-
+-    mEntries.push_back(entry);
+-
+-    OSUnlockMutex(mutex);
+-    return entry;
++ArchiveHolderArchiveEntry* ArchiveHolder::createAndAdd(void* data, JKRHeap* heap, const char* name) {
++    return createAndAdd(data, galaxy::compat::resolve_native_resource_size(data), heap, name);
+ }
+-
+-JKRMemArchive* ArchiveHolder::getArchive(const char* pArchiveName) const {
+-    ArchiveHolderArchiveEntry* entry = findEntry(pArchiveName);
+-    return (entry != nullptr) ? entry->mArchive : nullptr;
++ArchiveHolderArchiveEntry* ArchiveHolder::createAndAdd(void* data, u32 size, JKRHeap* heap, const char* name) {
++    if (!name)
++        throw std::runtime_error("ArchiveHolder requires a name");
++    LoaderLock lock(mMutex);
++    if (auto* old = findEntryUnlocked(name)) {
++        if (old->mSource == data && old->mSourceSize == size)
++            return old;
++        throw std::runtime_error("ArchiveHolder conflicting name");
++    }
++    if (mEntries.size() == mEntries.capacity())
++        throw std::runtime_error("ArchiveHolder capacity exceeded");
++    std::unique_ptr<ArchiveHolderArchiveEntry> entry(new (heap, 0) ArchiveHolderArchiveEntry(data, size, heap, name));
++    if (!entry)
++        throw std::bad_alloc();
++    mEntries.push_back(entry.get());
++    return entry.release();
+ }
+-
+-void ArchiveHolder::getArchiveAndHeap(const char* pArchiveName, JKRArchive** pArchive, JKRHeap** pHeap) const {
+-    ArchiveHolderArchiveEntry* entry = findEntry(pArchiveName);
+-
+-    if (entry != nullptr) {
+-        *pArchive = entry->mArchive;
+-        *pHeap = entry->mHeap;
+-    }
++JKRMemArchive* ArchiveHolder::getArchive(const char* name) const {
++    LoaderLock lock(mMutex);
++    auto* entry = findEntryUnlocked(name);
++    return entry ? entry->mArchive : nullptr;
+ }
+-
+-void ArchiveHolder::removeIfIsEqualHeap(JKRHeap* pHeap) {
+-    if (pHeap == nullptr) {
++void ArchiveHolder::getArchiveAndHeap(const char* name, JKRArchive** archive, JKRHeap** heap) const {
++    LoaderLock lock(mMutex);
++    auto* entry = findEntryUnlocked(name);
++    *archive = entry ? entry->mArchive : nullptr;
++    *heap = entry ? entry->mHeap : nullptr;
++}
++void ArchiveHolder::removeIfIsEqualHeap(JKRHeap* heap) {
++    if (!heap)
+         return;
+-    }
+-
+-    for (ArchiveHolderArchiveEntry** i = mEntries.begin(); i != mEntries.end();) {
+-        if ((*i)->mHeap == pHeap || MR::getHeapNapa((*i)->mHeap) == pHeap || MR::getHeapGDDR3((*i)->mHeap) == pHeap) {
+-            delete *i;
+-            mEntries.erase(i);
+-        } else {
+-            i++;
++    LoaderLock lock(mMutex);
++    for (int i = mEntries.size() - 1; i >= 0; --i) {
++        auto* entry = mEntries[i];
++        if (entry->mHeap == heap || MR::getHeapNapa(entry->mHeap) == heap || MR::getHeapGDDR3(entry->mHeap) == heap) {
++            delete entry;
++            mEntries.erase(mEntries.begin() + i);
+         }
+     }
+ }
+-
+-ArchiveHolderArchiveEntry* ArchiveHolder::findEntry(const char* pArchiveName) const {
+-    for (ArchiveHolderArchiveEntry* const* i = mEntries.begin(); i != mEntries.end(); i++) {
+-        if (MR::isEqualStringCase((*i)->mArchiveName, pArchiveName)) {
+-            return *i;
+-        }
+-    }
+-
++ArchiveHolderArchiveEntry* ArchiveHolder::findEntryUnlocked(const char* name) const {
++    for (auto* entry : mEntries)
++        if (MR::isEqualStringCase(entry->mArchiveName, name))
++            return entry;
+     return nullptr;
+ }
++ArchiveHolderArchiveEntry* ArchiveHolder::findEntry(const char* name) const {
++    LoaderLock lock(mMutex);
++    return findEntryUnlocked(name);
++}
++bool ArchiveHolder::containsBacking(const void* data) const {
++    LoaderLock lock(mMutex);
++    for (auto* entry : mEntries)
++        if (entry->mSource == data)
++            return true;
++    return false;
++}
+diff --git a/src/Game/System/OSThreadWrapper.cpp b/src/Game/System/OSThreadWrapper.cpp
+--- a/src/Game/System/OSThreadWrapper.cpp
++++ b/src/Game/System/OSThreadWrapper.cpp
+@@ -1,14 +1,27 @@
+ #include "Game/System/OSThreadWrapper.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include "compat/native_heap.hpp"
++#include "platform/native_threads.hpp"
++#include <new>
++#include <stdexcept>
+ 
+-OSThreadWrapper::OSThreadWrapper(u32 stackSize, int messageCount, int priority, JKRHeap* pHeap) {
++OSThreadWrapper::OSThreadWrapper(u32 stackSize, int messageCount, int priority, JKRHeap* pHeap)
++    : mHeap(nullptr), mThread(nullptr), mQueue{}, mMessageArray(nullptr), mMessageCount(0), mStack(nullptr), mStackSize(0) {
+     if (pHeap == nullptr) {
+         pHeap = JKRHeap::sCurrentHeap;
+     }
+ 
+-    initHeapSpecified(pHeap, stackSize, priority);
+-    initMessageQueue(mHeap, messageCount);
++    try {
++        initHeapSpecified(pHeap, stackSize, priority);
++        initMessageQueue(mHeap, messageCount);
++    } catch (...) {
++        galaxy::platform::CancellationDeferral defer;
++        if (mThread && !OSIsThreadTerminated(mThread)) OSCancelThread(mThread);
++        delete[] mMessageArray;
++        delete mThread;
++        delete[] mStack;
++        throw;
++    }
+ }
+ 
+ OSThreadWrapper::~OSThreadWrapper() {
+@@ -28,6 +41,7 @@
+ void OSThreadWrapper::initMessageQueue(JKRHeap* pHeap, int messageCount) {
+     mMessageCount = messageCount;
+     mMessageArray = new (pHeap, 0) OSMessage[mMessageCount];
++    if (!mMessageArray) throw std::bad_alloc();
+ 
+     OSInitMessageQueue(&mQueue, mMessageArray, mMessageCount);
+ }
+@@ -36,9 +50,12 @@
+     mHeap = pHeap;
+     mStackSize = stackSize & ~31;
+     mStack = new (mHeap, 32) u8[mStackSize];
++    if (!mStack) throw std::bad_alloc();
+     mThread = new (mHeap, 32) OSThread();
++    if (!mThread) throw std::bad_alloc();
+ 
+-    OSCreateThread(mThread, &OSThreadWrapper::start, this, &mStack[mStackSize], mStackSize, priority, 1 /* OS_THREAD_ATTR_DETACH */);
++    if (!OSCreateThread(mThread, &OSThreadWrapper::start, this, &mStack[mStackSize], mStackSize, priority, 1 /* OS_THREAD_ATTR_DETACH */))
++        throw std::runtime_error("OSThreadWrapper: native thread creation failed");
+ }
+ 
+ void* OSThreadWrapper::start(void* pArg) {
+diff --git a/src/Game/Util/FileUtil.cpp b/src/Game/Util/FileUtil.cpp
+--- a/src/Game/Util/FileUtil.cpp
++++ b/src/Game/Util/FileUtil.cpp
+@@ -147,12 +147,17 @@
+     }
+ 
+     void* decompressFileFromArchive(JKRArchive* pArchive, const char* pFilePath, JKRHeap* pHeap, int align) {
++        return decompressFileFromArchive(pArchive, pFilePath, pHeap, align, nullptr);
++    }
++
++    void* decompressFileFromArchive(JKRArchive* pArchive, const char* pFilePath, JKRHeap* pHeap, int align, u32* outputSize) {
++        if (outputSize) *outputSize = 0;
+         if (!pArchive) return nullptr;
+         const void* source = pArchive->getResource(pFilePath);
+         if (!source) return nullptr;
+         const s32 size = pArchive->getResSize(source);
+         if (size < 0) return nullptr;
+-        return galaxy::platform::decompress_archive_member(source, static_cast<std::size_t>(size), pHeap, align);
++        return galaxy::platform::decompress_archive_member(source, static_cast<std::size_t>(size), pHeap, align, outputSize);
+     }
+ 
+     bool isLoadedFile(const char* pFilePath) {
+diff --git a/src/Game/System/GameSystemObjHolder.cpp b/src/Game/System/GameSystemObjHolder.cpp
+--- a/src/Game/System/GameSystemObjHolder.cpp
++++ b/src/Game/System/GameSystemObjHolder.cpp
+@@ -50,11 +50,13 @@
+     const char* languagePrefix = MR::getCurrentLanguagePrefix();
+     snprintf(systemMessagePath, sizeof(systemMessagePath), "/%s/MessageData/System.arc", languagePrefix);
+ 
+-    void* pSystemMessageArchive = MR::decompressFileFromArchive(pArchive, systemMessagePath, nullptr, 0);
+-    MR::createAndAddArchive(pSystemMessageArchive, pHeap, "/Memory/SystemMessage.arc");
++    u32 systemMessageSize = 0;
++    void* pSystemMessageArchive = MR::decompressFileFromArchive(pArchive, systemMessagePath, nullptr, 0, &systemMessageSize);
++    MR::createAndAddArchive(pSystemMessageArchive, systemMessageSize, pHeap, "/Memory/SystemMessage.arc");
+ 
+-    void* pErrorMessageWindowArchive = MR::decompressFileFromArchive(pArchive, "/LayoutData/ErrorMessageWindow.arc", pHeap, 32);
+-    MR::createAndAddArchive(pErrorMessageWindowArchive, pHeap, "/Memory/ErrorMessageWindow.arc");
++    u32 errorMessageWindowSize = 0;
++    void* pErrorMessageWindowArchive = MR::decompressFileFromArchive(pArchive, "/LayoutData/ErrorMessageWindow.arc", pHeap, 32, &errorMessageWindowSize);
++    MR::createAndAddArchive(pErrorMessageWindowArchive, errorMessageWindowSize, pHeap, "/Memory/ErrorMessageWindow.arc");
+ 
+     MR::createAndAddLayoutHolderRawData("/Memory/ErrorMessageWindow.arc");
+ 
+diff --git a/src/Game/System/GameSystemFontHolder.cpp b/src/Game/System/GameSystemFontHolder.cpp
+--- a/src/Game/System/GameSystemFontHolder.cpp
++++ b/src/Game/System/GameSystemFontHolder.cpp
+@@ -34,9 +34,10 @@
+     snprintf(embeddedFontPath, sizeof(embeddedFontPath), "/%s/LayoutData/EmbeddedFont.arc", languagePrefix);
+ #endif
+ 
+-    std::unique_ptr<u8[]> storage(static_cast<u8*>(MR::decompressFileFromArchive(pArchive, embeddedFontPath, pHeap, -32)));
++    u32 archiveSize = 0;
++    std::unique_ptr<u8[]> storage(static_cast<u8*>(MR::decompressFileFromArchive(pArchive, embeddedFontPath, pHeap, -32, &archiveSize)));
+     std::unique_ptr<JKRMemArchive> archive(new (pHeap, 0) JKRMemArchive());
+-    if (!archive->mountFixed(storage.get(), JKR_MEM_BREAK_FLAG_0))
++    if (!archive->mountFixed(storage.get(), archiveSize, JKR_MEM_BREAK_FLAG_0))
+         throw std::runtime_error("invalid embedded font archive");
+     std::unique_ptr<nw4r::ut::ResFont> font(new (pHeap, -4) nw4r::ut::ResFont());
+     void* resource = archive->getResource("MessageFont26.brfnt");

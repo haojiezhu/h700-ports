@@ -1,0 +1,50 @@
+diff --git a/src/RVL_SDK/os/OSTime.c b/src/RVL_SDK/os/OSTime.c
+--- a/src/RVL_SDK/os/OSTime.c
++++ b/src/RVL_SDK/os/OSTime.c
+@@ -3,46 +3,6 @@
+ 
+ static int YearDays[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+ static int LeapYearDays[] = { 0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335 };
+-
+-asm OSTime OSGetTime(void) {
+-    nofralloc
+-
+-loop:
+-    mftbu r3
+-    mftb r4
+-    mftbu r5
+-    cmpw r3, r5
+-    bne loop
+-    blr
+-}
+-
+-asm OSTick OSGetTick(void) {
+-    nofralloc
+-    mftb r3
+-    blr
+-}
+-
+-OSTime __OSGetSystemTime(void) {
+-    BOOL en;
+-    OSTime* time = (OSTime*)(0x800030D8);
+-    OSTime res;
+-
+-    en = OSDisableInterrupts();
+-    res = *time + OSGetTime();
+-    OSRestoreInterrupts(en);
+-    return res;
+-}
+-
+-OSTime __OSTimeToSystemTime(OSTime time) {
+-    BOOL en;
+-    OSTime* os_time = (OSTime*)(0x800030D8);
+-    OSTime res;
+-
+-    en = OSDisableInterrupts();
+-    res = *os_time + time;
+-    OSRestoreInterrupts(en);
+-    return res;
+-}
+ 
+ static BOOL IsLeapYear(int year) {
+     return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;

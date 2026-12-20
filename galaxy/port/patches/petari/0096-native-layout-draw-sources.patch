@@ -1,0 +1,27 @@
+--- a/src/nw4r/lyt/lyt_layout.cpp
++++ b/src/nw4r/lyt/lyt_layout.cpp
+@@ -15,6 +15,9 @@
+ #include "nw4r/lyt/window.h"
+ #include "nw4r/ut/Rect.h"
+ #include <revolution/mem/allocator.h>
++#undef gx
++#include "graphics/native_gx_sdk.hpp"
++#include <stdexcept>
+ 
+ namespace {
+     using namespace nw4r;
+@@ -220,7 +223,14 @@
+                 return;
+             }
+ 
++            std::vector<galaxy::gx::NativeSource> sources;
++            sources.reserve(mTextureSources.size());
++            for (const auto span : mTextureSources) {
++                sources.push_back(galaxy::gx::register_bound_source(span.data(), span.size(), galaxy::gx::SourceEncoding::canonical_big_endian));
++                if (!sources.back()) throw std::runtime_error("invalid native layout texture registration");
++            }
+             mpRootPane->Draw(rInfo);
++            GXFlush();
+         }
+ 
+         void Layout::Animate(u32 opt) {

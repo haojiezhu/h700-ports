@@ -1,0 +1,9 @@
+--- a/libs/JSystem/include/JSystem/JParticle/JPAEmitter.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPAEmitter.hpp
+@@ -366,5 +366,5 @@
+     /* 0xB8 */ GXColor mGlobalPrmClr;
+     /* 0xBC */ GXColor mGlobalEnvClr;
+-    /* 0xC0 */ s32 mpUserWork;
++    /* 0xC0 */ uintptr_t mpUserWork;
+     /* 0xC4 */ JPARandom mRndm;
+     /* 0xC8 */ JPAList< JPABaseParticle > mAlivePtclBase;

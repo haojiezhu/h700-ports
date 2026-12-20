@@ -1,0 +1,28 @@
+--- a/src/JSystem/J3DGraphBase/J3DMatBlock.cpp
++++ b/src/JSystem/J3DGraphBase/J3DMatBlock.cpp
+@@ -6,16 +6,21 @@
+ #include "JSystem/J3DGraphBase/J3DTransform.hpp"
+ #include <cstdio>
+ 
++// The register takes r, g, b, a from high byte to low, whatever the host's byte order.
++inline u32 colorWord(const J3DGXColor& color) {
++    return static_cast< u32 >(color.r) << 24 | static_cast< u32 >(color.g) << 16 | static_cast< u32 >(color.b) << 8 | color.a;
++}
++
+ inline void loadMatColors(const J3DGXColor* color) {
+     J3DGDWriteXFCmdHdr(0x100C, 2);
+-    J3DGDWrite_u32(*(u32*)color);
+-    J3DGDWrite_u32(*(u32*)(color + 1));
++    J3DGDWrite_u32(colorWord(color[0]));
++    J3DGDWrite_u32(colorWord(color[1]));
+ }
+ 
+ inline void loadAmbColors(const J3DGXColor* color) {
+     J3DGDWriteXFCmdHdr(0x100A, 2);
+-    J3DGDWrite_u32(*(u32*)color);
+-    J3DGDWrite_u32(*(u32*)(color + 1));
++    J3DGDWrite_u32(colorWord(color[0]));
++    J3DGDWrite_u32(colorWord(color[1]));
+ }
+ 
+ inline void loadTevColor(u32 reg, const J3DGXColorS10& color) {

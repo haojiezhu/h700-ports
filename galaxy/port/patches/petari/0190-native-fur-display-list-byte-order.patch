@@ -1,0 +1,43 @@
+--- a/src/Game/Util/FurShader.cpp
++++ b/src/Game/Util/FurShader.cpp
+@@ -208,8 +208,13 @@
+ }
+ 
+ namespace {
++    // Display lists hold big-endian GX commands, as on the console.
++    inline u16 readDisplayListShort(const u8* pRead) {
++        return static_cast< u16 >((pRead[0] << 8) | pRead[1]);
++    }
++
+     inline s32 getCount(u8* pRead) {
+-        return *reinterpret_cast< u16* >(pRead + 1);
++        return readDisplayListShort(pRead + 1);
+     }
+ };  // namespace
+ 
+@@ -266,9 +271,9 @@
+ 
+             for (s32 i = 0; i < count; i++) {
+                 u8* pVertex = pRead + 3 + stride * i;
+-                u16 pos = *reinterpret_cast< u16* >(pVertex + posOffset);
+-                u16 nrm = *reinterpret_cast< u16* >(pVertex + nrmOffset);
+-                u16 tex = *reinterpret_cast< u16* >(pVertex + texOffset);
++                u16 pos = readDisplayListShort(pVertex + posOffset);
++                u16 nrm = readDisplayListShort(pVertex + nrmOffset);
++                u16 tex = readDisplayListShort(pVertex + texOffset);
+                 mIndexArray[pos]._0 = nrm;
+                 mIndexArray[pos]._2 = tex;
+             }
+@@ -323,10 +328,10 @@
+                     break;
+                 }
+ 
+-                s32 count = *reinterpret_cast< u16* >(pRead + 1);
++                s32 count = getCount(pRead);
+ 
+                 for (s32 i = 0; i < count; i++) {
+-                    u16 pos = *reinterpret_cast< u16* >((pRead + stride * i) + (posOffset + 3));
++                    u16 pos = readDisplayListShort((pRead + stride * i) + (posOffset + 3));
+                     mIndexArray[pos]._0 = 0xFFFF;
+                     mIndexArray[pos]._2 = 0xFFFF;
+                 }

@@ -1,0 +1,80 @@
+--- a/include/Game/Speaker/SpkTable.hpp
++++ b/include/Game/Speaker/SpkTable.hpp
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include <revolution/types.h>
++#include <vector>
++#include <string>
++#include <stdexcept>
+ 
+ struct SpkParameters {
+     /* 0x00 */ u16 mWaveID;
+@@ -20,10 +23,13 @@
+ class SpkTable {
+ public:
+     SpkTable();
++    SpkTable(const SpkTable&) = delete;
++    SpkTable& operator=(const SpkTable&) = delete;
+ 
+     void setResource(void*);
+ 
+     SpkParameters* getParameters(int idx) {
++        if (idx < 0 || idx >= mResourceCount) throw std::out_of_range("speaker parameter index");
+         return &mParameters[idx];
+     }
+ 
+@@ -31,4 +37,7 @@
+     /* 0x4 */ s32 mResourceCount;
+     /* 0x8 */ SpkParameters* mParameters;
+     /* 0xC */ const char** mNames;
++    std::vector<SpkParameters> mNativeParameters;
++    std::vector<std::string> mNativeNameStorage;
++    std::vector<const char*> mNativeNames;
+ };
+--- a/include/Game/Speaker/SpkWave.hpp
++++ b/include/Game/Speaker/SpkWave.hpp
+@@ -1,17 +1,20 @@
+ #pragma once
+ 
+ #include <revolution/types.h>
++#include <vector>
+ 
+ struct WaveData {
+     u32 mSize;
+     u32 mLoopStartPos;
+     u32 mLoopEndPos;
+-    s16 mWave[];
++    s16* mWave;
+ };
+ 
+ class SpkWave {
+ public:
+     SpkWave();
++    SpkWave(const SpkWave&) = delete;
++    SpkWave& operator=(const SpkWave&) = delete;
+ 
+     void setResource(void*);
+     s32 getWaveSize(s32) const;
+@@ -20,5 +23,7 @@
+     s16* getWave(s32) const;
+     WaveData* getWaveData(s32) const;
+ 
+-    /* 0x0 */ void* mResource;  // Raw data of AudioRes/SpkRes/SpkRes.arc
++    /* 0x0 */ void* mResource;
++    std::vector<WaveData> mNativeWaves;
++    std::vector<std::vector<s16>> mNativeSamples;  // Raw data of AudioRes/SpkRes/SpkRes.arc
+ };
+--- a/libs/JSystem/include/JSystem/JAudio2/JASDSPInterface.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASDSPInterface.hpp
+@@ -61,8 +61,8 @@
+         /* 0x00A */ u8 _A[0x00C - 0x00A];
+         /* 0x00C */ s16 mPauseFlag;
+         /* 0x00E */ short _E;
+-        /* 0x010 */ u16 _10[1][4];  // array size unknown
+-        /* 0x018 */ u8 _18[0x050 - 0x018];
++        /* 0x010 */ u16 _10[6][4];
++        /* 0x018 */ u8 _40[0x050 - 0x040];
+         /* 0x050 */ u16 _50;
+         /* 0x052 */ u16 _52;
+         /* 0x054 */ u16 _54;

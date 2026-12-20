@@ -1,0 +1,13 @@
+--- a/src/JSystem/J3DGraphBase/J3DTevs.cpp
++++ b/src/JSystem/J3DGraphBase/J3DTevs.cpp
+@@ -261,8 +261,8 @@
+ }
+ 
+ u16 getTexNoReg(void* pDL) {
+-    u32 var_r31 = *(u32*)((u8*)pDL + 1);
+-    return var_r31 & 0xFFFFFF;
++    const u8* command = static_cast<const u8*>(pDL);
++    return (u32(command[2]) << 16) | (u32(command[3]) << 8) | command[4];
+ }
+ 
+ void loadTexNo(u32 param_0, const u16& texNo) {

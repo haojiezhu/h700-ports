@@ -1,0 +1,8 @@
+add_library(petari_native_models STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_j3d_model.cpp")
+target_link_libraries(petari_native_models PUBLIC galaxy_native_gx_sdk petari_native_archive)
+target_compile_options(petari_native_models PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)
+if(BUILD_TESTING)
+    add_executable(petari_model_storage_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/j3d_model_storage_tests.cpp")
+    target_link_libraries(petari_model_storage_test PRIVATE petari_native_models petari_scoped_new)
+    add_test(NAME petari_model_storage COMMAND petari_model_storage_test)
+endif()

@@ -1,0 +1,93 @@
+diff --git a/libs/RVL_SDK/include/revolution/types.h b/libs/RVL_SDK/include/revolution/types.h
+--- a/libs/RVL_SDK/include/revolution/types.h
++++ b/libs/RVL_SDK/include/revolution/types.h
+@@ -1,14 +1,16 @@
+ #ifndef TYPES_H
+ #define TYPES_H
+ 
+-typedef signed char s8;
+-typedef signed short s16;
+-typedef signed long s32;
+-typedef signed long long s64;
+-typedef unsigned char u8;
+-typedef unsigned short u16;
+-typedef unsigned long u32;
+-typedef unsigned long long u64;
++#include <stdint.h>
++
++typedef int8_t s8;
++typedef int16_t s16;
++typedef int32_t s32;
++typedef int64_t s64;
++typedef uint8_t u8;
++typedef uint16_t u16;
++typedef uint32_t u32;
++typedef uint64_t u64;
+ 
+ typedef volatile u8 vu8;
+ typedef volatile u16 vu16;
+@@ -35,13 +37,13 @@
+ #endif
+ 
+ #ifndef nullptr
+-#ifdef __cplusplus
++#if defined(__cplusplus) && __cplusplus < 201103L
+ #define nullptr 0
+ #endif
+ #endif
+ 
+ #ifndef override
+-#ifdef __cplusplus
++#if defined(__cplusplus) && __cplusplus < 201103L
+ #define override
+ #endif
+ #endif
+@@ -68,24 +70,27 @@
+ #define ALWAYS_INLINE
+ #define NO_INLINE
+ #endif
++#elif defined(__GNUC__) || defined(__clang__)
++#define ALWAYS_INLINE __attribute__((always_inline))
++#define NO_INLINE __attribute__((noinline))
+ #else
+ #define ALWAYS_INLINE
+ #define NO_INLINE
+ #endif
+ 
+-#if __MWERKS__
++#if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+ #else
+ #define ATTRIBUTE_ALIGN(num)
+ #endif
+ 
+-#if __MWERKS__
++#if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
+ #define ATTRIBUTE_PACKED __attribute__((packed))
+ #else
+ #define ATTRIBUTE_PACKED
+ #endif
+ 
+-#if __MWERKS__
++#if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
+ #define ATTRIBUTE_WEAK __attribute__((weak))
+ #else
+ #define ATTRIBUTE_WEAK
+@@ -100,7 +105,7 @@
+ #endif
+ 
+ #define ROUND_UP(x, align) (((x) + (align) - 1) & (-(align)))
+-#define ROUND_UP_PTR(x, align) ((void*)((((u32)(x)) + (align) - 1) & (~((align) - 1))))
++#define ROUND_UP_PTR(x, align) ((void*)((((uintptr_t)(x)) + (uintptr_t)(align) - 1) & (~((uintptr_t)(align) - 1))))
+ 
+ #define ALIGN_PREV(X, N) ((X) & ~((N) - 1))
+ #define ALIGN_NEXT(X, N) ALIGN_PREV(((X) + (N) - 1), N)
+@@ -113,7 +118,7 @@
+ 
+ #define FOURCC(c0, c1, c2, c3) (u32)((c0 & 0xFF) << 24 | (c1 & 0xFF) << 16 | (c2 & 0xFF) << 8 | (c3 & 0xFF))
+ 
+-#define IS_ALIGNED(x, align) (((unsigned long)(x) & ((align) - 1)) == 0)
++#define IS_ALIGNED(x, align) (((uintptr_t)(x) & ((uintptr_t)(align) - 1)) == 0)
+ #define IS_NOT_ALIGNED(X, N) (((X) & ((N) - 1)) != 0)
+ 
+ // Comparing a non-volatile reference type to NULL is tautological

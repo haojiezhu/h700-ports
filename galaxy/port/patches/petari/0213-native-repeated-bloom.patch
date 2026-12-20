@@ -1,0 +1,28 @@
+diff --git a/src/Game/Scene/SceneExecutor.cpp b/src/Game/Scene/SceneExecutor.cpp
+index acf93e3..7ec1aff 100644
+--- a/src/Game/Scene/SceneExecutor.cpp
++++ b/src/Game/Scene/SceneExecutor.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/native_gx_sdk.hpp"
+ #include "Game/Map/Air.hpp"
+ #include "Game/MapObj/SpiderThread.hpp"
+ #include "Game/MapObj/SpinDriverPathDrawer.hpp"
+@@ -11,6 +12,8 @@
+ #include "Game/Util/DrawUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/J3DGraphBase/J3DSys.hpp>
++// The FIFO macro hides the namespace.
++#undef gx
+ 
+ void SceneFunction::movementStopSceneController() {
+     MR::getSceneObj< StopSceneController >(SceneObj_StopSceneController)->movement();
+@@ -303,7 +306,8 @@ void SceneFunction::executeDrawImageEffect() {
+         MR::reinitGX();
+         CategoryList::execute(MR::DrawType_BloomEffectPreDraw);
+ 
+-        if (MR::isNormalBloomForEachModel()) {
++        // A repeated bloom needs no new source.
++        if (MR::isNormalBloomForEachModel() && !(galaxy::gx::bound_bloom_open() && galaxy::gx::bound_bloom_repeats())) {
+             CategoryList::drawOpa(MR::DrawBufferType_BloomModel);
+             CategoryList::drawXlu(MR::DrawBufferType_BloomModel);
+             CategoryList::execute(MR::DrawType_BloomModel);

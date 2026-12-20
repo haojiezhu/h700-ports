@@ -1,0 +1,25 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JASBNKParser.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASBNKParser.hpp
+@@ -178,10 +178,7 @@
+     JASBank* createBank(void const*, JKRHeap*);
+     JASBasicBank* createBasicBank(void const*, JKRHeap*);
+ 
+-    inline u32 getBankNumber(const void* param_0) {
+-        u32* ptr = (u32*)param_0;
+-        return ptr[2];
+-    }
++    u32 getBankNumber(const void*);
+ 
+     extern u32 sUsedHeapSize;
+ };  // namespace JASBNKParser
+--- a/src/JSystem/JAudio2/JASBasicBank.cpp
++++ b/src/JSystem/JAudio2/JASBasicBank.cpp
+@@ -2,7 +2,7 @@
+ #include "JSystem/JAudio2/JASCalc.hpp"
+ 
+ JASBasicBank::JASBasicBank() {
+-    JASCalc::bzero(&mInstTable, INST_NUM_MAX * 4);
++    JASCalc::bzero(&mInstTable, sizeof(mInstTable));
+ }
+ 
+ bool JASBasicBank::getInstParam(int prg_no, int pitch, int velocity, JASInstParam* o_param) const {

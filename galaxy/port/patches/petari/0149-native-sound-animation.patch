@@ -1,0 +1,20 @@
+--- a/src/Game/System/ResourceHolder.cpp
++++ b/src/Game/System/ResourceHolder.cpp
+@@ -1,5 +1,6 @@
+ #include "game/native_collision.hpp"
+ #include "Game/System/ResourceHolder.hpp"
++#include "compat/native_sound_animation.hpp"
+ #include "compat/native_bti.hpp"
+ #include "compat/native_archive.hpp"
+ #include "Game/Animation/MaterialAnmBuffer.hpp"
+@@ -209,7 +210,9 @@
+     }
+ 
+     if (strstr(pName, ".bas") != nullptr) {
+-        return mBasResTable->add(pName, pData, true);
++        auto* animation = galaxy::compat::load_native_sound_animation(
++            galaxy::assets::ByteView(pData, galaxy::compat::resolve_native_resource_size(pData)), mHeap);
++        return mBasResTable->add(pName, const_cast<JAUSoundAnimation*>(animation), true);
+     }
+ 
+     if (strstr(pName, ".bmt") != nullptr) {

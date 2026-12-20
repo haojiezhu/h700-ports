@@ -1,0 +1,237 @@
+diff --git a/include/Game/Screen/MoviePlayingSequence.hpp b/include/Game/Screen/MoviePlayingSequence.hpp
+--- a/include/Game/Screen/MoviePlayingSequence.hpp
++++ b/include/Game/Screen/MoviePlayingSequence.hpp
+@@ -78,6 +78,7 @@
+     /* 0x20 */ const MoviePlayingInfo* mInfo;
+     /* 0x24 */ MR::Vector< MR::AssignableArray< MovieSubtitles* > > mSubtitles;
+     /* 0x30 */ DemoPadRumbler* mPadRumbler;
++    s32 mSkipHoldFrames;
+ };
+ 
+ class MoviePlayingSequenceHolder : public NameObj {
+diff --git a/include/Game/System/MainLoopFramework.hpp b/include/Game/System/MainLoopFramework.hpp
+--- a/include/Game/System/MainLoopFramework.hpp
++++ b/include/Game/System/MainLoopFramework.hpp
+@@ -44,6 +44,8 @@
+     void copyXfb_triple();
+     void preGX();
+     void endGX();
++    // Native: decides, after the game's update, whether the next frame fast-forwards a cutscene.
++    void planNextFrame();
+     void waitForRetrace();
+     void beginRender();
+     void endRender();
+diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
+--- a/src/Game/Scene/GameScene.cpp
++++ b/src/Game/Scene/GameScene.cpp
+@@ -38,12 +38,24 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
++#include "platform/cutscene_skip.hpp"
+ #include <JSystem/J3DGraphBase/J3DSys.hpp>
+ 
+ namespace {
+     CometRetryButton* getCometRetryButton() {
+         return MR::getSceneObj< CometRetryButton >(SceneObj_CometRetryButton);
+     }
++
++    // Native: the cutscenes the port fast-forwards while its skip button is held. Movies keep the
++    // pace of their sound and are skipped instead.
++    bool isFastForwardCutscene(const GameScene* pScene) {
++        if (MR::isActiveMoviePlayer()) {
++            return false;
++        }
++
++        return pScene->isExecScenarioOpeningCamera() || pScene->isExecScenarioStarter() || pScene->isExecStageClearDemo() ||
++               MR::isDemoActive();
++    }
+ };  // namespace
+ 
+ namespace NrvGameScene {
+@@ -163,6 +175,10 @@
+     mPauseCtrl->updateNerve();
+     updateNerve();
+ 
++    if (::isFastForwardCutscene(this)) {
++        galaxy::platform::note_cutscene_frame();
++    }
++
+     bool isTimeUp = MR::isGlobalTimerEnd() && !isNerve(GET_NERVE(GameScene, GameSceneTimeUp)) && MR::isGreaterEqualStep(this, 2);
+ 
+     if (isTimeUp) {
+diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePlayingSequence.cpp
+--- a/src/Game/Screen/MoviePlayingSequence.cpp
++++ b/src/Game/Screen/MoviePlayingSequence.cpp
+@@ -15,8 +15,12 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
++#include "platform/cutscene_skip.hpp"
+ 
+ namespace {
++    // Native: how long the port's skip button is held before a movie skips.
++    const s32 cSkipHoldFrames = 30;
++
+     /// @brief A type of screen transition.
+     enum WipeType {
+         WipeType_None,
+@@ -225,7 +229,7 @@
+     }
+ };  // namespace
+ 
+-MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : LayoutActor(pName), mInfo(&::sInfoTable[movieType]), mSubtitles() {
++MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : LayoutActor(pName), mInfo(&::sInfoTable[movieType]), mSubtitles(), mSkipHoldFrames(0) {
+     mPadRumbler = new DemoPadRumbler(getMovieName(MovieType(movieType)));
+ 
+     MR::createSceneObj(SceneObj_MoviePlayerSimple);
+@@ -249,6 +253,7 @@
+ 
+ void MoviePlayingSequence::appear() {
+     LayoutActor::appear();
++    mSkipHoldFrames = 0;
+     setNerve(GET_NERVE(MoviePlayingSequence, HostTypePlayWait));
+ }
+ 
+@@ -366,20 +371,32 @@
+         return false;
+     }
+ 
+-    if (!MR::isEqualStringCase(mInfo->mMovieName, "/MovieData/FinalBattle.thp")) {
+-        return false;
+-    }
++    // Native: holding the port's skip button skips any movie.
++    mSkipHoldFrames = galaxy::platform::cutscene_skip_held() ? mSkipHoldFrames + 1 : 0;
+ 
+-    if (!MR::isAlreadyVisitedStage("KoopaBattleVs3Galaxy")) {
+-        return false;
+-    }
++    if (mSkipHoldFrames < ::cSkipHoldFrames) {
++        if (!MR::isEqualStringCase(mInfo->mMovieName, "/MovieData/FinalBattle.thp")) {
++            return false;
++        }
+ 
+-    if (!MR::testCorePadButtonA(WPAD_CHAN0)) {
+-        return false;
++        if (!MR::isAlreadyVisitedStage("KoopaBattleVs3Galaxy")) {
++            return false;
++        }
++
++        if (!MR::testCorePadButtonA(WPAD_CHAN0)) {
++            return false;
++        }
+     }
+ 
+     MR::stopMoviePlayer();
+     MR::forceCloseWipeFade();
++
++    for (MovieSubtitles** pSubtitles = mSubtitles.begin(); pSubtitles != mSubtitles.end(); pSubtitles++) {
++        if (!MR::isDead(*pSubtitles)) {
++            (*pSubtitles)->kill();
++        }
++    }
++
+     setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
+ 
+     return true;
+diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
+--- a/src/Game/System/GameSystem.cpp
++++ b/src/Game/System/GameSystem.cpp
+@@ -201,6 +201,7 @@
+     }
+     MainLoopFramework::sManager->endRender();
+     update();
++    MainLoopFramework::sManager->planNextFrame();
+     MainLoopFramework::sManager->completeDrawDone();
+     calcAnim();
+     mObjHolder->captureIfAllowForScreenPreserver();
+diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFramework.cpp
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -2,6 +2,7 @@
+ #include "graphics/native_gx_startup.h"
+ #include <stdexcept>
+ #endif
++#include "platform/cutscene_skip.hpp"
+ #include "platform/native_alarm.hpp"
+ #include "graphics/native_gx_writer.h"
+ #include "platform/native_video.hpp"
+@@ -37,6 +38,8 @@
+ 
+     bool frameOnTime();
+ 
++    void planFastForwardFrame();
++
+     galaxy::platform::RenderPacer& renderPacer();
+ 
+     void waitDrawDoneAndSetAlarm();
+@@ -250,6 +253,10 @@
+     GXFlush();
+ }
+ 
++void MainLoopFramework::planNextFrame() {
++    ::planFastForwardFrame();
++}
++
+ void MainLoopFramework::waitForRetrace() {
+     ::waitForTick(mTickDuration, mRetraceCount);
+     JUTVideo::getManager()->waitRetraceIfNeed();
+@@ -478,6 +485,7 @@
+ 
+ namespace {
+     bool sFrameOnTime = true;
++    bool sFastForwardNext = false;
+ 
+     void waitForTick(u32 tickDuration, u16 retraceCount) {
+         if (tickDuration) {
+@@ -516,6 +524,15 @@
+             if (frameStart) {
+                 renderPacer().end_frame(static_cast< u64 >(OSTicksToMicroseconds(OSGetTime() - frameStart)) * 1000);
+             }
++            // A fast-forwarded cutscene frame starts at once. Each plan serves
++            // one frame.
++            static bool fastForwarded = false;
++            if (sFastForwardNext) {
++                sFastForwardNext = false;
++                fastForwarded = true;
++                frameStart = OSGetTime();
++                return;
++            }
+             while ((s32)(VIGetRetraceCount() - nextCount) < 0) {
+                 VIWaitForRetrace();
+                 while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
+@@ -524,13 +541,15 @@
+             frameStart = OSGetTime();
+             const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
+             // Less than a retrace behind still counts as on time, so one slow frame borrows
+-            // from the next frames' slack instead of costing a drawn frame.
+-            sFrameOnTime = late == 0;
+-            if (late > catchUpLimit) {
++            // from the next frames' slack instead of costing a drawn frame. Time spent
++            // fast-forwarding is not caught up: the schedule restarts and the frame may draw.
++            sFrameOnTime = late == 0 || fastForwarded;
++            if (late > catchUpLimit || fastForwarded) {
+                 nextCount = VIGetRetraceCount() + count;
+             } else {
+                 nextCount += count;
+             }
++            fastForwarded = false;
+         }
+     }
+ 
+@@ -538,6 +557,15 @@
+         return sFrameOnTime;
+     }
+ 
++    // A fast-forwarded frame runs logic only, outside the pacer's cadence.
++    void planFastForwardFrame() {
++        sFastForwardNext = galaxy::platform::plan_fast_forward_frame();
++
++        if (sFastForwardNext) {
++            renderPacer().plan_logic_frame();
++        }
++    }
++
+     galaxy::platform::RenderPacer& renderPacer() {
+         static galaxy::platform::RenderPacer& pacer = []() -> galaxy::platform::RenderPacer& {
+             galaxy::platform::RenderPacer& shared = galaxy::platform::main_render_pacer();

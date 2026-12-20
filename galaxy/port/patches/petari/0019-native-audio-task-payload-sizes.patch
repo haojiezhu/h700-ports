@@ -1,0 +1,118 @@
+diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAramStream.cpp
+--- a/src/JSystem/JAudio2/JASAramStream.cpp
++++ b/src/JSystem/JAudio2/JASAramStream.cpp
+@@ -117,7 +117,7 @@
+     data.stream = this;
+     data._4 = _14C;
+     data._8 = param_1;
+-    if (!sLoadThread->sendCmdMsg(headerLoadTask, &data, 0xc)) {
++    if (!sLoadThread->sendCmdMsg(headerLoadTask, &data, sizeof(data))) {
+         JASDriver::rejectCallback(channelProcCallback, this);
+         return false;
+     }
+@@ -186,7 +186,7 @@
+ 
+     if (data->_4 != 0) {
+         data->_4--;
+-        if (!sLoadThread->sendCmdMsg(firstLoadTask, data, 0xc)) {
++        if (!sLoadThread->sendCmdMsg(firstLoadTask, data, sizeof(*data))) {
+             UNK_BOOL_B = true;
+         }
+ 
+@@ -264,7 +264,7 @@
+     data.stream = this;
+     data._4 = _108 - 1;
+     data._8 = param_1;
+-    if (!sLoadThread->sendCmdMsg(firstLoadTask, &data, 0xc)) {
++    if (!sLoadThread->sendCmdMsg(firstLoadTask, &data, sizeof(data))) {
+         UNK_BOOL_B = true;
+         return false;
+     }
+@@ -587,7 +587,7 @@
+ s32 JASAramStream::channelProc() {
+     OSMessage msg;
+     while (OSReceiveMessage(&_020, &msg, OS_MESSAGE_NOBLOCK)) {
+-        switch ((u32)msg) {
++        switch (static_cast<u32>(reinterpret_cast<uintptr_t>(msg))) {
+         case 4:
+             _0AC = true;
+             break;
+@@ -602,12 +602,12 @@
+     }
+ 
+     while (OSReceiveMessage(&_000, &msg, OS_MESSAGE_NOBLOCK)) {
+-        switch ((u32)msg & 0xff) {
++        switch (static_cast<u32>(reinterpret_cast<uintptr_t>(msg)) & 0xff) {
+         case 0:
+             channelStart();
+             break;
+         case 1:
+-            channelStop(JSUHiHalf((u32)msg));
++            channelStop(JSUHiHalf(static_cast<u32>(reinterpret_cast<uintptr_t>(msg))));
+             break;
+         case 2:
+             _0AE |= 1;
+diff --git a/src/JSystem/JAudio2/JASWaveArcLoader.cpp b/src/JSystem/JAudio2/JASWaveArcLoader.cpp
+--- a/src/JSystem/JAudio2/JASWaveArcLoader.cpp
++++ b/src/JSystem/JAudio2/JASWaveArcLoader.cpp
+@@ -94,7 +94,7 @@
+ 
+     _5A++;
+ 
+-    if (JASDvd::getThreadPointer()->sendCmdMsg(loadToAramCallback, &commandInfo, 0x10) == 0) {
++    if (JASDvd::getThreadPointer()->sendCmdMsg(loadToAramCallback, &commandInfo, sizeof(commandInfo)) == 0) {
+         mHeap.free();
+         return false;
+     }
+diff --git a/src/JSystem/JKernel/JKRThread.cpp b/src/JSystem/JKernel/JKRThread.cpp
+--- a/src/JSystem/JKernel/JKRThread.cpp
++++ b/src/JSystem/JKernel/JKRThread.cpp
+@@ -39,7 +39,7 @@
+ 
+ void JKRThread::setCommon_mesgQueue(JKRHeap* pHeap, int msgCount) {
+     mMessageCount = msgCount;
+-    mMesgBuffer = reinterpret_cast< OSMessage* >(JKRHeap::alloc(mMessageCount * 4, 0, pHeap));
++    mMesgBuffer = new (pHeap, 0) OSMessage[mMessageCount];
+     OSInitMessageQueue(&mMessageQueue, mMesgBuffer, mMessageCount);
+     sThreadList.append(&mThreadListLink);
+     mCurrentHeap = nullptr;
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASResArcLoader.hpp b/libs/JSystem/include/JSystem/JAudio2/JASResArcLoader.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASResArcLoader.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASResArcLoader.hpp
+@@ -6,7 +6,7 @@
+ 
+ namespace JASResArcLoader {
+ 
+-    typedef void (*LoadCallback)(u32, u32);
++    typedef void (*LoadCallback)(u32, uintptr_t);
+ 
+     struct TLoadResInfo {
+         TLoadResInfo(JKRArchive* archive, u16 id, void* buffer, u32 size);
+@@ -16,13 +16,13 @@
+         /* 0x8 */ void* mBuffer;
+         /* 0xC */ u32 mBufferSize;
+         /* 0x10 */ LoadCallback mCallback;
+-        /* 0x14 */ u32 mCallbackArg;
++        /* 0x14 */ uintptr_t mCallbackArg;
+         /* 0x18 */ OSMessageQueue* mMsgQueue;
+     };
+ 
+     u32 getResSize(JKRArchive const*, u16);
+     static void loadResourceCallback(void*);
+-    int loadResourceAsync(JKRArchive*, u16, u8*, u32, void (*)(u32, u32), u32);
++    int loadResourceAsync(JKRArchive*, u16, u8*, u32, LoadCallback, uintptr_t);
+ }  // namespace JASResArcLoader
+ 
+ enum ResArcMessage {
+diff --git a/src/JSystem/JAudio2/JASResArcLoader.cpp b/src/JSystem/JAudio2/JASResArcLoader.cpp
+--- a/src/JSystem/JAudio2/JASResArcLoader.cpp
++++ b/src/JSystem/JAudio2/JASResArcLoader.cpp
+@@ -31,7 +31,7 @@
+     : mArchive(archive), mResID(id), mBuffer(buffer), mBufferSize(size), mCallback(nullptr), mCallbackArg(0), mMsgQueue(nullptr) {
+ }
+ 
+-int JASResArcLoader::loadResourceAsync(JKRArchive* archive, u16 id, u8* buffer, u32 size, LoadCallback callback, u32 callbackArg) {
++int JASResArcLoader::loadResourceAsync(JKRArchive* archive, u16 id, u8* buffer, u32 size, LoadCallback callback, uintptr_t callbackArg) {
+     TLoadResInfo args(archive, id, buffer, size);
+     args.mCallback = callback;
+     args.mCallbackArg = callbackArg;

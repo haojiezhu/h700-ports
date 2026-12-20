@@ -1,0 +1,40 @@
+--- a/src/Game/Util/LiveActorUtil.cpp
++++ b/src/Game/Util/LiveActorUtil.cpp
+@@ -1,3 +1,6 @@
++#include "compat/native_heap.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include "Game/Util/Functor.hpp"
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include "Game/Animation/BckCtrl.hpp"
+ #include "Game/Animation/XanimeCore.hpp"
+@@ -633,13 +636,23 @@
+     }
+ 
+     void calcAnimDirect(LiveActor* pActor) {
+-        bool isNoCalcAnim = pActor->mFlag.mIsNoCalcAnim;
+-
+-        pActor->mFlag.mIsNoCalcAnim = false;
+-        pActor->calcAnim();
+-
+-        if (isNoCalcAnim) {
+-            pActor->mFlag.mIsNoCalcAnim = true;
++        struct Animation {
++            LiveActor* pActor;
++            JKRHeap* heap;
++            void run() {
++                galaxy::compat::HeapAllocationScope allocation(heap);
++                bool isNoCalcAnim = pActor->mFlag.mIsNoCalcAnim;
++
++                pActor->mFlag.mIsNoCalcAnim = false;
++                pActor->calcAnim();
++
++                if (isNoCalcAnim) {
++                    pActor->mFlag.mIsNoCalcAnim = true;
++                }
++            }
++        } animation{pActor, JKRHeap::getCurrentHeap()};
++        if (startFunctionAsyncExecuteOnMainThread(MR::Functor(&animation, &Animation::run), "calcActorAnimationDirect")) {
++            waitForEndFunctionAsyncExecute("calcActorAnimationDirect");
+         }
+     }
+ 

@@ -1,0 +1,18 @@
+add_library(petari_native_diagnostics STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_diagnostics.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/native_fatal.cpp")
+target_link_libraries(petari_native_diagnostics PUBLIC petari_headers petari_native_direct_print petari_native_heap)
+target_include_directories(petari_native_diagnostics PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")
+if(BUILD_TESTING)
+    add_executable(petari_native_diagnostics_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/native_diagnostics_tests.cpp")
+    target_link_libraries(petari_native_diagnostics_test PRIVATE petari_native_diagnostics)
+    add_test(NAME petari_native_diagnostics COMMAND petari_native_diagnostics_test)
+    set_tests_properties(petari_native_diagnostics PROPERTIES TIMEOUT 10)
+endif()
+
+target_compile_options(petari_native_diagnostics PRIVATE -ffunction-sections -fdata-sections)
+if(BUILD_TESTING)
+    add_executable(petari_native_fatal_test "${CMAKE_CURRENT_LIST_DIR}/../tests/game/native_fatal_tests.cpp")
+    target_link_libraries(petari_native_fatal_test PRIVATE petari_native_diagnostics)
+    add_test(NAME petari_native_fatal COMMAND petari_native_fatal_test)
+    set_tests_properties(petari_native_fatal PROPERTIES TIMEOUT 10)
+endif()

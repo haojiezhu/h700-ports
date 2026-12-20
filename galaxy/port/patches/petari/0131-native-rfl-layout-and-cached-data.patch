@@ -1,0 +1,1389 @@
+--- a/src/RVLFaceLib/RFL_Controller.c
++++ b/src/RVLFaceLib/RFL_Controller.c
+@@ -53,7 +53,7 @@
+                     RFL_CTRL_CHAR_MAX);
+ }
+ 
+-static BOOL RFLiCheckCtrlBufferCore(const RFLiCtrlBuf* buf, u8 index,
++BOOL RFLiCheckCtrlBufferCore(const RFLiCtrlBuf* buf, u8 index,
+                              RFLiHiddenType type) {
+     u16 mask;
+ 
+@@ -237,7 +237,7 @@
+     }
+ }
+ 
+-static RFLErrcode RFLiLoadControllerAsync(s32 chan, BOOL ch) {
++RFLErrcode RFLiLoadControllerAsync(s32 chan, BOOL ch) {
+     RFLiCtrlBufManager* mgr;
+ 
+     if (chan < 0 || chan >= 4) {
+@@ -265,7 +265,7 @@
+     return RFLGetAsyncStatus();
+ }
+ 
+-static RFLErrcode RFLLoadControllerAsync(s32 chan) {
++RFLErrcode RFLLoadControllerAsync(s32 chan) {
+     return RFLiLoadControllerAsync(chan, FALSE);
+ }
+ 
+@@ -307,7 +307,7 @@
+     return TRUE;
+ }
+ 
+-static BOOL RFLIsAvailableControllerData(s32 chan, u16 index) {
++BOOL RFLIsAvailableControllerData(s32 chan, u16 index) {
+     RFLiCtrlBufManager* mgr;
+     RFLiCtrlBuf* buf;
+     u16 mask;
+--- a/src/RVLFaceLib/RFL_MiddleDatabase.c
++++ b/src/RVLFaceLib/RFL_MiddleDatabase.c
+@@ -95,7 +95,7 @@
+     return RFLiCheckValidInfo(&info) ? TRUE : FALSE;
+ }
+ 
+-static void updateHDBcallback_(u32 arg) {
++static void updateHDBcallback_(uintptr_t arg) {
+     RFLErrcode err;
+     HiddenNewOldParam* nparam;
+     RFLiMiddleDB* db;
+@@ -125,7 +125,7 @@
+ 
+             err = RFLiLoadHiddenDataAsync(&db->data[db->storedSize],
+                                           nparam->srcIdx, updateHDBcallback_,
+-                                          (u32)db);
++                                          (uintptr_t)db);
+ 
+             if (err != RFLErrcode_Busy) {
+                 RFLiEndWorking(err);
+@@ -232,7 +232,7 @@
+         } else {
+             RFLErrcode err = RFLiLoadHiddenDataAsync(
+                 &db->data[nparam->dstIdx], nparam->srcIdx, updateHDBcallback_,
+-                (u32)db);
++                (uintptr_t)db);
+ 
+             if (err != RFLErrcode_Busy) {
+                 RFLiEndWorking(err);
+@@ -278,7 +278,7 @@
+         db->storedSize < db->size ? RFLErrcode_DBNodata : RFLErrcode_Success;
+ }
+ 
+-static void updateHDBRandcallback_(u32 arg) {
++static void updateHDBRandcallback_(uintptr_t arg) {
+     RFLiMiddleDB* db = (RFLiMiddleDB*)arg;
+     HiddenRandomParam* hparam = (HiddenRandomParam*)&db->userData1;
+     u32* src;
+@@ -300,7 +300,7 @@
+                 u16 srcIdx = *src - 1;
+                 RFLErrcode err =
+                     RFLiLoadHiddenDataAsync(&db->data[db->storedSize], srcIdx,
+-                                            updateHDBRandcallback_, (u32)db);
++                                            updateHDBRandcallback_, (uintptr_t)db);
+ 
+                 if (err != RFLErrcode_Busy) {
+                     RFLiEndWorking(err);
+@@ -407,7 +407,7 @@
+             } else {
+                 RFLErrcode err =
+                     RFLiLoadHiddenDataAsync(&db->data[hparam->dstIdx], srcIdx,
+-                                            updateHDBRandcallback_, (u32)db);
++                                            updateHDBRandcallback_, (uintptr_t)db);
+ 
+                 if (err != RFLErrcode_Busy) {
+                     RFLiEndWorking(err);
+@@ -478,7 +478,7 @@
+     }
+ }
+ 
+-static RFLErrcode RFLUpdateMiddleDBAsync(RFLMiddleDB* db) {
++RFLErrcode RFLUpdateMiddleDBAsync(RFLMiddleDB* db) {
+     if (db == NULL) {
+         return RFLErrcode_WrongParam;
+     }
+@@ -490,7 +490,7 @@
+     return RFLErrcode_NotAvailable;
+ }
+ 
+-static RFLErrcode RFLiUpdateMiddleDBAsync(RFLMiddleDB* db, RFLiCallback cb,
++RFLErrcode RFLiUpdateMiddleDBAsync(RFLMiddleDB* db, RFLiCallback cb,
+                                    BOOL cache) {
+     RFLiMiddleDB* idb = (RFLiMiddleDB*)db;
+ 
+@@ -523,11 +523,11 @@
+     return RFLGetAsyncStatus();
+ }
+ 
+-static RFLMiddleDBType RFLGetMiddleDBType(const RFLMiddleDB* db) {
++RFLMiddleDBType RFLGetMiddleDBType(const RFLMiddleDB* db) {
+     return ((RFLiMiddleDB*)db)->type;
+ }
+ 
+-static u16 RFLGetMiddleDBStoredSize(const RFLMiddleDB* db) {
++u16 RFLGetMiddleDBStoredSize(const RFLMiddleDB* db) {
+     return ((RFLiMiddleDB*)db)->storedSize;
+ }
+ 
+@@ -557,7 +557,7 @@
+     return TRUE;
+ }
+ 
+-static void RFLSetMiddleDBRandomMask(RFLMiddleDB* db, RFLSex sex, RFLAge age,
++void RFLSetMiddleDBRandomMask(RFLMiddleDB* db, RFLSex sex, RFLAge age,
+                               RFLRace race) {
+     RandomParam* rparam;
+     RFLiMiddleDB* idb = (RFLiMiddleDB*)db;
+@@ -572,7 +572,7 @@
+     rparam->race = race;
+ }
+ 
+-static void RFLSetMiddleDBHiddenMask(RFLMiddleDB* db, RFLSex sex) {
++void RFLSetMiddleDBHiddenMask(RFLMiddleDB* db, RFLSex sex) {
+     HiddenRandomParam* hparam;
+     HiddenNewOldParam* nparam;
+     RFLiMiddleDB* idb = (RFLiMiddleDB*)db;
+@@ -590,7 +590,7 @@
+     }
+ }
+ 
+-static RFLErrcode RFLiAddMiddleDBUserData(RFLMiddleDB* db, RFLiCharData* raw) {
++RFLErrcode RFLiAddMiddleDBUserData(RFLMiddleDB* db, RFLiCharData* raw) {
+     RFLiHiddenCharData hraw;
+     RFLiCharInfo info;
+     RFLiMiddleDB* idb = (RFLiMiddleDB*)db;
+@@ -632,7 +632,7 @@
+     return RFLErrcode_Success;
+ }
+ 
+-static RFLErrcode RFLAddMiddleDBStoreData(RFLMiddleDB* db, const RFLStoreData* data) {
++RFLErrcode RFLAddMiddleDBStoreData(RFLMiddleDB* db, const RFLStoreData* data) {
+     RFLiStoreData* idata = (RFLiStoreData*)data;
+ 
+     if (db == NULL) {
+--- a/src/RVLFaceLib/RFL_System.c
++++ b/src/RVLFaceLib/RFL_System.c
+@@ -1,5 +1,5 @@
+ #include "RVLFaceLibInternal.h"
+-#include <cstdio>
++#include <stdio.h>
+ #include <revolution/mem.h>
+ #include <revolution/types.h>
+ 
+@@ -106,7 +106,7 @@
+     return errcode;
+ }
+ 
+-static RFLErrcode RFLInitRes(void* workBuffer, void* resBuffer, u32 resSize, BOOL deluxeTex) {
++RFLErrcode RFLInitRes(void* workBuffer, void* resBuffer, u32 resSize, BOOL deluxeTex) {
+     RFLInitResAsync(workBuffer, resBuffer, resSize, deluxeTex);
+     return RFLWaitAsync();
+ }
+@@ -148,7 +148,7 @@
+     }
+ }
+ 
+-static RFLErrcode RFLiBootLoadAsync(void) {
++RFLErrcode RFLiBootLoadAsync(void) {
+     return RFLiBootLoadDatabaseAsync(bootloadDB2Res_);
+ }
+ 
+@@ -160,7 +160,7 @@
+     return MEMAllocFromExpHeapEx(RFLiGetManager()->tmpHeap, size, align);
+ }
+ 
+-static void* RFLiAlloc(u32 size) {
++void* RFLiAlloc(u32 size) {
+     return allocal_(size, 8);
+ }
+ 
+@@ -196,7 +196,7 @@
+     return sRFLManager;
+ }
+ 
+-RFLErrcode RFLGetAsyncStatus(void) {
++static RFLErrcode getAsyncStatus_(void) {
+     if (!RFLAvailable()) {
+         return sRFLLastErrCode;
+     }
+@@ -212,15 +212,23 @@
+     return RFLiGetManager()->lastErrCode;
+ }
+ 
++RFLErrcode RFLGetAsyncStatus(void) {
++    BOOL enabled = OSDisableInterrupts();
++    RFLErrcode status = getAsyncStatus_();
++    OSRestoreInterrupts(enabled);
++    return status;
++}
++
+ s32 RFLGetLastReason(void) {
+     return !RFLAvailable() ? sRFLLastReason : RFLiGetLastReason_();
+ }
+ 
+-static RFLErrcode RFLWaitAsync(void) {
++RFLErrcode RFLWaitAsync(void) {
+     volatile RFLErrcode status;
+ 
+     do {
+         status = RFLGetAsyncStatus();
++        if (status == RFLErrcode_Busy) OSYieldThread();
+     } while (status == RFLErrcode_Busy);
+ 
+     return status;
+@@ -268,7 +276,7 @@
+     return *broken >> RFLiFileBrokenType_DBBroken & 1;
+ }
+ 
+-static BOOL RFLiCriticalError(void) {
++BOOL RFLiCriticalError(void) {
+     u8* broken = &sRFLiFileBrokenType;
+ 
+     if (RFLAvailable()) {
+--- a/src/RVLFaceLib/RFL_Format.c
++++ b/src/RVLFaceLib/RFL_Format.c
+@@ -1,5 +1,5 @@
+ #include "RVLFaceLibInternal.h"
+-#include <mem.h>
++#include <string.h>
+ 
+ #define MAGIC_OFFICIAL_DB 'RNOD'
+ #define MAGIC_HIDDEN_DB 'RNHD'
+@@ -9,10 +9,10 @@
+ #define TEMP_BUFFER_SIZE (TABLE_DATA_STEP * sizeof(RFLiHiddenCharData) + 0x30E0)
+ 
+ void RFLiAllocateDB(RFLiDatabase* db) {
+-    memset((u8*)db + sizeof(db->identifier), 0, sizeof(RFLiDatabase));
++    memset((u8*)db + sizeof(db->identifier), 0, sizeof(RFLiDatabase) - sizeof(db->identifier));
+ }
+ 
+-static void RFLiClearTableData(RFLiTableData* data) {
++void RFLiClearTableData(RFLiTableData* data) {
+     memset(data, 0, sizeof(RFLiTableData));
+     data->next = -1;
+     data->prev = -1;
+@@ -26,7 +26,6 @@
+     db = RFLiGetDBManager()->database;
+     header = &db->hidden;
+ 
+-    // @bug Four-byte buffer overrun
+     RFLiAllocateDB(db);
+     db->identifier = MAGIC_OFFICIAL_DB;
+     db->isolation = TRUE;
+--- a/src/RVLFaceLib/RFL_DataUtility.c
++++ b/src/RVLFaceLib/RFL_DataUtility.c
+@@ -1,9 +1,9 @@
+ #include "compat/native_text.h"
+ #include "RVLFaceLibInternal.h"
+-#include <cstdio>
++#include <stdio.h>
+ 
+ // For masking out padding when comparing fields
+-#define PADMASK(t, size) ((t)(~((1 << size) - 1)))
++#define PADMASK(t, size) ((t)((t)~(t)0 >> (size)))
+ // Padding bitmask constants (see RFLiCharInfo structure)
+ #define FACELINE_PAD_MASK (PADMASK(u16, 6))
+ #define HAIR_PAD_MASK (PADMASK(u16, 5))
+@@ -231,8 +231,7 @@
+ 
+     memcpy(dst->creator, src->personal.creator,
+            sizeof(PetariChar16) * RFL_CREATOR_LEN);
+-    // @bug Copy paste error
+-    dst->name[RFL_CREATOR_LEN] = '\0';
++    dst->creator[RFL_CREATOR_LEN] = '\0';
+ 
+     dst->sex = src->personal.sex;
+ 
+@@ -279,7 +278,7 @@
+     return err;
+ }
+ 
+-static BOOL RFLiCheckBirthday(u8 month, u8 day) {
++BOOL RFLiCheckBirthday(u8 month, u8 day) {
+     // (One-indexed)
+     static const u8 scDayMax[12 + 1] = {0,  31, 29, 31, 30, 31, 30,
+                                         31, 31, 30, 31, 30, 31};
+--- a/src/RVLFaceLib/RFL_Database.c
++++ b/src/RVLFaceLib/RFL_Database.c
+@@ -19,7 +19,7 @@
+     RFLiClearDBBuffer();
+ }
+ 
+-static void bootloadCheckCRCCb_(u32 crc) {
++static void bootloadCheckCRCCb_(uintptr_t crc) {
+     RFLiDBManager* mgr = RFLiGetDBManager();
+ 
+     if (crc != 0) {
+@@ -185,7 +185,7 @@
+     }
+ }
+ 
+-static void saveDatabase_(u32 arg) {
++static void saveDatabase_(uintptr_t arg) {
+     switch (RFLiGetDBManager()->saveType) {
+     case RFLiOpenType_Multi:
+         RFLiOpenAsync(RFLiFileType_Database, 2,
+@@ -203,7 +203,7 @@
+     }
+ }
+ 
+-static RFLErrcode RFLiSaveDatabaseAsync(RFLiCallback callback) {
++RFLErrcode RFLiSaveDatabaseAsync(RFLiCallback callback) {
+     RFLiDBManager* mgr;
+ 
+     if (!RFLAvailable()) {
+@@ -258,169 +258,31 @@
+     return data;
+ }
+ 
+-static void convertRaw2InfoCore_(const RFLiCharData* data, RFLiCharInfo* info) {
+-    info->faceline.type = data->faceType;
+-    info->faceline.color = data->faceColor;
+-    info->faceline.texture = data->faceTex;
+-
+-    info->hair.type = data->hairType;
+-    info->hair.color = data->hairColor;
+-    info->hair.flip = data->hairFlip;
+-
+-    info->eye.type = data->eyeType;
+-    info->eye.color = data->eyeColor;
+-    info->eye.scale = data->eyeScale;
+-    info->eye.rotate = data->eyeRotate;
+-    info->eye.x = data->eyeX;
+-    info->eye.y = data->eyeY;
+-
+-    info->eyebrow.type = data->eyebrowType;
+-    info->eyebrow.color = data->eyebrowColor;
+-    info->eyebrow.scale = data->eyebrowScale;
+-    info->eyebrow.rotate = data->eyebrowRotate;
+-    info->eyebrow.x = data->eyebrowX;
+-    info->eyebrow.y = data->eyebrowY;
+-
+-    info->nose.type = data->noseType;
+-    info->nose.scale = data->noseScale;
+-    info->nose.y = data->noseY;
+-
+-    info->mouth.type = data->mouthType;
+-    info->mouth.color = data->mouthColor;
+-    info->mouth.scale = data->mouthScale;
+-    info->mouth.y = data->mouthY;
+-
+-    info->beard.mustache = data->mustacheType;
+-    info->beard.type = data->beardType;
+-    info->beard.color = data->beardColor;
+-    info->beard.scale = data->beardScale;
+-    info->beard.y = data->beardY;
+-
+-    info->glass.type = data->glassType;
+-    info->glass.color = data->glassColor;
+-    info->glass.scale = data->glassScale;
+-    info->glass.y = data->glassY;
+-
+-    info->mole.type = data->moleType;
+-    info->mole.scale = data->moleScale;
+-    info->mole.x = data->moleX;
+-    info->mole.y = data->moleY;
+-
+-    info->body.height = data->height;
+-    info->body.build = data->build;
+-
+-    memcpy(info->personal.name, data->name, RFL_NAME_LEN * sizeof(PetariChar16));
+-    info->personal.name[RFL_NAME_LEN] = u'\0';
+-
+-    memcpy(&info->createID, &data->createID, sizeof(RFLCreateID));
+-
+-    info->personal.sex = data->sex;
+-    info->personal.bmonth = data->birthMonth;
+-    info->personal.bday = data->birthDay;
+-    info->personal.color = data->favoriteColor;
+-    info->personal.favorite = data->favorite;
+-    info->personal.localOnly = data->localonly;
+-}
+-
+ void RFLiConvertRaw2Info(const RFLiCharData* data, RFLiCharInfo* out) {
+-    convertRaw2InfoCore_(data, out);
+-
+-    memcpy(out->personal.creator, data->creatorName,
+-           RFL_CREATOR_LEN * sizeof(PetariChar16));
+-    out->personal.creator[RFL_CREATOR_LEN] = '\0';
++    galaxy_rfl_decode_char(data, out, FALSE);
+ }
+ 
+ void RFLiConvertHRaw2Info(const RFLiHiddenCharData* data, RFLiCharInfo* out) {
+-    convertRaw2InfoCore_((RFLiCharData*)data, out);
+-
+-    memset(out->personal.creator, 0, RFL_CREATOR_LEN * sizeof(PetariChar16));
+-    out->personal.creator[RFL_CREATOR_LEN] = '\0';
+-
+-    out->personal.bmonth = 0;
+-    out->personal.bday = 0;
+-}
+-
+-static void convertInfo2RawCore_(const RFLiCharInfo* info, RFLiCharData* data) {
+-    data->faceType = info->faceline.type;
+-    data->faceColor = info->faceline.color;
+-    data->faceTex = info->faceline.texture;
+-
+-    data->hairType = info->hair.type;
+-    data->hairColor = info->hair.color;
+-    data->hairFlip = info->hair.flip;
+-
+-    data->eyeType = info->eye.type;
+-    data->eyeColor = info->eye.color;
+-    data->eyeScale = info->eye.scale;
+-    data->eyeRotate = info->eye.rotate;
+-    data->eyeX = info->eye.x;
+-    data->eyeY = info->eye.y;
+-
+-    data->eyebrowType = info->eyebrow.type;
+-    data->eyebrowColor = info->eyebrow.color;
+-    data->eyebrowScale = info->eyebrow.scale;
+-    data->eyebrowRotate = info->eyebrow.rotate;
+-    data->eyebrowX = info->eyebrow.x;
+-    data->eyebrowY = info->eyebrow.y;
+-
+-    data->noseType = info->nose.type;
+-    data->noseScale = info->nose.scale;
+-    data->noseY = info->nose.y;
+-
+-    data->mouthType = info->mouth.type;
+-    data->mouthColor = info->mouth.color;
+-    data->mouthScale = info->mouth.scale;
+-    data->mouthY = info->mouth.y;
+-
+-    data->mustacheType = info->beard.mustache;
+-    data->beardType = info->beard.type;
+-    data->beardColor = info->beard.color;
+-    data->beardScale = info->beard.scale;
+-    data->beardY = info->beard.y;
+-
+-    data->glassType = info->glass.type;
+-    data->glassColor = info->glass.color;
+-    data->glassScale = info->glass.scale;
+-    data->glassY = info->glass.y;
+-
+-    data->moleType = info->mole.type;
+-    data->moleScale = info->mole.scale;
+-    data->moleX = info->mole.x;
+-    data->moleY = info->mole.y;
+-
+-    data->height = info->body.height;
+-    data->build = info->body.build;
+-
+-    memcpy(data->name, info->personal.name, RFL_NAME_LEN * sizeof(PetariChar16));
+-    memcpy(&data->createID, &info->createID, sizeof(RFLCreateID));
+-
+-    data->sex = info->personal.sex;
+-    data->birthMonth = info->personal.bmonth;
+-    data->birthDay = info->personal.bday;
+-    data->favoriteColor = info->personal.color;
+-    data->favorite = info->personal.favorite;
+-    data->localonly = info->personal.localOnly;
+-}
+-
+-static void RFLiConvertInfo2Raw(const RFLiCharInfo* info, RFLiCharData* out) {
+-    convertInfo2RawCore_(info, out);
+-    memcpy(out->creatorName, info->personal.creator,
+-           RFL_CREATOR_LEN * sizeof(PetariChar16));
+-}
+-
+-static void RFLiConvertInfo2HRaw(const RFLiCharInfo* info, RFLiHiddenCharData* out) {
+-    convertInfo2RawCore_(info, (RFLiCharData*)out);
+-    out->birthPadding = 0;
+-}
+-
+-static void RFLiConvertRaw2HRaw(const RFLiCharData* data, RFLiHiddenCharData* out) {
++    galaxy_rfl_decode_char(data, out, TRUE);
++}
++
++void RFLiConvertInfo2Raw(const RFLiCharInfo* info, RFLiCharData* out) {
++    galaxy_rfl_encode_char(info, out, FALSE);
++}
++
++void RFLiConvertInfo2HRaw(const RFLiCharInfo* info, RFLiHiddenCharData* out) {
++    galaxy_rfl_encode_char(info, out, TRUE);
++}
++
++void RFLiConvertRaw2HRaw(const RFLiCharData* data, RFLiHiddenCharData* out) {
+     memset(out, 0, sizeof(RFLiHiddenCharData));
+     // Copy everything that also exists in hidden (just no creator name)
+     memcpy(out, data, sizeof(RFLiCharData) - RFL_CREATOR_LEN * sizeof(PetariChar16));
+-    out->birthPadding = 0;
+-}
+-
+-static RFLErrcode RFLiGetCharRawData(RFLiCharData* out, u16 index) {
++    out->flags[0] &= 0xc0;
++    out->flags[1] &= 0x1f;
++}
++
++RFLErrcode RFLiGetCharRawData(RFLiCharData* out, u16 index) {
+     RFLiCharData* data;
+ 
+     if (out == NULL) {
+@@ -473,91 +335,30 @@
+     return RFLiGetCharData(index) != NULL;
+ }
+ 
+-static void RFLiSetTemporaryID(RFLiCharInfo* info) {
+-    u32* dst = (u32*)&info->createID.data;
+-    dst[0] = RFLi_CREATE_ID_MASK_TEMPORARY;
+-    dst[1] = 0;
+-}
+-
+-BOOL RFLiIsSameID(const RFLCreateID* id1, const RFLCreateID* id2) {
+-    const u32* ptr1 = (u32*)id1->data;
+-    const u32* ptr2 = (u32*)id2->data;
+-
+-    if (id1 == NULL) {
+-        return FALSE;
+-    }
+-
+-    if (id2 == NULL) {
+-        return FALSE;
+-    }
+-
+-    if (!RFLiIsValidID(id1)) {
+-        return FALSE;
+-    }
+-
+-    if (!RFLiIsValidID(id2)) {
+-        return FALSE;
+-    }
+-
+-    if (RFLiIsTemporaryID(id1)) {
+-        return FALSE;
+-    }
+-
+-    if (RFLiIsTemporaryID(id2)) {
+-        return FALSE;
+-    }
+-
+-    if (ptr1[0] != ptr2[0]) {
+-        return FALSE;
+-    }
+-
+-    if (ptr1[1] != ptr2[1]) {
+-        return FALSE;
+-    }
+-
+-    return TRUE;
++void RFLiSetTemporaryID(RFLiCharInfo* info) {
++    memset(&info->createID, 0, sizeof(info->createID));
++    info->createID.data[0] = 0x20;
+ }
+ 
+ BOOL RFLiIsValidID(const RFLCreateID* id) {
+-    const u32* ptr = (u32*)id->data;
+-
+-    if (id == NULL) {
+-        return FALSE;
+-    }
+-
+-    return ptr[0] != 0 || ptr[1] != 0;
++    unsigned i;
++    if (!id) return FALSE;
++    for (i = 0; i < RFL_CREATEID_LEN; ++i) if (id->data[i]) return TRUE;
++    return FALSE;
++}
++
++BOOL RFLiIsTemporaryID(const RFLCreateID* id) {
++    return id && (id->data[0] & 0x20) != 0;
+ }
+ 
+ BOOL RFLiIsSpecialID(const RFLCreateID* id) {
+-    const u32* ptr = (u32*)id->data;
+-
+-    if (id == NULL) {
+-        return FALSE;
+-    }
+-
+-    if (!RFLiIsValidID(id)) {
+-        return FALSE;
+-    }
+-
+-    if (RFLiIsTemporaryID(id)) {
+-        return FALSE;
+-    }
+-
+-    return (*ptr & RFLi_CREATE_ID_MASK_NOT_SPECIAL) == 0 ? TRUE : FALSE;
+-}
+-
+-BOOL RFLiIsTemporaryID(const RFLCreateID* id) {
+-    const u32* ptr = (u32*)id->data;
+-
+-    if (id == NULL) {
+-        return FALSE;
+-    }
+-
+-    if (!RFLiIsValidID(id)) {
+-        return FALSE;
+-    }
+-
+-    return (*ptr & RFLi_CREATE_ID_MASK_TEMPORARY) != 0 ? TRUE : FALSE;
++    return RFLiIsValidID(id) && !RFLiIsTemporaryID(id) && !(id->data[0] & 0x80);
++}
++
++BOOL RFLiIsSameID(const RFLCreateID* first, const RFLCreateID* second) {
++    return RFLiIsValidID(first) && RFLiIsValidID(second) &&
++        !RFLiIsTemporaryID(first) && !RFLiIsTemporaryID(second) &&
++        memcmp(first->data, second->data, RFL_CREATEID_LEN) == 0;
+ }
+ 
+ BOOL RFLSearchOfficialData(const RFLCreateID* id, u16* index) {
+@@ -597,7 +398,7 @@
+     return success;
+ }
+ 
+-static BOOL RFLiIsValidName(const RFLiCharData* data) {
++BOOL RFLiIsValidName(const RFLiCharData* data) {
+     if (data == NULL) {
+         return FALSE;
+     }
+@@ -616,11 +417,11 @@
+     return RFLiIsValidName(&data);
+ }
+ 
+-static BOOL RFLiGetIsolation(void) {
++BOOL RFLiGetIsolation(void) {
+     return !RFLiDBIsLoaded() ? TRUE : RFLiGetDBManager()->database->isolation;
+ }
+ 
+-static RFLiHiddenDB* RFLiGetHiddenHeader(void) {
++RFLiHiddenDB* RFLiGetHiddenHeader(void) {
+     if (!RFLiDBIsLoaded()) {
+         return NULL;
+     }
+@@ -628,7 +429,7 @@
+     return &RFLiGetDBManager()->database->hidden;
+ }
+ 
+-static BOOL RFLiDBIsLoaded(void) {
++BOOL RFLiDBIsLoaded(void) {
+     if (!RFLAvailable()) {
+         return FALSE;
+     }
+@@ -640,7 +441,7 @@
+     return !RFLiNeedRepairError() && !RFLiNotFoundError();
+ }
+ 
+-static u16 RFLiCalculateCRC(const void* p, u32 len) {
++u16 RFLiCalculateCRC(const void* p, u32 len) {
+     int i = 0;
+     u16 crc = 0;
+     const u8* current = (u8*)p;
+@@ -716,7 +517,7 @@
+     mgr->database->hidden.crc = crc;
+ }
+ 
+-static void RFLiCreateHeaderCRCAsync(RFLiExCallback callback) {
++void RFLiCreateHeaderCRCAsync(RFLiExCallback callback) {
+     RFLiDBManager* mgr = RFLiGetDBManager();
+ 
+     if (!RFLiIsWorking()) {
+@@ -786,7 +587,7 @@
+     mgr->crcInfo.callback(crc);
+ }
+ 
+-static void RFLiCheckHeaderCRCAsync(RFLiExCallback callback) {
++void RFLiCheckHeaderCRCAsync(RFLiExCallback callback) {
+     RFLiDBManager* mgr = RFLiGetDBManager();
+ 
+     if (!RFLiIsWorking()) {
+--- a/src/RVLFaceLib/RFL_MakeTex.c
++++ b/src/RVLFaceLib/RFL_MakeTex.c
+@@ -1,5 +1,5 @@
+ #include "RVLFaceLibInternal.h"
+-#include <cmath>
++#include <math.h>
+ #include <revolution/gx/GXVert.h>
+ 
+ void RFLiSetupCopyTex(GXTexFmt fmt, u16 width, u16 height, void* buffer, GXColor clearColor) {
+--- a/src/RVLFaceLib/RFL_NANDLoader.c
++++ b/src/RVLFaceLib/RFL_NANDLoader.c
+@@ -1,6 +1,6 @@
+ #include "RVLFaceLibInternal.h"
+ #include <revolution/nand.h>
+-#include <cstdio>
++#include <stdio.h>
+ 
+ #define LOADER_HEADER_BUF_1_SIZE 0x100
+ #define LOADER_HEADER_BUF_2_SIZE 0x20
+@@ -25,24 +25,6 @@
+     loader->version = 0;
+     loader->headerBuf1 = NULL;
+     loader->headerBuf2 = NULL;
+-}
+-
+-static void parseOnmemoryRes_(void) NO_INLINE {
+-    RFLiLoader* loader;
+-    int i;
+-
+-    loader = RFLiGetLoader();
+-    loader->version = *(u16*)((u8*)loader->cache + 2);
+-    for (i = 0; i < RFLiArcID_Max; i++) {
+-        // Pointer to section offset in header
+-        u32* offset = (u32*)((u8*)loader->cache + ((i + 1) * 4));
+-        // Pointer to section
+-        u32* p_section = (u32*)((u8*)loader->cache + *offset);
+-        // Load archive
+-        loader->archives[i].numFiles = ((u16*)p_section)[0];
+-        loader->archives[i].biggestSize = ((u16*)p_section)[1];
+-        loader->archives[i].offset = *offset + 4;
+-    }
+ }
+ 
+ static void loadResRead2ndcallback_(void) {
+@@ -195,7 +177,11 @@
+     }
+ 
+     if (RFLIsResourceCached()) {
+-        parseOnmemoryRes_();
++        if (!galaxy_rfl_resource_header(loader)) {
++            RFLiSetFileBroken(RFLiFileBrokenType_ResBroken);
++            RFLiEndWorking(RFLErrcode_Loadfail);
++            return RFLErrcode_Loadfail;
++        }
+         RFLiEndWorking(RFLErrcode_Success);
+         return RFLErrcode_Busy;
+     }
+@@ -205,11 +191,7 @@
+ }
+ 
+ static u32 getCachedLength_(RFLiLoader* loader, u32 arcIdx, u16 fileIdx) {
+-    RFLiArchive* arc = &loader->archives[arcIdx];
+-    const void* arcBuf = (u8*)loader->cache + arc->offset;
+-    const u32 next = ((u32*)arcBuf)[fileIdx + 1];
+-    const u32 self = ((u32*)arcBuf)[fileIdx];
+-    return next - self;
++    return galaxy_rfl_resource_length(loader, arcIdx, fileIdx);
+ }
+ 
+ static u32 getNANDLength_(RFLiLoader* loader, u32 arcIdx, u16 fileIdx) {
+@@ -258,18 +240,8 @@
+     }
+ }
+ 
+-static void* getCachedFile_(void* dst, RFLiLoader* loader, u32 arcIdx,
+-                            u16 fileIdx) {
+-    const u8* cache = (u8*)loader->cache;
+-    RFLiArchive* arc = &loader->archives[arcIdx];
+-    const void* arcBuf = cache + arc->offset;
+-    const u32 self = ((u32*)arcBuf)[fileIdx];
+-    const u32 next = ((u32*)arcBuf)[fileIdx + 1];
+-    const u32 size = next - self;
+-    const u32 src = arc->offset + self + (arc->numFiles * 4);
+-
+-    memcpy(dst, src + 4 + cache, size);
+-    return dst;
++static void* getCachedFile_(void* dst, RFLiLoader* loader, u32 arcIdx, u16 fileIdx) {
++    return galaxy_rfl_resource_file(loader, arcIdx, fileIdx, dst);
+ }
+ 
+ static void* getNANDFile_(void* dst, RFLiLoader* loader, u32 arcIdx,
+--- a/src/RVLFaceLib/RFL_NANDAccess.c
++++ b/src/RVLFaceLib/RFL_NANDAccess.c
+@@ -1,7 +1,7 @@
+ #include "RVLFaceLibInternal.h"
+ #include <revolution/mem/expHeap.h>
+ #include <revolution/os.h>
+-#include <cstdio>
++#include <stdio.h>
+ 
+ #define ACC_SAFE_BUFFER_SIZE 0x2000
+ #define MAX_RETRY_COUNT 30
+@@ -173,7 +173,7 @@
+     }
+ }
+ 
+-static void retry_(u32 arg, u8 retryCount, RFLiExCallback callback) {
++static void retry_(uintptr_t arg, u8 retryCount, RFLiExCallback callback) {
+     RFLiAccessInfo* info;
+ 
+     if (retryCount < MAX_RETRY_COUNT) {
+@@ -603,7 +603,7 @@
+     return RFLGetAsyncStatus();
+ }
+ 
+-static void retryWrite_(u32 arg) {
++static void retryWrite_(uintptr_t arg) {
+     NANDCommandBlock* block;
+     RFLiAccessInfo* info;
+     NANDFileInfo* file;
+@@ -677,7 +677,7 @@
+     }
+ }
+ 
+-static void retryWriteSeek_(u32 arg) {
++static void retryWriteSeek_(uintptr_t arg) {
+     NANDCommandBlock* block;
+     RFLiAccessInfo* info;
+     NANDFileInfo* file;
+@@ -708,7 +708,7 @@
+     }
+ }
+ 
+-static void writeseekcallback_inline(u32 arg) {
++static void writeseekcallback_inline(uintptr_t arg) {
+     NANDCommandBlock* block;
+     RFLiAccessInfo* info;
+     NANDFileInfo* file;
+@@ -822,7 +822,7 @@
+     return RFLGetAsyncStatus();
+ }
+ 
+-static s32 closecore_(u32 arg) {
++static s32 closecore_(uintptr_t arg) {
+     NANDCommandBlock* block;
+     NANDFileInfo* info;
+ 
+--- a/src/RVLFaceLib/RFL_MakeRandomFace.c
++++ b/src/RVLFaceLib/RFL_MakeRandomFace.c
+@@ -1,6 +1,6 @@
+ #include "compat/native_text.h"
+ #include "RVLFaceLibInternal.h"
+-#include <cstdio>
++#include <stdio.h>
+ 
+ void RFLi_MakeRandomFace(RFLiCharInfo* info, RFLSex sex, RFLAge age,
+                          RFLRace race) {
+--- a/src/RVLFaceLib/RFL_Model.c
++++ b/src/RVLFaceLib/RFL_Model.c
+@@ -1,6 +1,6 @@
+ #include "RVLFaceLibInternal.h"
+-#include <cstddef>
+-#include <cstdio>
++#include <stddef.h>
++#include <stdio.h>
+ #include <revolution/gx/GXVert.h>
+ 
+ #define NUM_VTX_POS(size) ((size) / VTX_POS_SIZE)
+@@ -85,7 +85,7 @@
+ 
+ static const GXColor cWhite = {255, 255, 255, 255};
+ 
+-static void RFLSetCoordinate(RFLCoordinateType u, RFLCoordinateType f) {
++void RFLSetCoordinate(RFLCoordinateType u, RFLCoordinateType f) {
+     RFLCoordinateType r;
+ 
+     union {
+@@ -139,7 +139,7 @@
+     coordinateData.rRev = (r & RFLCoordinateType_RevMask) != 0;
+ }
+ 
+-static u32 RFLiGetExpressionNum(u32 exprFlags) {
++u32 RFLiGetExpressionNum(u32 exprFlags) {
+     int i;
+     u32 num = 0;
+ 
+@@ -263,7 +263,7 @@
+     imodel->expression = expr;
+ }
+ 
+-static RFLExpression RFLGetExpression(const RFLCharModel* model) {
++RFLExpression RFLGetExpression(const RFLCharModel* model) {
+     RFLiCharModel* imodel = (RFLiCharModel*)model;
+     return imodel->expression;
+ }
+@@ -965,13 +965,13 @@
+     RFLiFree(tex);
+ }
+ 
+-static void RFLiTransformCoordinate(s16* to, const s16* from) {
++void RFLiTransformCoordinate(s16* to, const s16* from) {
+     to[coordinateData.rOff] = coordinateData.rRev ? -from[0] : from[0];
+     to[coordinateData.uOff] = coordinateData.uRev ? -from[1] : from[1];
+     to[coordinateData.fOff] = coordinateData.fRev ? -from[2] : from[2];
+ }
+ 
+-static void RFLDrawShape(const RFLCharModel* model) {
++void RFLDrawShape(const RFLCharModel* model) {
+     GXCullMode cullMode;
+     RFLiCharModel* imodel = (RFLiCharModel*)model;
+     RFLiCharModelRes* res = imodel->res;
+--- a/src/RVLFaceLib/RFL_HiddenDatabase.c
++++ b/src/RVLFaceLib/RFL_HiddenDatabase.c
+@@ -1,5 +1,5 @@
+ #include "RVLFaceLibInternal.h"
+-#include <cstdio>
++#include <stdio.h>
+ 
+ static void writeData_(RFLiHiddenCharData* data) NO_INLINE;
+ 
+@@ -78,7 +78,7 @@
+ }
+ 
+ RFLErrcode RFLiLoadHiddenDataAsync(RFLiHiddenCharData* data, u16 index,
+-                                   RFLiExCallback cb, u32 arg) {
++                                   RFLiExCallback cb, uintptr_t arg) {
+     RFLiHDBManager* mgr;
+ 
+     if (index >= RFLi_HDB_DATA_MAX) {
+@@ -175,7 +175,7 @@
+     it->next = -1;
+ 
+     memcpy(&it->createID, &data->createID, sizeof(RFLCreateID));
+-    it->sex = data->sex;
++    it->sex = (data->flags[0] >> 6) & 1;
+ 
+     return head;
+ }
+@@ -203,7 +203,7 @@
+     }
+ 
+     memcpy(&it->createID, &data->createID, sizeof(RFLCreateID));
+-    it->sex = data->sex;
++    it->sex = (data->flags[0] >> 6) & 1;
+ }
+ 
+ static void writeHeader_(void) {
+@@ -242,7 +242,7 @@
+         RFLiHiddenCharData data;
+         RFLiConvertRaw2HRaw(&buf->data[index], &data);
+ 
+-        if (!data.localonly && !RFLSearchOfficialData(&data.createID, NULL)) {
++        if (!(data.appearance[1] & 4) && !RFLSearchOfficialData(&data.createID, NULL)) {
+             return TRUE;
+         }
+     }
+@@ -264,7 +264,7 @@
+ 
+             dst = &mgr->list.data[mgr->list.num];
+             memcpy(dst, &temp, sizeof(RFLiHiddenCharData));
+-            dst->favorite = FALSE;
++            dst->flags[1] &= 0xfe;
+ 
+             count++;
+             mgr->list.num++;
+--- a/libs/RVLFaceLib/include/RFLi_MakeTex.h
++++ b/libs/RVLFaceLib/include/RFLi_MakeTex.h
+@@ -8,7 +8,7 @@
+ #endif
+ 
+ // Forward declarations
+-typedef struct RFLiTexture;
++struct RFLiTexture;
+ 
+ typedef enum {
+     RFL_ORIGIN_CENTER,
+--- a/libs/RVLFaceLib/include/RFLi_Types.h
++++ b/libs/RVLFaceLib/include/RFLi_Types.h
+@@ -133,7 +133,7 @@
+  */
+ 
+ typedef void (*RFLiCallback)(void);
+-typedef void (*RFLiExCallback)(u32 arg);
++typedef void (*RFLiExCallback)(uintptr_t arg);
+ 
+ /**
+  * Common structs
+@@ -259,88 +259,13 @@
+ } RFLiCharInfo;
+ 
+ typedef struct RFLiCharData {
+-    // at 0x0
+-    u16 padding0 : 1;
+-    u16 sex : 1;
+-    u16 birthMonth : 4;
+-    u16 birthDay : 5;
+-    u16 favoriteColor : 4;
+-    u16 favorite : 1;
+-
+-    PetariChar16 name[RFL_NAME_LEN]; // at 0x2
+-    u8 height;                  // at 0x16
+-    u8 build;                   // at 0x17
+-    RFLCreateID createID;       // at 0x18
+-
+-    // at 0x20
+-    u16 faceType : 3;
+-    u16 faceColor : 3;
+-    u16 faceTex : 4;
+-    u16 padding2 : 3;
+-    u16 localonly : 1;
+-    u16 type : 2;
+-
+-    // at 0x22
+-    u16 hairType : 7;
+-    u16 hairColor : 3;
+-    u16 hairFlip : 1;
+-    u16 padding3 : 5;
+-
+-    // at 0x24
+-    u16 eyebrowType : 5;
+-    u16 eyebrowRotate : 5;
+-    u16 padding4 : 6;
+-
+-    // at 0x26
+-    u16 eyebrowColor : 3;
+-    u16 eyebrowScale : 4;
+-    u16 eyebrowY : 5;
+-    u16 eyebrowX : 4;
+-
+-    // at 0x28
+-    u16 eyeType : 6;
+-    u16 eyeRotate : 5;
+-    u16 eyeY : 5;
+-
+-    // at 0x2A
+-    u16 eyeColor : 3;
+-    u16 eyeScale : 4;
+-    u16 eyeX : 4;
+-    u16 padding5 : 5;
+-
+-    // at 0x2C
+-    u16 noseType : 4;
+-    u16 noseScale : 4;
+-    u16 noseY : 5;
+-    u16 padding6 : 3;
+-
+-    // at 0x2E
+-    u16 mouthType : 5;
+-    u16 mouthColor : 2;
+-    u16 mouthScale : 4;
+-    u16 mouthY : 5;
+-
+-    // at 0x30
+-    u16 glassType : 4;
+-    u16 glassColor : 3;
+-    u16 glassScale : 4;
+-    u16 glassY : 5;
+-
+-    // at 0x32
+-    u16 mustacheType : 2;
+-    u16 beardType : 2;
+-    u16 beardColor : 3;
+-    u16 beardScale : 4;
+-    u16 beardY : 5;
+-
+-    // at 0x34
+-    u16 moleType : 1;
+-    u16 moleScale : 4;
+-    u16 moleY : 5;
+-    u16 moleX : 5;
+-    u16 padding8 : 1;
+-
+-    PetariChar16 creatorName[RFL_CREATOR_LEN]; // at 0x36
++    u8 flags[2];
++    PetariChar16 name[RFL_NAME_LEN];
++    u8 height;
++    u8 build;
++    RFLCreateID createID;
++    u8 appearance[22];
++    PetariChar16 creatorName[RFL_CREATOR_LEN];
+ } RFLiCharData;
+ 
+ typedef struct RFLiStoreData {
+@@ -349,87 +274,13 @@
+ } RFLiStoreData;
+ 
+ typedef struct RFLiHiddenCharData {
+-    // at 0x0
+-    u16 padding0 : 1;
+-    u16 sex : 1;
+-    u16 birthPadding : 9;
+-    u16 favoriteColor : 4;
+-    u16 favorite : 1;
+-
+-    PetariChar16 name[RFL_NAME_LEN]; // at 0x2
+-    u8 height;                  // at 0x16
+-    u8 build;                   // at 0x17
+-    RFLCreateID createID;       // at 0x18
+-
+-    // at 0x20
+-    u16 faceType : 3;
+-    u16 faceColor : 3;
+-    u16 faceTex : 4;
+-    u16 padding2 : 3;
+-    u16 localonly : 1;
+-    u16 type : 2;
+-
+-    // at 0x22
+-    u16 hairType : 7;
+-    u16 hairColor : 3;
+-    u16 hairFlip : 1;
+-    u16 padding3 : 5;
+-
+-    // at 0x24
+-    u16 eyebrowType : 5;
+-    u16 eyebrowRotate : 5;
+-    u16 padding4 : 6;
+-
+-    // at 0x26
+-    u16 eyebrowColor : 3;
+-    u16 eyebrowScale : 4;
+-    u16 eyebrowY : 5;
+-    u16 eyebrowX : 4;
+-
+-    // at 0x28
+-    u16 eyeType : 6;
+-    u16 eyeRotate : 5;
+-    u16 eyeY : 5;
+-
+-    // at 0x2A
+-    u16 eyeColor : 3;
+-    u16 eyeScale : 4;
+-    u16 eyeX : 4;
+-    u16 padding5 : 5;
+-
+-    // at 0x2C
+-    u16 noseType : 4;
+-    u16 noseScale : 4;
+-    u16 noseY : 5;
+-    u16 padding6 : 3;
+-
+-    // at 0x2E
+-    u16 mouthType : 5;
+-    u16 mouthColor : 2;
+-    u16 mouthScale : 4;
+-    u16 mouthY : 5;
+-
+-    // at 0x30
+-    u16 glassType : 4;
+-    u16 glassColor : 3;
+-    u16 glassScale : 4;
+-    u16 glassY : 5;
+-
+-    // at 0x32
+-    u16 mustacheType : 2;
+-    u16 beardType : 2;
+-    u16 beardColor : 3;
+-    u16 beardScale : 4;
+-    u16 beardY : 5;
+-
+-    // at 0x34
+-    u16 moleType : 1;
+-    u16 moleScale : 4;
+-    u16 moleY : 5;
+-    u16 moleX : 5;
+-    u16 padding8 : 1;
+-
+-    char padding9[10]; // at 0x36
++    u8 flags[2];
++    PetariChar16 name[RFL_NAME_LEN];
++    u8 height;
++    u8 build;
++    RFLCreateID createID;
++    u8 appearance[22];
++    u8 padding9[10];
+ } RFLiHiddenCharData;
+ 
+ #ifdef __cplusplus
+--- a/libs/RVLFaceLib/include/RFLi_NANDLoader.h
++++ b/libs/RVLFaceLib/include/RFLi_NANDLoader.h
+@@ -8,7 +8,7 @@
+ #endif
+ 
+ // Forward declarations
+-typedef struct RFLiTexture;
++struct RFLiTexture;
+ 
+ typedef struct RFLiArchive {
+     u16 numFiles;    // at 0x0
+--- a/libs/RVLFaceLib/include/RFLi_Texture.h
++++ b/libs/RVLFaceLib/include/RFLi_Texture.h
+@@ -31,7 +31,7 @@
+     u32 imageOfs;       // at 0x1C
+ } RFLiTexture;
+ 
+-inline void* RFLiGetTexImage(const RFLiTexture* tex) {
++static inline void* RFLiGetTexImage(const RFLiTexture* tex) {
+     return (u8*)tex + tex->imageOfs;
+ }
+ 
+--- a/libs/RVLFaceLib/include/RFLi_HiddenDatabase.h
++++ b/libs/RVLFaceLib/include/RFLi_HiddenDatabase.h
+@@ -10,7 +10,7 @@
+ #define RFLi_HDB_DATA_MAX 10000
+ 
+ // Forward declarations
+-typedef struct RFLiCtrlBuf;
++struct RFLiCtrlBuf;
+ 
+ typedef struct RFLiHiddenDB {
+     u32 identifier;                        // at 0x0
+@@ -38,7 +38,7 @@
+     s16 formatIndex;              // at 0x1C
+     RFLiHiddenCharData* loadDst;  // at 0x20
+     void* loadTmp;                // at 0x24
+-    u32 loadArg;                  // at 0x28
++    uintptr_t loadArg;                  // at 0x28
+     RFLiExCallback loadCb;        // at 0x2C
+     u16 loadIndex;                // at 0x30
+     RFLiHiddenCharData* cachedDB; // at 0x34
+@@ -48,7 +48,7 @@
+ 
+ void RFLiInitHiddenDatabase(void);
+ RFLErrcode RFLiLoadHiddenDataAsync(RFLiHiddenCharData* data, u16 index,
+-                                   RFLiExCallback cb, u32 arg);
++                                   RFLiExCallback cb, uintptr_t arg);
+ RFLErrcode RFLiLoadCachedHiddenData(RFLiHiddenCharData* data, u16 index);
+ RFLErrcode RFLiWriteCtrlToHiddenDB(const struct RFLiCtrlBuf* buf, BOOL ch);
+ s32 RFLiSearchHiddenData(const RFLCreateID* id);
+--- a/libs/RVLFaceLib/include/RFL_Model.h
++++ b/libs/RVLFaceLib/include/RFL_Model.h
+@@ -9,7 +9,7 @@
+ #endif
+ 
+ // Forward declarations
+-typedef struct RFLMiddleDB;
++struct RFLMiddleDB;
+ 
+ typedef enum {
+     RFLCoordinateType_X = 0x01000000,
+@@ -24,7 +24,12 @@
+ } RFLCoordinateType;
+ 
+ typedef struct RFLCharModel {
+-    u8 dummy[0x88];
++    Mtx posMtx;
++    Mtx nrmMtx;
++    RFLExpression expression;
++    RFLResolution resolution;
++    struct RFLiCharModelRes* res;
++    GXTexObj* maskTexObj[RFLExp_Max];
+ } RFLCharModel;
+ 
+ typedef struct RFLDrawSetting {
+--- a/libs/RVLFaceLib/include/RFLi_DataUtility.h
++++ b/libs/RVLFaceLib/include/RFLi_DataUtility.h
+@@ -7,7 +7,7 @@
+ #endif
+ 
+ // Forward declarations
+-typedef struct RFLMiddleDB;
++struct RFLMiddleDB;
+ 
+ BOOL RFLiCheckValidInfo(const RFLiCharInfo* info);
+ BOOL RFLiIsValidOnNAND(const RFLiCharInfo* info);
+--- a/libs/RVLFaceLib/include/RFLi_Model.h
++++ b/libs/RVLFaceLib/include/RFLi_Model.h
+@@ -124,22 +124,15 @@
+     Vec* hairTrans;    // at 0x40
+ } RFLiShapeRes;
+ 
+-typedef struct RFLiCharModel {
+-    Mtx posMtx;                       // at 0x0
+-    Mtx nrmMtx;                       // at 0x30
+-    RFLExpression expression;         // at 0x60
+-    RFLResolution resolution;         // at 0x64
+-    RFLiCharModelRes* res;            // at 0x68
+-    GXTexObj* maskTexObj[RFLExp_Max]; // at 0x6C
+-} RFLiCharModel;
++typedef RFLCharModel RFLiCharModel;
+ 
+ extern RFLiCoordinateData coordinateData;
+ 
+-inline void RFLiSetCoordinateData(const RFLiCoordinateData* data) {
++static inline void RFLiSetCoordinateData(const RFLiCoordinateData* data) {
+     coordinateData = *data;
+ }
+ 
+-inline RFLiCoordinateData* RFLiGetCoordinateData(void) {
++static inline RFLiCoordinateData* RFLiGetCoordinateData(void) {
+     return &coordinateData;
+ }
+ 
+--- a/libs/RVLFaceLib/include/RFLi_MiddleDatabase.h
++++ b/libs/RVLFaceLib/include/RFLi_MiddleDatabase.h
+@@ -7,15 +7,7 @@
+ extern "C" {
+ #endif
+ 
+-typedef struct RFLiMiddleDB {
+-    RFLMiddleDBType type;     // at 0x0
+-    RFLiCallback callback;    // at 0x4
+-    RFLiHiddenCharData* data; // at 0x8
+-    u16 size;                 // at 0xC
+-    u16 storedSize;           // at 0xE
+-    u32 userData1;            // at 0x10
+-    u32 userData2;            // at 0x14
+-} RFLiMiddleDB;
++typedef RFLMiddleDB RFLiMiddleDB;
+ 
+ RFLErrcode RFLiUpdateMiddleDBAsync(RFLMiddleDB* db, RFLiCallback cb,
+                                    BOOL cache);
+--- a/libs/RVLFaceLib/include/RFL_NWC24.h
++++ b/libs/RVLFaceLib/include/RFL_NWC24.h
+@@ -7,7 +7,7 @@
+ #endif
+ 
+ // Forward declarations
+-typedef struct NWC24MsgObj;
++struct NWC24MsgObj;
+ 
+ RFLErrcode RFLCommitNWC24Msg(struct NWC24MsgObj* msg, u16 index);
+ 
+--- a/libs/RVLFaceLib/include/RVLFaceLibInternal.h
++++ b/libs/RVLFaceLib/include/RVLFaceLibInternal.h
+@@ -22,6 +22,10 @@
+ #include "RFLi_Texture.h"
+ #include "RFLi_Types.h"
+ 
++#include "compat/native_rfl.h"
++#ifndef LENGTHOF
++#define LENGTHOF(array) (sizeof(array) / sizeof((array)[0]))
++#endif
+ #ifdef __cplusplus
+ }
+ #endif
+--- a/libs/RVLFaceLib/include/RFL_MiddleDatabase.h
++++ b/libs/RVLFaceLib/include/RFL_MiddleDatabase.h
+@@ -16,7 +16,13 @@
+ } RFLMiddleDBType;
+ 
+ typedef struct RFLMiddleDB {
+-    u8 dummy[0x18];
++    RFLMiddleDBType type;
++    void (*callback)(void);
++    struct RFLiHiddenCharData* data;
++    u16 size;
++    u16 storedSize;
++    u32 userData1;
++    u32 userData2;
+ } RFLMiddleDB;
+ 
+ u32 RFLGetMiddleDBBufferSize(u16 size);
+--- a/libs/RVLFaceLib/include/RFL_DataUtility.h
++++ b/libs/RVLFaceLib/include/RFL_DataUtility.h
+@@ -10,7 +10,7 @@
+ #endif
+ 
+ // Forward declarations
+-typedef struct RFLMiddleDB;
++struct RFLMiddleDB;
+ 
+ typedef struct RFLAdditionalInfo {
+     PetariChar16 name[RFL_NAME_LEN + 1];       // at 0x0
+--- a/libs/RVL_SDK/include/revolution/wpad.h
++++ b/libs/RVL_SDK/include/revolution/wpad.h
+@@ -474,6 +474,8 @@
+ extern WPADMEMControlBlock _wmb[WPAD_MAX_CONTROLLERS];
+ extern WPADControlBlock* _wpdcb[WPAD_MAX_CONTROLLERS];
+ 
++s32 WPADReadFaceData(s32, void*, u32, u32, void (*)(s32, s32));
++
+ #ifdef __cplusplus
+ }
+ #endif
+--- a/libs/RVL_SDK/include/revolution/gx/GXCull.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXCull.h
+@@ -9,6 +9,7 @@
+ #include "revolution/gx/GXEnum.h"
+ 
+ void GXSetCullMode(GXCullMode);
++void GXGetCullMode(GXCullMode*);
+ void GXSetCoPlanar(GXBool);
+ 
+ #ifdef __cplusplus
+--- a/src/RVL_SDK/gx/GXGeometry.c
++++ b/src/RVL_SDK/gx/GXGeometry.c
+@@ -231,6 +231,11 @@
+     gx->bpSentNot = GX_FALSE;
+ }
+ 
++void GXGetCullMode(GXCullMode* mode) {
++    u32 value = (gx->genMode >> 14) & 3;
++    if (mode) *mode = (GXCullMode)(((value & 1) << 1) | ((value & 2) >> 1));
++}
++
+ void GXSetCullMode(GXCullMode mode) {
+ #if defined(GALAXY_NATIVE_GX)
+     if (!galaxy_gx_sdk_guard()) return;

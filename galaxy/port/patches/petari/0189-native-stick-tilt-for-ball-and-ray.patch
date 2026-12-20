@@ -1,0 +1,125 @@
+--- a/include/Game/Util/GamePadUtil.hpp
++++ b/include/Game/Util/GamePadUtil.hpp
+@@ -25,6 +25,12 @@
+     /// @param pAccel The output pointer for the acceleration vector.
+     /// @param channel The handle to the Wii Remote.
+     void getCorePadAcceleration(TVec3f* pAccel, s32 channel);
++
++    /// @brief Returns the acceleration of a level Wii Remote twisted by the given Nunchuk's stick.
++    /// Handhelds have no accelerometer, so the stick stands in for twisting the Remote to steer.
++    /// @param pAccel The output pointer for the acceleration vector.
++    /// @param channel The handle to the Wii Remote.
++    void getCorePadStickTwistAcceleration(TVec3f* pAccel, s32 channel);
+ 
+     /// @brief Determines if up on the given Wii Remote's +Control Pad is pressed.
+     /// @param channel The handle to the Wii Remote.
+--- a/src/Game/Util/GamePadUtil.cpp
++++ b/src/Game/Util/GamePadUtil.cpp
+@@ -42,6 +42,12 @@
+ 
+     void getCorePadAcceleration(TVec3f* pAccel, s32 channel) {
+         MR::getWPad(channel)->mCorePadAccel->getAcceleration(pAccel);
++    }
++
++    void getCorePadStickTwistAcceleration(TVec3f* pAccel, s32 channel) {
++        // A full stick twists the Remote 120 degrees, past level, which steers the Ray hardest.
++        f32 angle = MR::getSubPadStickX(channel) * MR::toRadian(120.0f);
++        pAccel->set(MR::sin(angle), 0.0f, MR::cos(angle));
+     }
+ 
+     bool testCorePadButtonUp(s32 channel) {
+--- a/src/Game/Ride/SphereAccelSensorController.cpp
++++ b/src/Game/Ride/SphereAccelSensorController.cpp
+@@ -76,55 +76,6 @@
+ }
+ 
+ void SphereAccelSensorController::clacXY(f32* pX, f32* pY) {
+-    f32 accelMargine = isCorePad() ? MR::toRadian(::sCoreAccelDegreMargine) : MR::toRadian(::sSubAccelDegreMargine);
+-    f32 accelRange = isCorePad() ? MR::toRadian(::sCoreAccelDegreeRange) : MR::toRadian(::sSubAccelDegreeRange);
+-    f32 accelRangeY = isCorePad() ? MR::toRadian(::sCoreAccelDegreeRangeY) : MR::toRadian(::sSubAccelDegreeRangeY);
+-    f32 baseAngleYZ = isCorePad() ? MR::toRadian(::sCoreBaseDegreeYZ) : MR::toRadian(::sSubBaseDegreeYZ);
+-
+-    TVec3f padAccel;
+-    getPadAcceleration(&padAccel);
+-
+-    f32 angleXY = 0.0f;
+-    TVec2f accelXY(padAccel.x, MR::abs(padAccel.y));
+-    if (!accelXY.isZero()) {
+-        MR::normalizeOrZero(&accelXY);
+-        angleXY = MR::asin(accelXY.x);
+-    }
+-
+-    f32 angleYZ = 0.0f;
+-    TVec2f accelYZ(-padAccel.y, padAccel.z);
+-    if (!accelYZ.isZero()) {
+-        MR::normalizeOrZero(&accelYZ);
+-        angleYZ = diffAngleAbs(accelYZ, TVec2f(MR::cos(baseAngleYZ), MR::sin(baseAngleYZ)));
+-    }
+-
+-    if (MR::abs(angleXY) < accelMargine) {
+-        angleXY = 0.0f;
+-    } else {
+-        if (angleXY > 0.0f) {
+-            angleXY -= accelMargine;
+-        } else {
+-            angleXY += accelMargine;
+-        }
+-
+-        angleXY /= accelRange - accelMargine;
+-    }
+-
+-    if (MR::abs(angleYZ) < accelMargine) {
+-        angleYZ = 0.0f;
+-    } else {
+-        f32 range;
+-        if (angleYZ > 0.0f) {
+-            angleYZ -= accelMargine;
+-            range = accelRange;
+-        } else {
+-            angleYZ += accelMargine;
+-            range = accelRangeY;
+-        }
+-
+-        angleYZ /= range - accelMargine;
+-    }
+-
+-    *pX = angleXY;
+-    *pY = angleYZ;
++    // Handhelds have no accelerometer: roll the ball with the Nunchuk stick, as SpherePadController does.
++    SpherePadController::clacXY(pX, pY);
+ }
+--- a/src/Game/Ride/TamakoroTutorial.cpp
++++ b/src/Game/Ride/TamakoroTutorial.cpp
+@@ -105,8 +105,8 @@
+ }
+ 
+ void TamakoroTutorial::control() {
+-    MR::getCorePadAcceleration(&mPadAccel, WPAD_CHAN0);
+-    MR::normalizeOrZero(&mPadAccel);
++    // Handhelds have no accelerometer, so the Remote counts as held upright, as the ball expects.
++    mPadAccel.set(0.0f, -1.0f, 0.0f);
+ }
+ 
+ void TamakoroTutorial::exeFirst() {
+--- a/src/Game/Ride/SurfRay.cpp
++++ b/src/Game/Ride/SurfRay.cpp
+@@ -834,7 +834,7 @@
+ 
+     if (isRotateStart()) {
+         TVec3f accel(0.0f, 0.0f, 0.0f);
+-        MR::getCorePadAcceleration(&accel, mPadChannel);
++        MR::getCorePadStickTwistAcceleration(&accel, mPadChannel);
+ 
+         if (accel.z > -0.7f || MR::abs(accel.x) > 0.15f) {
+             f32 twistAngle = accel.x;
+--- a/src/Game/Ride/SurfRayTutorial.cpp
++++ b/src/Game/Ride/SurfRayTutorial.cpp
+@@ -46,7 +46,7 @@
+ }
+ 
+ bool SurfRayTutorial::update() {
+-    MR::getCorePadAcceleration(&mPadAccel, WPAD_CHAN0);
++    MR::getCorePadStickTwistAcceleration(&mPadAccel, WPAD_CHAN0);
+     updateNerve();
+ 
+     return mIsTutorialPass;

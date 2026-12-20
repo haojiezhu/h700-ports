@@ -1,0 +1,65 @@
+--- a/src/Game/System/GameSystemFontHolder.cpp
++++ b/src/Game/System/GameSystemFontHolder.cpp
+@@ -2,9 +2,11 @@
+ #include "Game/System/FileLoader.hpp"
+ #include "Game/System/Language.hpp"
+ #include "Game/Util/FileUtil.hpp"
++#include "platform/button_prompts.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JKernel/JKRMemArchive.hpp>
+ #include <cstdio>
++#include <cstring>
+ #include <memory>
+ #include <stdexcept>
+ #include <nw4r/ut/ResFont.h>
+@@ -54,6 +56,9 @@ namespace {
+         auto pFont = std::make_unique<nw4r::ut::ResFont>();
+         void* resource = pArchive->getResource(pName);
+         const s32 size = pArchive->getResSize(resource);
++        // Native: the picture font's Wii buttons become the handheld's (platform/button_prompts.hpp).
++        if (size > 0 && !std::strcmp(pName, "/PictureFont.brfnt"))
++            galaxy::platform::draw_button_glyphs(resource, static_cast<std::size_t>(size));
+         if (size < 0 || !pFont->SetResource(resource, static_cast<std::size_t>(size))) {
+             throw std::runtime_error("invalid system font resource");
+         }
+--- a/src/Game/System/LayoutHolder.cpp
++++ b/src/Game/System/LayoutHolder.cpp
+@@ -1,5 +1,6 @@
+ #include "Game/System/LayoutHolder.hpp"
+ #include "Game/Util/SystemUtil.hpp"
++#include "platform/button_prompts.hpp"
+ #include <JSystem/JKernel/JKRArchive.hpp>
+ #include <JSystem/JKernel/JKRFileFinder.hpp>
+ #include <cstdio>
+@@ -129,6 +130,12 @@ void LayoutHolder::initializeArc() {
+     }
+ 
+     mount(nullptr);
++
++    // Native: the talk icon's A button matches the handheld glyphs (platform/button_prompts.hpp).
++    for (const char* name : {"myiconabutton00.tpl", "myiconabutton01.tpl"}) {
++        u32 size = 0;
++        if (void* texture = GetResource('timg', name, &size)) galaxy::platform::draw_button_texture(name, texture, size);
++    }
+ }
+ 
+ JKRArcFinder* LayoutHolder::getFileFinder(const char* pRoot) {
+--- a/src/Game/System/MessageHolder.cpp
++++ b/src/Game/System/MessageHolder.cpp
+@@ -5,6 +5,7 @@
+ #include "Game/System/GameSystemObjHolder.hpp"
+ #include "Game/Util/FileUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
++#include "platform/button_prompts.hpp"
+ #include <JSystem/JKernel/JKRArchive.hpp>
+ 
+ #define SYSTEMMESSAGE_ARC "/Memory/SystemMessage.arc"
+@@ -15,6 +16,8 @@ struct NativeMessageData {
+     std::vector<TalkNode> nodes;
+     NativeMessageData(const void* message, std::size_t messageSize, const void* ids, std::size_t idsSize)
+         : file(galaxy::assets::Bytes::copy(message, messageSize), galaxy::assets::Bytes::copy(ids, idsSize)) {
++        // Native: prompts name the handheld's controls (platform/button_prompts.hpp).
++        galaxy::platform::adapt_button_prompts(file);
+         for (const auto& decoded : file.nodes()) {
+             TalkNode node{};
+             node.mNodeType = decoded.type;

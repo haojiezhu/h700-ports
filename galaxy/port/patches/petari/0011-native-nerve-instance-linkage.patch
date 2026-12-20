@@ -1,0 +1,34 @@
+diff --git a/include/Game/LiveActor/Nerve.hpp b/include/Game/LiveActor/Nerve.hpp
+--- a/include/Game/LiveActor/Nerve.hpp
++++ b/include/Game/LiveActor/Nerve.hpp
+@@ -13,6 +13,12 @@
+     virtual void executeOnEnd(Spine* pSpine) const;
+ };
+ 
++#ifdef __MWERKS__
++#define NERVE_INSTANCE_DEFINITION(name) name name::sInstance ATTRIBUTE_WEAK;
++#else
++#define NERVE_INSTANCE_DEFINITION(name) inline name name::sInstance;
++#endif
++
+ #define NEW_NERVE(name, parent_class, executor_name)                                                                                                 \
+     class name : public Nerve {                                                                                                                      \
+     public:                                                                                                                                          \
+@@ -22,7 +28,7 @@
+         };                                                                                                                                           \
+         static name sInstance;                                                                                                                       \
+     };                                                                                                                                               \
+-    name name::sInstance ATTRIBUTE_WEAK;
++    NERVE_INSTANCE_DEFINITION(name)
+ 
+ #define NEW_NERVE_ONEND(name, parent_class, executor_name, executorOnEnd_name)                                                                       \
+     class name : public Nerve {                                                                                                                      \
+@@ -37,7 +43,7 @@
+         };                                                                                                                                           \
+         static name sInstance;                                                                                                                       \
+     };                                                                                                                                               \
+-    name name::sInstance ATTRIBUTE_WEAK;
++    NERVE_INSTANCE_DEFINITION(name)
+ 
+ /* easy alternative to get a nerve instance (in the standard format) */
+ #define GET_NERVE(cls, nerve) (&Nrv##cls::nerve::sInstance)

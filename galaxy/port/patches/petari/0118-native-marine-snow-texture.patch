@@ -1,0 +1,43 @@
+--- a/include/Game/Player/MarineSnow.hpp
++++ b/include/Game/Player/MarineSnow.hpp
+@@ -3,11 +3,13 @@
+ #include <JSystem/JGeometry/TVec.hpp>
+ 
+ class JUTTexture;
++class JKRHeap;
+ 
+ class MarineSnow {
+ public:
+     MarineSnow();
+ 
++    void createTexture(JKRHeap*);
+     void view();
+     void clear();
+     void draw(const TVec3f& rPosition, const TVec3f& rUp, f32 surfaceDistance) const;
+--- a/src/Game/Player/MarineSnow.cpp
++++ b/src/Game/Player/MarineSnow.cpp
+@@ -4,6 +4,9 @@
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/MtxUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include "compat/native_heap.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ 
+@@ -16,6 +19,14 @@
+ 
+     mFadeStep = 0;
+ 
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(this, &MarineSnow::createTexture, JKRHeap::getCurrentHeap()), "createMarineSnowTexture")) {
++        MR::waitForEndFunctionAsyncExecute("createMarineSnowTexture");
++    }
++}
++
++void MarineSnow::createTexture(JKRHeap* heap) {
++    galaxy::compat::HeapAllocationScope allocation(heap);
+     mTexture = new JUTTexture(MR::loadTexFromArc("MarineSnow"), 0);
+ }
+ 

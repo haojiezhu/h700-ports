@@ -1,0 +1,498 @@
+diff --git a/include/Game/NWC24/UTF16Util.hpp b/include/Game/NWC24/UTF16Util.hpp
+--- a/include/Game/NWC24/UTF16Util.hpp
++++ b/include/Game/NWC24/UTF16Util.hpp
+@@ -1,7 +1,7 @@
+ #pragma once
+ 
+ #include <revolution.h>
+-#include <size_t.h>
++#include <stddef.h>
+ 
+ namespace MR {
+     /// @brief Returns the length of the given null-terminated wide string.
+diff --git a/libs/JSystem/include/JSystem/JUtility/JUTAssert.hpp b/libs/JSystem/include/JSystem/JUtility/JUTAssert.hpp
+--- a/libs/JSystem/include/JSystem/JUtility/JUTAssert.hpp
++++ b/libs/JSystem/include/JSystem/JUtility/JUTAssert.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <revolution.h>
++#include <stdarg.h>
+ 
+ namespace JUTAssertion {
+     void create();
+@@ -14,7 +15,7 @@
+ 
+     u32 getSDevice();
+     void showAssert_f(u32 device, const char* file, int line, const char* msg, ...);
+-    void showAssert_f_va(u32 device, const char* file, int line, const char* msg, __va_list args);
++    void showAssert_f_va(u32 device, const char* file, int line, const char* msg, va_list args);
+     void setWarningMessage_f(u32 device, char* file, int line, const char* fmt, ...);
+     void setWarningMessage_f_va(u32 device, const char* file, int line, const char* msg, va_list args);
+     void setLogMessage_f(u32 device, char* file, int line, const char* fmt, ...);
+diff --git a/libs/RVLFaceLib/include/RFL_DataUtility.h b/libs/RVLFaceLib/include/RFL_DataUtility.h
+--- a/libs/RVLFaceLib/include/RFL_DataUtility.h
++++ b/libs/RVLFaceLib/include/RFL_DataUtility.h
+@@ -3,7 +3,7 @@
+ #include "RFL_Types.h"
+ #include <revolution/gx.h>
+ #include <revolution/types.h>
+-#include <cstdio>
++#include <stdio.h>
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+diff --git a/libs/RVL_SDK/include/revolution/axfx.h b/libs/RVL_SDK/include/revolution/axfx.h
+--- a/libs/RVL_SDK/include/revolution/axfx.h
++++ b/libs/RVL_SDK/include/revolution/axfx.h
+@@ -1,7 +1,7 @@
+ #ifndef AXFX_H
+ #define AXFX_H
+ 
+-#include <cstdio>
++#include <stdio.h>
+ #include "revolution.h"
+ 
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/mem/list.h b/libs/RVL_SDK/include/revolution/mem/list.h
+--- a/libs/RVL_SDK/include/revolution/mem/list.h
++++ b/libs/RVL_SDK/include/revolution/mem/list.h
+@@ -5,7 +5,7 @@
+ extern "C" {
+ #endif
+ 
+-#include <cstddef>
++#include <stddef.h>
+ #include "revolution/types.h"
+ 
+ 
+diff --git a/libs/RVL_SDK/include/revolution/nwc24.h b/libs/RVL_SDK/include/revolution/nwc24.h
+--- a/libs/RVL_SDK/include/revolution/nwc24.h
++++ b/libs/RVL_SDK/include/revolution/nwc24.h
+@@ -7,7 +7,7 @@
+ #endif
+ 
+ #include "revolution.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ #include "revolution/nwc24/NWC24Config.h"
+ #include "revolution/nwc24/NWC24Download.h"
+ #include "revolution/nwc24/NWC24FileApi.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Config.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Config.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Config.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Config.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_CONFIG_H
+ #define RVL_SDK_NWC24_CONFIG_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Download.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Download.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Download.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Download.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_DOWNLOAD_H
+ #define RVL_SDK_NWC24_DOWNLOAD_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/fs.h"
+ #include "revolution/nwc24/NWC24Types.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24FileApi.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24FileApi.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24FileApi.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24FileApi.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_FILE_API_H
+ #define RVL_SDK_NWC24_FILE_API_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ 
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Manage.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Manage.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Manage.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Manage.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_MANAGE_H
+ #define RVL_SDK_NWC24_MANAGE_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ 
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Mime.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Mime.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Mime.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Mime.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_MIME_H
+ #define RVL_SDK_NWC24_MIME_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ 
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgCommit.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgCommit.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgCommit.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgCommit.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_MSG_COMMIT_H
+ #define RVL_SDK_NWC24_MSG_COMMIT_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_MSG_OBJ_H
+ #define RVL_SDK_NWC24_MSG_OBJ_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Parser.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Parser.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Parser.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Parser.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_PARSER_H
+ #define RVL_SDK_NWC24_PARSER_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ 
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Schedule.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Schedule.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Schedule.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Schedule.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_SCHEDULE_H
+ #define RVL_SDK_NWC24_SCHEDULE_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ 
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24StdApi.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24StdApi.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24StdApi.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24StdApi.h
+@@ -2,7 +2,7 @@
+ #define NWC24STDAPI_H
+ 
+ #include "revolution.h"
+-#include <cstdio>
++#include <stdio.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24System.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24System.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24System.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24System.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_SYSTEM_H
+ #define RVL_SDK_NWC24_SYSTEM_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Types.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Types.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Types.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Types.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_TYPES_H
+ #define RVL_SDK_NWC24_TYPES_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nand.h"
+ #include "revolution/vf.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24Utils.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24Utils.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24Utils.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24Utils.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_UTILS_H
+ #define RVL_SDK_NWC24_UTILS_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iConfig.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iConfig.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iConfig.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iConfig.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_CONFIG_H
+ #define RVL_SDK_NWC24_INTERNAL_CONFIG_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDateParser.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDateParser.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDateParser.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDateParser.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_DATE_PARSER_H
+ #define RVL_SDK_NWC24_INTERNAL_DATE_PARSER_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #include "revolution/nwc24/NWC24Utils.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDownload.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDownload.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDownload.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iDownload.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_DOWNLOAD_H
+ #define RVL_SDK_NWC24_INTERNAL_DOWNLOAD_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nand.h"
+ #include "revolution/nwc24/NWC24Types.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFileApi.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFileApi.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFileApi.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFileApi.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_FILE_API_H
+ #define RVL_SDK_NWC24_INTERNAL_FILE_API_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFriendList.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFriendList.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFriendList.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iFriendList.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_FRIEND_LIST_H
+ #define RVL_SDK_NWC24_INTERNAL_FRIEND_LIST_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iIpc.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iIpc.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iIpc.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iIpc.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_IPC_H
+ #define RVL_SDK_NWC24_INTERNAL_IPC_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/ipc.h"
+ #include "revolution/nwc24/NWC24Types.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMBoxCtrl.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMBoxCtrl.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMBoxCtrl.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMBoxCtrl.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_MBOX_CTRL_H
+ #define RVL_SDK_NWC24_INTERNAL_MBOX_CTRL_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #include "revolution/nwc24/internal/NWC24iMsgObj.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iManage.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iManage.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iManage.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iManage.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_MANAGE_H
+ #define RVL_SDK_NWC24_INTERNAL_MANAGE_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Mime.h"
+ #include "revolution/nwc24/NWC24Types.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgCommit.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgCommit.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgCommit.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgCommit.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_MSG_COMMIT_H
+ #define RVL_SDK_NWC24_INTERNAL_MSG_COMMIT_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #include "revolution/nwc24/internal/NWC24iMBoxCtrl.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgObj.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgObj.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgObj.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iMsgObj.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_MSG_OBJ_H
+ #define RVL_SDK_NWC24_INTERNAL_MSG_OBJ_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #include "revolution/nwc24/NWC24Utils.h"
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iParser.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iParser.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iParser.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iParser.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_PARSER_H
+ #define RVL_SDK_NWC24_INTERNAL_PARSER_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSchedule.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSchedule.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSchedule.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSchedule.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_SCHEDULE_H
+ #define RVL_SDK_NWC24_INTERNAL_SCHEDULE_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSecretFList.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSecretFList.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSecretFList.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSecretFList.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_SECRET_FRIEND_LIST_H
+ #define RVL_SDK_NWC24_INTERNAL_SECRET_FRIEND_LIST_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iStdApi.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iStdApi.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iStdApi.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iStdApi.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_STD_API_H
+ #define RVL_SDK_NWC24_INTERNAL_STD_API_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSystem.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSystem.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSystem.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iSystem.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_SYSTEM_H
+ #define RVL_SDK_NWC24_INTERNAL_SYSTEM_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iTime.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iTime.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iTime.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iTime.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_TIME_H
+ #define RVL_SDK_NWC24_INTERNAL_TIME_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iUtils.h b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iUtils.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iUtils.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/internal/NWC24iUtils.h
+@@ -1,7 +1,7 @@
+ #ifndef RVL_SDK_NWC24_INTERNAL_UTILS_H
+ #define RVL_SDK_NWC24_INTERNAL_UTILS_H
+ #include "revolution/types.h"
+-#include <cstdlib>
++#include <stdlib.h>
+ 
+ #include "revolution/nwc24/NWC24Types.h"
+ #ifdef __cplusplus
+diff --git a/src/Game/Scene/IntermissionScene.cpp b/src/Game/Scene/IntermissionScene.cpp
+--- a/src/Game/Scene/IntermissionScene.cpp
++++ b/src/Game/Scene/IntermissionScene.cpp
+@@ -5,7 +5,7 @@
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ #include <cstdio>
+-#include <va_list.h>
++#include <stdarg.h>
+ 
+ IntermissionScene::IntermissionScene() : Scene("IntermissionScene") {
+     _54 = 0;
+diff --git a/src/Game/System/ResourceInfo.cpp b/src/Game/System/ResourceInfo.cpp
+--- a/src/Game/System/ResourceInfo.cpp
++++ b/src/Game/System/ResourceInfo.cpp
+@@ -2,7 +2,7 @@
+ #include "Game/Util.hpp"
+ #include <cstdio>
+ #include <cstring>
+-#include <size_t.h>
++#include <stddef.h>
+ 
+ ResFileInfo::ResFileInfo() {
+     mName = 0;
+diff --git a/src/Game/Util/ObjUtil.cpp b/src/Game/Util/ObjUtil.cpp
+--- a/src/Game/Util/ObjUtil.cpp
++++ b/src/Game/Util/ObjUtil.cpp
+@@ -45,7 +45,7 @@
+ #include <JSystem/JGeometry/TMatrix.hpp>
+ #include <JSystem/JGeometry/TUtil.hpp>
+ #include <cstdio>
+-#include <va_list.h>
++#include <stdarg.h>
+ 
+ void ObjUtil_FORCE_MATCH_SDATA2() {
+     (void)57.2957802f;
+diff --git a/src/nw4r/db/db_assert.cpp b/src/nw4r/db/db_assert.cpp
+--- a/src/nw4r/db/db_assert.cpp
++++ b/src/nw4r/db/db_assert.cpp
+@@ -2,7 +2,7 @@
+ #include "nw4r/db/console.h"
+ #include "nw4r/db/directPrint.h"
+ #include "nw4r/db/mapFile.h"
+-#include <va_list.h>
++#include <stdarg.h>
+ 
+ namespace nw4r {
+     namespace db {
+diff --git a/src/nw4r/db/db_console.cpp b/src/nw4r/db/db_console.cpp
+--- a/src/nw4r/db/db_console.cpp
++++ b/src/nw4r/db/db_console.cpp
+@@ -1,5 +1,5 @@
+ #include "nw4r/db/console.h"
+-#include <va_list.h>
++#include <stdarg.h>
+ 
+ namespace nw4r {
+     namespace db {

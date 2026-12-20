@@ -1,0 +1,169 @@
+diff --git a/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp b/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
+--- a/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
++++ b/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
+@@ -3,19 +3,12 @@
+ #include <math_types.hpp>
+ #include <revolution/types.h>
+ 
+-namespace std {
+-    template < typename A1, typename B1 >
+-    struct pair {
+-        A1 a1;
+-        B1 b1;
+-        pair() {
+-            a1 = A1();
+-            b1 = B1();
+-        }
+-    };
+-}  // namespace std
+-
+ namespace JMath {
++    template < typename T >
++    struct SinCosEntry {
++        T a1{};
++        T b1{};
++    };
+ 
+     template < typename T >
+     struct TAngleConstant_;
+@@ -45,7 +38,7 @@
+         TSinCosTable();
+ 
+         static const u32 LEN = 1 << Bits;
+-        std::pair< T, T > table[LEN];
++        SinCosEntry< T > table[LEN];
+ 
+         T sinShort(s16 v) const {
+             return table[static_cast< u16 >(v) >> (16U - Bits)].a1;
+@@ -163,6 +156,9 @@
+         T _1000;
+     };
+ 
++    template <>
++    f32 TAtanTable< 1024, f32 >::atan2_(f32, f32) const;
++
+     extern TSinCosTable< 14, f32 > sSinCosTable;
+     extern TAtanTable< 1024, f32 > sAtanTable;
+     extern TAsinAcosTable< 1024, f32 > sAsinAcosTable;
+diff --git a/include/math_types.hpp b/include/math_types.hpp
+--- a/include/math_types.hpp
++++ b/include/math_types.hpp
+@@ -19,8 +19,8 @@
+ 
+ extern const Vec gZeroVec;
+ 
+-namespace std {
++namespace JMath {
+     inline f32 atan2(f32 x, f32 y) {
+-        return ::atan2(x, y);
++        return static_cast<f32>(std::atan2(static_cast<f64>(x), static_cast<f64>(y)));
+     }
+-};  // namespace std
++}  // namespace JMath
+diff --git a/src/Game/Util/ActorMovementUtil.cpp b/src/Game/Util/ActorMovementUtil.cpp
+--- a/src/Game/Util/ActorMovementUtil.cpp
++++ b/src/Game/Util/ActorMovementUtil.cpp
+@@ -49,8 +49,8 @@
+             rMtx.getEulerXYZ(*pVec);
+ 
+         } else {
+-            pVec->x = std::atan2(rMtx[2][1], rMtx[2][2]);
+-            pVec->z = std::atan2(rMtx[1][0], rMtx[0][0]);
++            pVec->x = JMath::atan2(rMtx[2][1], rMtx[2][2]);
++            pVec->z = JMath::atan2(rMtx[1][0], rMtx[0][0]);
+             pVec->y = asin(-rMtx[2][0]);
+         }
+     }
+diff --git a/src/Game/Util/JMapUtil.cpp b/src/Game/Util/JMapUtil.cpp
+--- a/src/Game/Util/JMapUtil.cpp
++++ b/src/Game/Util/JMapUtil.cpp
+@@ -227,16 +227,16 @@
+ 
+         // TODO: getEuler but for std?
+         if (-0.001f <= rotateMtx.mMtx[2][0] - 1.0f) {
+-            pOut->x = std::atan2(-rotateMtx.mMtx[0][1], rotateMtx.mMtx[1][1]);
++            pOut->x = JMath::atan2(-rotateMtx.mMtx[0][1], rotateMtx.mMtx[1][1]);
+             pOut->y = -1.5707964f;
+             pOut->z = 0.0f;
+         } else if (rotateMtx.mMtx[2][0] + 1.0f <= 0.001f) {
+-            pOut->x = std::atan2(rotateMtx.mMtx[0][1], rotateMtx.mMtx[1][1]);
++            pOut->x = JMath::atan2(rotateMtx.mMtx[0][1], rotateMtx.mMtx[1][1]);
+             pOut->y = 1.5707964f;
+             pOut->z = 0.0f;
+         } else {
+-            pOut->x = std::atan2(rotateMtx.mMtx[2][1], rotateMtx.mMtx[2][2]);
+-            pOut->z = std::atan2(rotateMtx.mMtx[1][0], rotateMtx.mMtx[0][0]);
++            pOut->x = JMath::atan2(rotateMtx.mMtx[2][1], rotateMtx.mMtx[2][2]);
++            pOut->z = JMath::atan2(rotateMtx.mMtx[1][0], rotateMtx.mMtx[0][0]);
+             pOut->y = ::asin(-rotateMtx.mMtx[2][0]);
+         }
+ 
+diff --git a/libs/RVL_SDK/include/revolution/types.h b/libs/RVL_SDK/include/revolution/types.h
+--- a/libs/RVL_SDK/include/revolution/types.h
++++ b/libs/RVL_SDK/include/revolution/types.h
+@@ -138,8 +138,6 @@
+ f32 __frsqrte(f32);
+ u32 __cntlzw(u32);
+ s32 __abs(s32);
+-f32 __fabsf(f32);
+-f64 __fabs(f64);
+ void* __memcpy(void*, const void*, int);
+ #endif
+ 
+diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
+--- a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
++++ b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
+@@ -892,7 +892,7 @@
+         f32 angle(const TVec3& rB) const {
+             f32 crossPart = cross(rB).length();
+             f32 dotPart = dot(rB);
+-            return __fabsf(JMAATan2(crossPart, dotPart));
++            return std::fabs(JMAATan2(crossPart, dotPart));
+         }
+ 
+         f32 turnRate(const TVec3& rB, f32 maxAngle) const {
+diff --git a/src/Game/NPC/TalkState.cpp b/src/Game/NPC/TalkState.cpp
+--- a/src/Game/NPC/TalkState.cpp
++++ b/src/Game/NPC/TalkState.cpp
+@@ -13,6 +13,7 @@
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Util/PlayerUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
++#include <cmath>
+ 
+ TalkState::TalkState() : _04(), mBalloon() {
+ }
+@@ -225,7 +226,7 @@
+     TVec3f centerPlayer(*MR::getPlayerCenterPos());
+     MR::getPlayerUpVec(&up);
+ 
+-    f64 absolute = __fabs(camZ.dot(up));  // TODO: look at fabs again
++    f64 absolute = std::fabs(static_cast<f64>(camZ.dot(up)));  // TODO: look at fabs again
+     f32 f1 = absolute;
+     f32 f2 = camY.dot(up);
+     f1 = f1 * f1;
+diff --git a/include/Game/Util/MathUtil.hpp b/include/Game/Util/MathUtil.hpp
+--- a/include/Game/Util/MathUtil.hpp
++++ b/include/Game/Util/MathUtil.hpp
+@@ -7,6 +7,7 @@
+ #include <JSystem/JMath/JMATrigonometric.hpp>
+ #include <revolution/gx.h>
+ #include <revolution/types.h>
++#include <cmath>
+ 
+ namespace MR {
+     /// @brief Initializes the precomputed arccosine table.
+@@ -444,11 +445,11 @@
+     }
+ 
+     inline f32 fabs(f64 x) {
+-        return __fabs(x);
++        return static_cast<f32>(std::fabs(x));
+     }
+ 
+     inline f32 abs(f32 x) {
+-        return __fabsf(x);
++        return std::fabs(x);
+     }
+ 
+     inline s32 abs(s32 x) {

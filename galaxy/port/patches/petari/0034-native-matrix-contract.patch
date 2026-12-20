@@ -1,0 +1,75 @@
+diff --git a/libs/RVL_SDK/include/revolution/mtx.h b/libs/RVL_SDK/include/revolution/mtx.h
+--- a/libs/RVL_SDK/include/revolution/mtx.h
++++ b/libs/RVL_SDK/include/revolution/mtx.h
+@@ -41,6 +41,7 @@
+ /* C Matrix */
+ void C_MTXIdentity(Mtx);
+ void C_MTXCopy(const Mtx, Mtx);
++void C_MTXLookAt(Mtx, const Point3d*, const Vec*, const Point3d*);
+ void C_MTXOrtho(Mtx44, f32, f32, f32, f32, f32, f32);
+ void C_MTXPerspective(Mtx44, f32, f32, f32, f32);
+ 
+@@ -52,6 +53,7 @@
+ void PSMTXMultVecArraySR(const Mtx, const Vec*, Vec*, u32);
+ 
+ u32 PSMTXInverse(const Mtx, Mtx);
++u32 PSMTXInvXpose(const Mtx, Mtx);
+ 
+ void PSMTXMultVec(const Mtx, const Vec*, Vec*);
+ 
+diff --git a/src/RVL_SDK/mtx/mtx.c b/src/RVL_SDK/mtx/mtx.c
+--- a/src/RVL_SDK/mtx/mtx.c
++++ b/src/RVL_SDK/mtx/mtx.c
+@@ -1,5 +1,7 @@
+ #include "revolution/mtx.h"
+-#include <cmath>
++#include <math.h>
++
++#ifdef __MWERKS__
+ 
+ static f32 Unit01[] = {0.0f, 1.0f};
+ 
+@@ -420,6 +422,10 @@
+     }
+ }
+ 
++#else
++void __PSMTXRotAxisRadInternal(Mtx, const Vec*, f32, f32);
++#endif
++
+ void PSMTXRotAxisRad(
+     Mtx             m,
+     const Vec      *axis,
+@@ -433,6 +439,7 @@
+     __PSMTXRotAxisRadInternal(m, axis, sinT, cosT);
+ }
+ 
++#ifdef __MWERKS__
+ void PSMTXTrans(
+     register Mtx m,
+     register f32 xT,
+@@ -594,6 +601,7 @@
+     }
+ }
+ // clang-format on
++#endif
+ 
+ void C_MTXLookAt(Mtx m, const Point3d* camPos, const Vec* camUp, const Point3d* target) {
+     Vec vLook, vRight, vUp;
+diff --git a/src/RVL_SDK/mtx/mtx44.c b/src/RVL_SDK/mtx/mtx44.c
+--- a/src/RVL_SDK/mtx/mtx44.c
++++ b/src/RVL_SDK/mtx/mtx44.c
+@@ -69,6 +69,7 @@
+ }
+ 
+ // clang-format off
++#ifdef __MWERKS__
+ 
+ void PSMTX44Identity( register Mtx44 m )
+ {
+@@ -112,4 +113,5 @@
+     blr;
+ }
+ 
++#endif
+ //clang-format on

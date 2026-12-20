@@ -1,0 +1,397 @@
+diff --git a/include/Game/Scene/StageDataHolder.hpp b/include/Game/Scene/StageDataHolder.hpp
+--- a/include/Game/Scene/StageDataHolder.hpp
++++ b/include/Game/Scene/StageDataHolder.hpp
+@@ -46,9 +46,6 @@
+ 
+     void initTableData();
+ 
+-    void calcDataAddress();
+-    void updateDataAddress(const MR::AssignableArray< JMapInfo >* pInfoArray);
+-
+     void initPlacementInfoOrderedScenario();
+     void initPlacementInfoOrderedCommon();
+ 
+@@ -84,8 +81,6 @@
+     /* 0xE1 */ u8 _E1;
+     /* 0xE2 */ u8 _E2;
+     /* 0xE3 */ u8 _E3;
+-    /* 0xE4 */ u32 _E4;
+-    /* 0xE8 */ u32 _E8;
+     /* 0xEC */ MR::AssignableArray< JMapInfo > _EC;
+     /* 0xF4 */ MR::AssignableArray< JMapInfo > _F4;
+     /* 0xFC */ PlacementInfoOrdered* _FC;
+diff --git a/include/Game/Util/JMapInfo.hpp b/include/Game/Util/JMapInfo.hpp
+--- a/include/Game/Util/JMapInfo.hpp
++++ b/include/Game/Util/JMapInfo.hpp
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include <cstring>
++#include <memory>
++
++struct NativeJMapStorage;
+ #include <revolution.h>
+ 
+ #define JMAP_VALUE_TYPE_LONG 0
+@@ -27,7 +30,7 @@
+     /* 0x04 */ s32 mNumFields;
+     /* 0x08 */ s32 mDataOffset;
+     /* 0x0C */ u32 mEntrySize;
+-    /* 0x10 */ const JMapItem mItems[];
++
+ };
+ 
+ template < typename T >
+@@ -40,9 +43,6 @@
+     return strcmp(pA, pB) == 0;
+ }
+ 
+-inline const char* getEntryAddress(const JMapData* pData, s32 dataOffset, int entryIndex) {
+-    return reinterpret_cast< const char* >(pData) + dataOffset + entryIndex * pData->mEntrySize;
+-}
+ 
+ class JMapInfo {
+ public:
+@@ -50,7 +50,7 @@
+     ~JMapInfo();
+ 
+     inline bool operator==(const JMapInfo& rInfo) const {
+-        return mData == rInfo.mData;
++        return mSourceData == rInfo.mSourceData;
+     }
+ 
+     inline bool dataExists() const {
+@@ -66,6 +66,7 @@
+     }
+ 
+     bool attach(const void* pData);
++    bool attach(const void* pData, std::size_t size);
+     void setName(const char* pName);
+     const char* getName() const;
+     s32 searchItemInfo(const char* pKey) const;
+@@ -73,18 +74,8 @@
+     bool getValueFast(int entryIndex, int itemIndex, const char** pValueOut) const;
+     bool getValueFast(int entryIndex, int itemIndex, u32* pValueOut) const;
+     bool getValueFast(int entryIndex, int itemIndex, s32* pValueOut) const;
+-    bool getValueFast(int entryIndex, int itemIndex, f32* pValueOut) const {
+-        const JMapItem* pItem = &mData->mItems[itemIndex];
+-        const char* pValue = getEntryAddress(mData, mData->mDataOffset, entryIndex) + pItem->mOffsData;
+-        *pValueOut = *reinterpret_cast< const f32* >(pValue);
+-        return true;
+-    }
+-    bool getValueFast(int entryIndex, int itemIndex, bool* pValueOut) const {
+-        const JMapItem* pItem = &mData->mItems[itemIndex];
+-        const char* pValue = getEntryAddress(mData, mData->mDataOffset, entryIndex) + pItem->mOffsData;
+-        *pValueOut = (*reinterpret_cast< const u32* >(pValue) & pItem->mMask) != 0;
+-        return true;
+-    }
++    bool getValueFast(int entryIndex, int itemIndex, f32* pValueOut) const;
++    bool getValueFast(int entryIndex, int itemIndex, bool* pValueOut) const;
+ 
+     JMapInfoIter findElementBinary(const char* pKey, const char* pValue) const;
+ 
+@@ -99,6 +90,10 @@
+ 
+     /* 0x00 */ const JMapData* mData;
+     /* 0x04 */ const char* mName;
++
++private:
++    const void* mSourceData = nullptr;
++    std::shared_ptr<const NativeJMapStorage> mNativeData;
+ };
+ 
+ template < typename T >
+@@ -146,8 +141,7 @@
+     T value;
+ 
+     while (entryIndex < getNumEntries()) {
+-        getValue< T >(entryIndex, pKey, &value);
+-        if (compareValues< T >(value, searchValue)) {
++        if (getValue< T >(entryIndex, pKey, &value) && compareValues< T >(value, searchValue)) {
+             return JMapInfoIter(this, entryIndex);
+         }
+ 
+diff --git a/src/Game/Scene/StageDataHolder.cpp b/src/Game/Scene/StageDataHolder.cpp
+--- a/src/Game/Scene/StageDataHolder.cpp
++++ b/src/Game/Scene/StageDataHolder.cpp
+@@ -85,7 +85,7 @@
+ 
+ StageDataHolder::StageDataHolder(const char* pStageName, int zoneID, bool loadCommon)
+     : NameObj("StageDataHolder"), mObjNameTbl(), mStageDataHolderCount(), mArchive(MR::getStageArchive(pStageName)), _A8(pStageName), mZoneID(zoneID),
+-      _E0(loadCommon), _E4(), _E8(), _FC(), _100(), _104(), _108(), _10C() {
++      _E0(loadCommon), _FC(), _100(), _104(), _108(), _10C() {
+     MR::zeroMemory(mStageDataArray, sizeof(mStageDataArray));
+     mPlacementMtx.identity();
+ }
+@@ -147,7 +147,6 @@
+ 
+     initJmpInfo(&mListObjs, "/jmp/List");
+     initJmpInfo(&mPathObjs, "/jmp/Path");
+-    calcDataAddress();
+ }
+ 
+ void StageDataHolder::requestFileLoadCommon() {
+@@ -330,10 +329,12 @@
+ }
+ 
+ const StageDataHolder* StageDataHolder::findPlacedStageDataHolder(const JMapInfoIter& rIter) const {
+-    s32 data = (s32)rIter.mInfo->mData + rIter.mInfo->mData->mDataOffset + rIter.mInfo->mData->mEntrySize * rIter.mIndex;
+-
+-    if (_E4 <= data && data < _E8) {
+-        return this;
++    if (!rIter.isValid()) return nullptr;
++    // Native archive members are separate allocations; match their source identity.
++    for (const auto* tables : {&mPlacementObjs, &mStartObjs, &mGeneralPosObjs, &mChildObjs, &mPathObjs}) {
++        for (s32 i = 0; i < tables->size(); ++i) {
++            if ((*tables)[i] == *rIter.mInfo) return this;
++        }
+     }
+ 
+     for (s32 i = 0; i < mStageDataHolderCount; i++) {
+@@ -631,30 +632,6 @@
+     }
+ 
+     return JMapInfoIter();
+-}
+-
+-void StageDataHolder::calcDataAddress() {
+-    _E4 = -1;
+-    _E8 = 0;
+-    updateDataAddress(&mPlacementObjs);
+-    updateDataAddress(&mStartObjs);
+-    updateDataAddress(&mGeneralPosObjs);
+-    updateDataAddress(&mChildObjs);
+-    updateDataAddress(&mPathObjs);
+-}
+-
+-void StageDataHolder::updateDataAddress(const MR::AssignableArray< JMapInfo >* pInfoArray) {
+-    for (const JMapInfo* pInfo = pInfoArray->begin(); pInfo != pInfoArray->end(); pInfo++) {
+-        if ((u32)pInfo->mData < _E4) {
+-            _E4 = (u32)pInfo->mData;
+-        }
+-
+-        u32 addr = (pInfo->mData->mEntrySize * pInfo->mData->mNumEntries) + ((s32)pInfo->mData + pInfo->mData->mDataOffset);
+-
+-        if (_E8 < addr) {
+-            _E8 = addr;
+-        }
+-    }
+ }
+ 
+ void StageDataHolder::createLocalStageDataHolder(const MR::AssignableArray< JMapInfo >& rInfoArray, bool loadCommon) {
+diff --git a/src/Game/Util/JMapInfo.cpp b/src/Game/Util/JMapInfo.cpp
+--- a/src/Game/Util/JMapInfo.cpp
++++ b/src/Game/Util/JMapInfo.cpp
+@@ -1,6 +1,29 @@
+ #include "Game/Util/JMapInfo.hpp"
+ #include "Game/Util/StringUtil.hpp"
+-#include <JSystem/JGadget/hashcode.hpp>
++#include "assets/bcsv.hpp"
++#include "compat/native_archive.hpp"
++#include "compat/native_heap.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
++#include <cstdio>
++
++struct NativeJMapStorage {
++    galaxy::assets::BcsvView table;
++    JMapData header;
++    NativeJMapStorage(const void* data, std::size_t size)
++        : table(galaxy::assets::ByteView(data, size)), header{
++            static_cast<s32>(table.row_count()), static_cast<s32>(table.fields().size()),
++            static_cast<s32>(galaxy::assets::ByteView(data, size).be32(8)), static_cast<u32>(table.row_size())} {}
++};
++
++namespace {
++template <typename T, typename Read>
++bool readValue(const std::shared_ptr<const NativeJMapStorage>& data,
++               int row, int field, T* output, Read read) {
++    if (!data || !output || row < 0 || field < 0) return false;
++    try { *output = read(data->table, row, field); return true; }
++    catch (const galaxy::assets::AssetError&) { return false; }
++}
++}
+ 
+ JMapInfo::JMapInfo() {
+     mData = nullptr;
+@@ -11,11 +34,23 @@
+ }
+ 
+ bool JMapInfo::attach(const void* pData) {
+-    if (pData == nullptr) {
++    return attach(pData, galaxy::compat::resolve_native_resource_size(pData));
++}
++
++bool JMapInfo::attach(const void* pData, std::size_t size) {
++    if (!pData || !size) return false;
++    try {
++        auto* owner = JKRHeap::findFromRoot(const_cast<void*>(pData));
++        galaxy::compat::HeapAllocationScope allocations(owner ? owner : JKRHeap::sCurrentHeap);
++        auto decoded = std::make_shared<NativeJMapStorage>(pData, size);
++        mNativeData = std::move(decoded);
++        mData = &mNativeData->header;
++        mSourceData = pData;
++        return true;
++    } catch (const galaxy::assets::AssetError& error) {
++        std::fprintf(stderr, "Native JMap: %s\n", error.what());
+         return false;
+     }
+-    mData = static_cast< const JMapData* >(pData);
+-    return true;
+ }
+ 
+ void JMapInfo::setName(const char* pName) {
+@@ -27,113 +62,54 @@
+ }
+ 
+ s32 JMapInfo::searchItemInfo(const char* pKey) const {
+-    if (!dataExists()) {
+-        return -1;
+-    }
+-
+-    s32 nFields = getNumFields();
+-    u32 hash = JGadget::getHashCode(pKey);
+-
+-    for (int i = 0; i < nFields; ++i) {
+-        if (mData->mItems[i].mHash == hash) {
+-            return i;
+-        }
+-    }
+-
+-    return -1;
++    if (!mNativeData || !pKey) return -1;
++    const auto field = mNativeData->table.find_field(pKey);
++    return field ? static_cast<s32>(*field) : -1;
+ }
+ 
+ s32 JMapInfo::getValueType(const char* pItem) const {
+-    s32 itemId = searchItemInfo(pItem);
+-
+-    if (itemId < 0) {
+-        return JMAP_VALUE_TYPE_NULL;
+-    }
+-    return mData->mItems[itemId].mType;
++    const auto field = searchItemInfo(pItem);
++    return field < 0 ? JMAP_VALUE_TYPE_NULL : static_cast<s32>(mNativeData->table.fields()[field].type);
+ }
+ 
+-bool JMapInfo::getValueFast(int entryIndex, int itemIndex, const char** pValueOut) const {
+-    const JMapItem* item = &mData->mItems[itemIndex];
+-    const char* valuePtr = getEntryAddress(mData, mData->mDataOffset, entryIndex) + item->mOffsData;
+-
+-    switch (item->mType) {
+-    case JMAP_VALUE_TYPE_STRING_PTR: {
+-        const char* pStringTable = getEntryAddress(mData, mData->mDataOffset, getNumEntries());
+-        *pValueOut = pStringTable + *reinterpret_cast< const u32* >(valuePtr);
+-        break;
+-    }
+-    default:
+-        *pValueOut = valuePtr;
+-        break;
+-    }
+-
+-    return true;
++bool JMapInfo::getValueFast(int row, int field, const char** output) const {
++    return readValue(mNativeData, row, field, output, [](const auto& table, auto r, auto f) {
++        return table.string_value(r, f).data();
++    });
+ }
+ 
+-bool JMapInfo::getValueFast(int entryIndex, int itemIndex, u32* pValueOut) const {
+-    const JMapItem* item = &mData->mItems[itemIndex];
+-    const char* valuePtr = getEntryAddress(mData, mData->mDataOffset, entryIndex) + item->mOffsData;
+-
+-    u32 rawValue;
+-    switch (item->mType) {
+-    case JMAP_VALUE_TYPE_LONG:
+-    case JMAP_VALUE_TYPE_LONG_2:
+-        rawValue = *reinterpret_cast< const u32* >(valuePtr);
+-        break;
+-    case JMAP_VALUE_TYPE_SHORT:
+-        rawValue = *reinterpret_cast< const u16* >(valuePtr);
+-        break;
+-    case JMAP_VALUE_TYPE_BYTE:
+-        rawValue = *reinterpret_cast< const u8* >(valuePtr);
+-        break;
+-    default:
+-        return false;
+-    }
+-
+-    *pValueOut = (rawValue & item->mMask) >> item->mShift;
+-    return true;
++bool JMapInfo::getValueFast(int row, int field, u32* output) const {
++    return readValue(mNativeData, row, field, output, [](const auto& table, auto r, auto f) {
++        return table.unsigned_value(r, f);
++    });
+ }
+ 
+-bool JMapInfo::getValueFast(int entryIndex, int itemIndex, s32* pValueOut) const {
+-    const JMapItem* item = &mData->mItems[itemIndex];
+-    if (item->mShift != 0) {
+-        return false;
+-    }
+-    const char* valuePtr = getEntryAddress(mData, mData->mDataOffset, entryIndex) + item->mOffsData;
++bool JMapInfo::getValueFast(int row, int field, s32* output) const {
++    return readValue(mNativeData, row, field, output, [](const auto& table, auto r, auto f) {
++        return table.signed_value(r, f);
++    });
++}
+ 
+-    switch (item->mType) {
+-    case JMAP_VALUE_TYPE_LONG:
+-        if (item->mMask == 0xffffffff) {
+-            *pValueOut = *reinterpret_cast< const s32* >(valuePtr);
+-            break;
+-        }
+-        goto FAIL;
+-    case JMAP_VALUE_TYPE_SHORT:
+-        if (item->mMask == 0xffff) {
+-            *pValueOut = *reinterpret_cast< const s16* >(valuePtr);
+-            break;
+-        }
+-        goto FAIL;
+-    case JMAP_VALUE_TYPE_BYTE:
+-        if (item->mMask == 0xff) {
+-            *pValueOut = *reinterpret_cast< const s8* >(valuePtr);
+-            break;
+-        }
+-        goto FAIL;
+-    default:
+-        goto FAIL;
+-    }
+-    return true;
+-FAIL:
+-    return false;
++bool JMapInfo::getValueFast(int row, int field, f32* output) const {
++    return readValue(mNativeData, row, field, output, [](const auto& table, auto r, auto f) {
++        return table.float_value(r, f);
++    });
++}
++
++bool JMapInfo::getValueFast(int row, int field, bool* output) const {
++    return readValue(mNativeData, row, field, output, [](const auto& table, auto r, auto f) {
++        const auto bytes = table.row_bytes(r);
++        if (f >= table.fields().size()) throw galaxy::assets::AssetError("invalid JMap bool field");
++        const auto& item = table.fields()[f];
++        return (bytes.be32(item.offset) & item.mask) != 0;
++    });
+ }
+ 
+ JMapInfoIter MR::findJMapInfoElementNoCase(const JMapInfo* pInfo, const char* key, const char* searchValue, int startIndex) {
+     int entryIndex = startIndex;
+     const char* value;
+     while (entryIndex < pInfo->getNumEntries()) {
+-        pInfo->getValue< const char* >(entryIndex, key, &value);
+-        if (MR::isEqualStringCase(value, searchValue)) {
++        if (pInfo->getValue< const char* >(entryIndex, key, &value) && MR::isEqualStringCase(value, searchValue)) {
+             return JMapInfoIter(pInfo, entryIndex);
+         }
+         entryIndex++;
+@@ -148,7 +124,7 @@
+     const char* nextVal;
+     while (low < high) {
+         int mid = (low + high) / 2;
+-        getValue< const char* >(mid, key, &nextVal);
++        if (!getValue< const char* >(mid, key, &nextVal)) return end();
+         int comparison = strcmp(nextVal, value);
+         if (comparison == 0) {
+             return JMapInfoIter(this, mid);

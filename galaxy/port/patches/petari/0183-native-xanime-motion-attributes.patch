@@ -1,0 +1,25 @@
+--- a/src/Game/Animation/XanimeResource.cpp
++++ b/src/Game/Animation/XanimeResource.cpp
+@@ -3,6 +3,7 @@
+ #include "Game/System/ResourceInfo.hpp"
+ #include "Game/Util/HashUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
++#include <JSystem/J3DGraphAnimator/J3DAnimation.hpp>
+ #include <cstring>
+ #include <revolution/types.h>
+ 
+@@ -192,9 +193,12 @@
+             entry->mLoop = 0.0f;
+             entry->mAttribute = 0;
+         } else {
+-            entry->mAttribute = static_cast< u8* >(entry->_20[0])[4];
++            // The console read these at fixed offsets of the 32-bit object; a native vtable
++            // pointer is wider, so read the members themselves.
++            const J3DAnmTransform* motion = static_cast< const J3DAnmTransform* >(entry->_20[0]);
++            entry->mAttribute = motion->getAttribute();
+             entry->mLoop = 0.0f;
+-            entry->mEnd = static_cast< f32 >(reinterpret_cast< const s16* >(entry->_20[0])[3]);
++            entry->mEnd = static_cast< f32 >(motion->getFrameMax());
+         }
+ 
+         XanimeBckTable* ofsTables[1];

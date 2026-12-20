@@ -1,0 +1,20 @@
+--- a/src/Game/Map/LightDirector.cpp
++++ b/src/Game/Map/LightDirector.cpp
+@@ -1,4 +1,6 @@
+ #include "Game/Map/LightDirector.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include "Game/LiveActor/ActorLightCtrl.hpp"
+ #include "Game/Map/LightDataHolder.hpp"
+ #include "Game/Map/LightFunction.hpp"
+@@ -13,7 +15,9 @@
+ 
+ void LightDirector::init(const JMapInfoIter& rIter) {
+     MR::connectToSceneMapObjMovement(this);
+-    LightFunction::loadAllLightWhite();
++    if (MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(LightFunction::loadAllLightWhite), "initializeSceneLights")) {
++        MR::waitForEndFunctionAsyncExecute("initializeSceneLights");
++    }
+ 
+     mDataHolder = new LightDataHolder();
+     mZoneDataHolder = new LightZoneDataHolder();

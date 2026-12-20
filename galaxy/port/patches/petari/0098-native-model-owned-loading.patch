@@ -1,0 +1,123 @@
+--- a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
++++ b/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
+@@ -10,51 +10,49 @@
+ #include "JSystem/JSupport/JSupport.hpp"
+ #include "JSystem/JUtility/JUTNameTab.hpp"
+ #include <stdint.h>
++#include "compat/native_j3d_model.hpp"
++#include "compat/native_archive.hpp"
++#include <stdexcept>
+ 
+ J3DModelLoader::J3DModelLoader()
+     : mpModelData(NULL), mpMaterialTable(NULL), mpShapeBlock(NULL), mpMaterialBlock(NULL), mpModelHierarchy(NULL), field_0x18(0), mEnvelopeSize(0) {
+     /* empty function */
+ }
+ 
+-J3DModelData* J3DModelLoaderDataBase::load(void const* i_data, u32 i_flags) {
+-    if (i_data == NULL) {
+-        return NULL;
+-    }
+-    if (*(u32*)i_data == 'J3D1' && *(u32*)((uintptr_t)i_data + 4) == 'bmd1') {
+-        return NULL;
+-    }
+-    if (*(u32*)i_data == 'J3D2' && *(u32*)((uintptr_t)i_data + 4) == 'bmd2') {
+-        J3DModelLoader_v21 loader;
+-        return loader.load(i_data, i_flags);
+-    }
+-    if (*(u32*)i_data == 'J3D2' && *(u32*)((uintptr_t)i_data + 4) == 'bmd3') {
+-        J3DModelLoader_v26 loader;
+-        return loader.load(i_data, i_flags);
+-    }
+-    return NULL;
++J3DModelData* J3DModelLoaderDataBase::load(const void* data, u32 flags) {
++    if (!data) return nullptr;
++    auto native = galaxy::compat::native_model_resource({data, galaxy::compat::resolve_native_resource_size(data)});
++    const auto* header = static_cast<const J3DModelFileData*>(native->data());
++    if (header->mMagic2 != 'bmd3') throw std::runtime_error("native model loader requires BMD3");
++    galaxy::compat::bind_native_model_sources(*native);
++    J3DModelLoader_v26 loader;
++    auto* model = loader.load(native->data(), flags);
++    model->getMaterialTable().mNativeModel = std::move(native);
++    return model;
+ }
+ 
+ J3DMaterialTable* J3DModelLoaderDataBase::loadMaterialTable(const void* data) {
+-    if (data == NULL) {
+-        return NULL;
+-    }
+-    if (reinterpret_cast< const u32* >(data)[0] == 'J3D2' && reinterpret_cast< const u32* >(data)[1] == 'bmt3') {
+-        J3DModelLoader_v26 loader;
+-        return loader.loadMaterialTable(data);
+-    }
+-    return NULL;
++    if (!data) return nullptr;
++    auto native = galaxy::compat::native_model_resource({data, galaxy::compat::resolve_native_resource_size(data)});
++    const auto* header = static_cast<const J3DModelFileData*>(native->data());
++    if (header->mMagic2 != 'bmt3') throw std::runtime_error("native material loader requires BMT3");
++    galaxy::compat::bind_native_model_sources(*native);
++    J3DModelLoader_v26 loader;
++    auto* table = loader.loadMaterialTable(native->data());
++    table->mNativeModel = std::move(native);
++    return table;
+ }
+ 
+ J3DModelData* J3DModelLoaderDataBase::loadBinaryDisplayList(const void* data, u32 flags) {
+-    if (data == NULL) {
+-        return NULL;
+-    }
+-    if (reinterpret_cast< const u32* >(data)[0] == 'J3D2' &&
+-        (reinterpret_cast< const u32* >(data)[1] == 'bdl3' || reinterpret_cast< const u32* >(data)[1] == 'bdl4')) {
+-        J3DModelLoader_v26 loader;
+-        return loader.loadBinaryDisplayList(data, flags);
+-    }
+-    return NULL;
++    if (!data) return nullptr;
++    auto native = galaxy::compat::native_model_resource({data, galaxy::compat::resolve_native_resource_size(data)});
++    const auto* header = static_cast<const J3DModelFileData*>(native->data());
++    if (header->mMagic2 != 'bdl3' && header->mMagic2 != 'bdl4') throw std::runtime_error("native binary model loader requires BDL3/4");
++    galaxy::compat::bind_native_model_sources(*native);
++    J3DModelLoader_v26 loader;
++    auto* model = loader.loadBinaryDisplayList(native->data(), flags);
++    model->getMaterialTable().mNativeModel = std::move(native);
++    return model;
+ }
+ 
+ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
+--- a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMaterialAttach.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMaterialAttach.hpp
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
+ #include <revolution/types.h>
++#include <memory>
++namespace galaxy::compat { struct NativeModelResource; }
+ 
+ class J3DAnmColor;
+ class J3DAnmTevRegKey;
+@@ -54,4 +56,5 @@
+     /* 0x14 */ J3DTexture* mTexture;
+     /* 0x18 */ JUTNameTab* mTextureName;
+     /* 0x1C */ u16 field_0x1c;
++    std::shared_ptr<galaxy::compat::NativeModelResource> mNativeModel;
+ };
+--- a/src/JSystem/J3DGraphAnimator/J3DMaterialAttach.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DMaterialAttach.cpp
+@@ -4,6 +4,7 @@
+ #include "JSystem/J3DGraphBase/J3DMaterial.hpp"
+ 
+ void J3DMaterialTable::clear() {
++    mNativeModel.reset();
+     mMaterialNum = 0;
+     mUniqueMatNum = 0;
+     mMaterialNodePointer = NULL;
+--- a/src/JSystem/J3DGraphAnimator/J3DModelData.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DModelData.cpp
+@@ -35,7 +35,7 @@
+ void J3DModelData::indexToPtr() {
+     j3dSys.setTexture(getTexture());
+ 
+-    static BOOL sInterruptFlag = OSDisableInterrupts();
++    const BOOL sInterruptFlag = OSDisableInterrupts();
+     OSDisableScheduler();
+ 
+     GDLObj gdl_obj;

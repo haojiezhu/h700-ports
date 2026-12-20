@@ -1,0 +1,93 @@
+--- a/src/JSystem/J3DGraphBase/J3DShapeDraw.cpp
++++ b/src/JSystem/J3DGraphBase/J3DShapeDraw.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_j3d_shape.hpp"
+ #include "JSystem/J3DGraphBase/J3DShapeDraw.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include <cstring>
+@@ -5,65 +6,14 @@
+ #include <stdint.h>
+ 
+ u32 J3DShapeDraw::countVertex(u32 stride) {
+-    u32 count = 0;
+-    u8* dlStart = static_cast< u8* >(getDisplayList());
+-
+-    for (u8* dl = dlStart; (dl - dlStart) < getDisplayListSize();) {
+-        u8 cmd = *dl;
+-        dl++;
+-        if (cmd != GX_TRIANGLEFAN && cmd != GX_TRIANGLESTRIP)
+-            break;
+-        int vtxNum = *reinterpret_cast< u16* >(dl);
+-        dl += 2;
+-        count += vtxNum;
+-        dl = static_cast< u8* >(dl) + stride * vtxNum;
+-    }
+-
+-    return count;
++    return galaxy::compat::shape_vertex_count({mDisplayList, mDisplayListSize}, stride);
+ }
+ 
+ void J3DShapeDraw::addTexMtxIndexInDL(u32 stride, u32 attrOffs, u32 valueBase) {
+-    u32 newSize = ALIGN_NEXT(countVertex(stride) + mDisplayListSize, 0x20);
+-    u8* newDLStart = new (0x20) u8[newSize];
+-    u8* oldDLStart = static_cast< u8* >(mDisplayList);
+-    u8* oldDL = oldDLStart;
+-    u8* newDL = newDLStart;
+-
+-    for (; (oldDL - oldDLStart) < mDisplayListSize;) {
+-        // Copy command
+-        u8 cmd = *oldDL;
+-        oldDL++;
+-        *newDL++ = cmd;
+-
+-        if (cmd != GX_TRIANGLEFAN && cmd != GX_TRIANGLESTRIP)
+-            break;
+-
+-        // Copy count
+-        int vtxNum = *reinterpret_cast< u16* >(oldDL);
+-        oldDL += 2;
+-        *reinterpret_cast< u16* >(newDL) = vtxNum;
+-        newDL += 2;
+-
+-        for (int i = 0; i < vtxNum; i++) {
+-            u8* oldDLVtx = &oldDL[stride * i];
+-            u8 pnmtxidx = *oldDLVtx;
+-            memcpy(newDL, oldDLVtx, static_cast< int >(attrOffs));
+-            newDL += attrOffs;
+-            *newDL++ = valueBase + pnmtxidx;
+-            memcpy(newDL, oldDLVtx + attrOffs, stride - attrOffs);
+-            newDL += (stride - attrOffs);
+-        }
+-
+-        oldDL = static_cast< u8* >(oldDL) + stride * vtxNum;
+-    }
+-
+-    u32 realSize = ALIGN_NEXT(reinterpret_cast< uintptr_t >(newDL) - reinterpret_cast< uintptr_t >(newDLStart), 0x20);
+-    for (; (newDL - newDLStart) < newSize; newDL++)
+-        *newDL = 0;
+-
+-    mDisplayListSize = realSize;
+-    mDisplayList = newDLStart;
+-    DCStoreRange(newDLStart, mDisplayListSize);
++    auto commands = galaxy::compat::add_shape_texture_matrix({mDisplayList, mDisplayListSize}, stride, attrOffs, valueBase);
++    mDisplayListSize = commands->bytes.size();
++    mDisplayList = commands->bytes.data();
++    mNativeCommands = std::move(commands);
+ }
+ 
+ J3DShapeDraw::J3DShapeDraw(const u8* displayList, u32 displayListSize) {
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
+@@ -1,4 +1,6 @@
+ #pragma once
++#include <memory>
++namespace galaxy::compat { struct ShapeCommands; }
+ 
+ #include <revolution.h>
+ 
+@@ -24,4 +26,5 @@
+ private:
+     /* 0x04 */ u32 mDisplayListSize;
+     /* 0x08 */ void* mDisplayList;
++    std::shared_ptr<galaxy::compat::ShapeCommands> mNativeCommands;
+ };

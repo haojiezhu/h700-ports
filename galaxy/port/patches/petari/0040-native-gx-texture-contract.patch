@@ -1,0 +1,460 @@
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXStruct.h b/libs/RVL_SDK/include/revolution/gx/GXStruct.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXStruct.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXStruct.h
+@@ -18,11 +18,25 @@
+ } GXColorS10;
+ 
+ typedef struct _GXTexObj {
++#if defined(__MWERKS__)
+     u32 dummy[8];
++#else
++    u32 mode0, mode1, image0, image3;
++    void* userData;
++    GXTexFmt fmt;
++    u32 tlutName;
++    u16 loadCnt;
++    u8 loadFmt, flags;
++#endif
+ } GXTexObj;
+ 
+ typedef struct _GXTlutObj {
++#if defined(__MWERKS__)
+     u32 dummy[3];
++#else
++    u32 tlut, loadTlut0;
++    u16 numEntries;
++#endif
+ } GXTlutObj;
+ 
+ typedef struct _GXLightObj {
+@@ -42,11 +56,22 @@
+ } GXVtxDescList;
+ 
+ typedef struct _GXTexRegion {
++#if defined(__MWERKS__)
+     u32 dummy[4];
++#else
++    u32 image1, image2;
++    u16 sizeEven, sizeOdd;
++    u8 is32bMipmap, isCached;
++#endif
+ } GXTexRegion;
+ 
+ typedef struct _GXTlutRegion {
++#if defined(__MWERKS__)
+     u32 dummy[4];
++#else
++    u32 loadTlut1;
++    GXTlutObj tlutObj;
++#endif
+ } GXTlutRegion;
+ 
+ typedef struct _GXRenderModeObj {
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXTypes.h b/libs/RVL_SDK/include/revolution/gx/GXTypes.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXTypes.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXTypes.h
+@@ -123,6 +123,7 @@
+     f32 ldir[3];
+ } GXLightObjInt;
+ 
++#if defined(__MWERKS__)
+ typedef struct __GXTexObjInt_struct {
+     u32 mode0;
+     u32 mode1;
+@@ -135,7 +136,11 @@
+     u8 loadFmt;
+     u8 flags;
+ } GXTexObjInt;
++#else
++typedef GXTexObj GXTexObjInt;
++#endif
+ 
++#if defined(__MWERKS__)
+ typedef struct __GXTexRegionInt_struct {
+     u32 image1;
+     u32 image2;
+@@ -144,17 +149,28 @@
+     u8 is32bMipmap;
+     u8 isCached;
+ } GXTexRegionInt;
++#else
++typedef GXTexRegion GXTexRegionInt;
++#endif
+ 
++#if defined(__MWERKS__)
+ typedef struct __GXTlutObjInt_struct {
+     u32 tlut;
+     u32 loadTlut0;
+     u16 numEntries;
+ } GXTlutObjInt;
++#else
++typedef GXTlutObj GXTlutObjInt;
++#endif
+ 
++#if defined(__MWERKS__)
+ typedef struct __GXTlutRegionInt_struct {
+     u32 loadTlut1;
+     GXTlutObjInt tlutObj;
+ } GXTlutRegionInt;
++#else
++typedef GXTlutRegion GXTlutRegionInt;
++#endif
+ 
+ #define GX_SETUP_LIGHT(l, p)                                                                                                                         \
+     GXLightObjInt* l;                                                                                                                                \
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXTexture.h b/libs/RVL_SDK/include/revolution/gx/GXTexture.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXTexture.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXTexture.h
+@@ -10,6 +10,16 @@
+ 
+ typedef GXTexRegion*  (*GXTexRegionCallback) (const GXTexObj*, GXTexMapID);
+ typedef GXTlutRegion* (*GXTlutRegionCallback)(u32);
++
++void GXInitTexObjWrapMode(GXTexObj*, GXTexWrapMode, GXTexWrapMode);
++void GXInitTexObjUserData(GXTexObj*, void*);
++void* GXGetTexObjUserData(const GXTexObj*);
++u16 GXGetTexObjWidth(const GXTexObj*);
++u16 GXGetTexObjHeight(const GXTexObj*);
++GXTexWrapMode GXGetTexObjWrapS(const GXTexObj*);
++GXTexWrapMode GXGetTexObjWrapT(const GXTexObj*);
++void GXLoadTexObjPreLoaded(const GXTexObj*, const GXTexRegion*, GXTexMapID);
++void GXInitTexPreLoadRegion(GXTexRegion*, u32, u32, u32, u32);
+ 
+ void GXLoadTexObj(const GXTexObj *, GXTexMapID);
+ 
+diff --git a/src/RVL_SDK/gx/GXTexture.c b/src/RVL_SDK/gx/GXTexture.c
+--- a/src/RVL_SDK/gx/GXTexture.c
++++ b/src/RVL_SDK/gx/GXTexture.c
+@@ -2,15 +2,28 @@
+ #include "revolution/gx/GXCommandList.h"
+ #include "revolution/gx/GXTypes.h"
+ #include "revolution/gx/shortcut_tx_reg.h"
++#if defined(GALAXY_NATIVE_GX)
++#include <string.h>
++#else
+ #include <mem.h>
++#endif
+ #include "revolution/gx.h"
+ #include "revolution/gx/GXRegs.h"
+ 
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_texture.h"
++#define __GX_FLUSH_TEX_STATE() galaxy_gx_flush_texture_state()
++#else
+ #define __GX_FLUSH_TEX_STATE() __GXFlushTextureState()
++#endif
+ 
+ #define IsCITexFmt(fmt) (fmt == GX_TF_C4 || fmt == GX_TF_C8 || fmt == GX_TF_C14X2)
+ 
++#if defined(GALAXY_NATIVE_GX)
++static u32 NumLeadingZeros(u32 value) { return value ? (u32)__builtin_clz(value) : 32; }
++#else
+ #define NumLeadingZeros(d) __cntlzw((u32)d)
++#endif
+ 
+ static u8 GXTexMode0Ids[8] = {
+     TX_SETMODE0_I0_ID, TX_SETMODE0_I1_ID, TX_SETMODE0_I2_ID, TX_SETMODE0_I3_ID,
+@@ -168,6 +181,10 @@
+ }
+ 
+ void GXInitTexObj(GXTexObj* obj, void* image_ptr, u16 width, u16 height, GXTexFmt format, GXTexWrapMode wrap_s, GXTexWrapMode wrap_t, GXBool mipmap) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_parameters(obj, width, height, format, wrap_s, wrap_t)) return;
++#endif
+     u32 imageBase;
+     u32 maxLOD;
+     u16 rowT, colT;
+@@ -207,7 +224,12 @@
+     SC_TX_SETIMAGE0_SET_IMAGE_HEIGHT(t->image0, (height - 1));
+     SC_TX_SETIMAGE0_SET_FORMAT(t->image0, (format & 0xf));
+ 
++#if defined(GALAXY_NATIVE_GX)
++    imageBase = galaxy_gx_texture_address(image_ptr, GXGetTexBufferSize(width, height, format, GX_FALSE, 1)) >> 5;
++    if (!galaxy_gx_sdk_guard()) return;
++#else
+     imageBase = (GX_PHY_ADDR(image_ptr)) >> 5;
++#endif
+     SC_TX_SETIMAGE3_SET_IMAGE_BASE(t->image3, imageBase);
+ 
+     switch (format & 0xf) {
+@@ -262,16 +284,26 @@
+ 
+ void GXInitTexObjCI(GXTexObj* obj, void* image_ptr, u16 width, u16 height, GXCITexFmt format, GXTexWrapMode wrap_s, GXTexWrapMode wrap_t,
+                     GXBool mipmap, u32 tlut_name) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GX_SETUP_TEXOBJ(t, obj)
+ 
+     GXInitTexObj(obj, image_ptr, width, height, (GXTexFmt)format, wrap_s, wrap_t, mipmap);
+ 
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard() || !galaxy_gx_texture_check(IsCITexFmt(format))) return;
++#endif
+     t->flags &= ~2;
+     t->tlutName = tlut_name;
+ }
+ 
+ void GXInitTexObjLOD(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_filt, f32 min_lod, f32 max_lod, f32 lod_bias, GXBool bias_clamp,
+                      GXBool do_edge_lod, GXAnisotropy max_aniso) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_lod(obj, min_filt, mag_filt, min_lod, max_lod, lod_bias, max_aniso)) return;
++#endif
+     u8 lbias;
+     u8 lmin, lmax;
+     GX_SETUP_TEXOBJ(t, obj)
+@@ -313,6 +345,10 @@
+ #pragma push
+ #pragma force_active on
+ void GXInitTexObjWrapMode(GXTexObj* obj, GXTexWrapMode sm, GXTexWrapMode tm) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(obj && (unsigned)sm <= GX_MIRROR && (unsigned)tm <= GX_MIRROR)) return;
++#endif
+     GX_SETUP_TEXOBJ(t, obj)
+     SC_TX_SETMODE0_SET_WRAP_S(t->mode0, sm);
+     SC_TX_SETMODE0_SET_WRAP_T(t->mode0, tm);
+@@ -320,6 +356,10 @@
+ #pragma pop
+ 
+ void GXInitTexObjTlut(GXTexObj* obj, u32 tlut_name) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(obj != 0)) return;
++#endif
+     GX_SETUP_TEXOBJ(t, obj)
+     t->tlutName = tlut_name;
+ }
+@@ -328,6 +368,10 @@
+ #pragma push
+ #pragma force_active on
+ void GXInitTexObjUserData(GXTexObj* obj, void* user_data) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(obj != 0)) return;
++#endif
+     GX_SETUP_TEXOBJ(t, obj)
+     t->userData = user_data;
+ }
+@@ -342,7 +386,11 @@
+                     GXBool* mipmap) {
+     GX_SETUP_TEXOBJ(t, obj)
+ 
++#if defined(GALAXY_NATIVE_GX)
++    *image_ptr = galaxy_gx_texture_pointer(TX_SETIMAGE3_GET_IMAGE_BASE(t->image3) << 5, 1);
++#else
+     *image_ptr = (void*)((TX_SETIMAGE3_GET_IMAGE_BASE(t->image3)) << 5);
++#endif
+     *width = (u16)(TX_SETIMAGE0_GET_IMAGE_WIDTH(t->image0) + 1);
+     *height = (u16)(TX_SETIMAGE0_GET_IMAGE_HEIGHT(t->image0) + 1);
+     *format = t->fmt;
+@@ -411,9 +459,20 @@
+ }
+ 
+ void GXLoadTexObjPreLoaded(const GXTexObj* obj, const GXTexRegion* region, GXTexMapID id) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_load(obj, region, id)) return;
++#endif
+     GXTlutRegionInt* tlr;
+     u32 m0, m1, img0, img1, img2, img3;
++#if defined(GALAXY_NATIVE_GX)
++    GXTexObjInt object_copy = *obj;
++    GXTexRegionInt region_copy = *region;
++    GXTexObjInt* t = &object_copy;
++    GXTexRegionInt* r = &region_copy;
++#else
+     GX_SETUP_ALL_TEXOBJS(t, obj, r, region)
++#endif
+ 
+     m0 = t->mode0;
+     m1 = t->mode1;
+@@ -436,7 +495,12 @@
+     GX_WRITE_RA_REG(t->image3);
+ 
+     if (!(t->flags & 2)) {
++#if defined(GALAXY_NATIVE_GX)
++        tlr = galaxy_gx_tlut_region(t->tlutName);
++        if (!tlr) return;
++#else
+         tlr = (GXTlutRegionInt*)(gx->tlutRegionCallback)(t->tlutName);
++#endif
+ 
+         SC_TX_SETTLUT_SET_RID(tlr->tlutObj.tlut, GXTexTlutIds[id]);
+         GX_WRITE_RA_REG(tlr->tlutObj.tlut);
+@@ -449,26 +513,60 @@
+ }
+ 
+ void GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(obj && (unsigned)id < 8)) return;
++#endif
+     GXTexRegion* r;
++#if defined(GALAXY_NATIVE_GX)
++    r = galaxy_gx_texture_region(obj, id);
++    if (!r) return;
++#else
+     r = (gx->texRegionCallback)(obj, id);
++#endif
+     GXLoadTexObjPreLoaded(obj, r, id);
+ }
+ 
+ void GXInitTlutObj(GXTlutObj* tlut_obj, void* lut, GXTlutFmt fmt, u16 n_entries) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(tlut_obj && lut && n_entries && n_entries <= 16384 && (unsigned)fmt <= GX_TL_RGB5A3)) return;
++#endif
+     GX_SETUP_TLUTOBJ(t, tlut_obj);
+     t->tlut = 0;
+     SC_TX_SETTLUT_SET_FORMAT(t->tlut, fmt);
++#if defined(GALAXY_NATIVE_GX)
++    t->loadTlut0 = galaxy_gx_texture_address(lut, (u32)n_entries * 2) >> 5;
++    if (!galaxy_gx_sdk_guard()) return;
++#else
+     SC_TX_LOADTLUT0_SET_TLUT_BASE(t->loadTlut0, (GX_PHY_ADDR(lut) >> 5));
++#endif
+     SC_TX_LOADTLUT0_SET_RID(t->loadTlut0, 0x64);
+     t->numEntries = n_entries;
+ }
+ 
+ void GXLoadTlut(const GXTlutObj* tlut_obj, u32 tlut_name) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(tlut_obj != 0)) return;
++#endif
+     GXTlutRegionInt* r;
+     u32 tlut_offset;
++#if defined(GALAXY_NATIVE_GX)
++    GXTlutObjInt object_copy = *tlut_obj;
++    GXTlutObjInt* t = &object_copy;
++#else
+     GX_SETUP_TLUTOBJ(t, tlut_obj);
+-
++#endif
++
++#if defined(GALAXY_NATIVE_GX)
++    r = galaxy_gx_tlut_region(tlut_name);
++    if (!r) return;
++    if (!galaxy_gx_texture_pointer((t->loadTlut0 & 0xffffff) << 5,
++        ((r->loadTlut1 >> 10) & 0x7ff) * 32)) return;
++#else
+     r = (GXTlutRegionInt*)(gx->tlutRegionCallback)(tlut_name);
++#endif
+ 
+     __GX_FLUSH_TEX_STATE();
+ 
+@@ -483,6 +581,13 @@
+ }
+ 
+ void GXInitTexCacheRegion(GXTexRegion* region, GXBool is_32b_mipmap, u32 tmem_even, GXTexCacheSize size_even, u32 tmem_odd, GXTexCacheSize size_odd) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(region && (unsigned)size_even <= GX_TEXCACHE_512K &&
++        (unsigned)size_odd <= GX_TEXCACHE_NONE && !(tmem_even & 31) && !(tmem_odd & 31) &&
++        tmem_even < 0x100000 && tmem_odd < 0x100000)) return;
++    memset(region, 0, sizeof(*region));
++#endif
+     u32 WidthExp2;
+     GX_SETUP_TREGOBJ(t, region)
+ 
+@@ -534,6 +639,13 @@
+ }
+ 
+ void GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size_even, u32 tmem_odd, u32 size_odd) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(region && !(tmem_even & 31) && !(tmem_odd & 31) &&
++        !(size_even & 31) && !(size_odd & 31) && tmem_even < 0x100000 && tmem_odd < 0x100000 &&
++        size_even <= 0x100000 - tmem_even && size_odd <= 0x100000 - tmem_odd)) return;
++    memset(region, 0, sizeof(*region));
++#endif
+     GX_SETUP_TREGOBJ(t, region)
+ 
+     t->image1 = 0;
+@@ -554,6 +666,13 @@
+ }
+ 
+ void GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(region && tmem_addr >= 0x80000 && tmem_addr < 0x100000 &&
++        !(tmem_addr & 511) && (unsigned)tlut_size >= 1 && (unsigned)tlut_size <= 1024 &&
++        (u32)tlut_size * 32 <= 0x100000 - tmem_addr)) return;
++    memset(region, 0, sizeof(*region));
++#endif
+     GX_SETUP_TLUTREGOBJ(t, region)
+ 
+     t->loadTlut1 = 0;
+@@ -564,6 +683,9 @@
+ }
+ 
+ void GXInvalidateTexAll(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg0, reg1;
+     reg0 = TX_INVALTAGS(0, 8, 0x66);
+     reg1 = TX_INVALTAGS(256, 8, 0x66);
+@@ -574,18 +696,28 @@
+ }
+ 
+ GXTexRegionCallback GXSetTexRegionCallback(GXTexRegionCallback f) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return 0;
++#endif
+     GXTexRegionCallback oldcb = gx->texRegionCallback;
+     gx->texRegionCallback = f;
+     return oldcb;
+ }
+ 
+ GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return 0;
++#endif
+     GXTlutRegionCallback oldcb = gx->tlutRegionCallback;
+     gx->tlutRegionCallback = f;
+     return oldcb;
+ }
+ 
+ void GXSetTexCoordScaleManually(GXTexCoordID coord, GXBool enable, u16 ss, u16 ts) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check((unsigned)coord < 8 && (!enable || (ss && ts)))) return;
++#endif
+     gx->tcsManEnab = gx->tcsManEnab & ~(1 << coord) | (enable << coord);
+ 
+     if (enable) {
+@@ -599,6 +731,9 @@
+ }
+ 
+ void __SetSURegs(u32 tmap, u32 tcoord) NO_INLINE {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 w, h;
+     GXBool s_bias, t_bias;
+ 
+@@ -618,6 +753,9 @@
+ }
+ 
+ void __GXSetSUTexRegs(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 nStages, nIndStages, i, map, tmap, coord;
+     u32* ptref;
+ 
+@@ -671,6 +809,10 @@
+ }
+ 
+ void __GXSetTmemConfig(u32 config) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_texture_check(config <= 2)) return;
++#endif
+     switch (config) {
+     case 2:
+         GX_WRITE_RA_REG(TX_SETIMAGE1(0x00000 >> 5, 3, 3, 0, TX_SETIMAGE1_I0_ID));

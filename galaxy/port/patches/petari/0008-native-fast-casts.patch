@@ -1,0 +1,121 @@
+diff --git a/libs/RVL_SDK/include/revolution/os/OSFastCast.h b/libs/RVL_SDK/include/revolution/os/OSFastCast.h
+--- a/libs/RVL_SDK/include/revolution/os/OSFastCast.h
++++ b/libs/RVL_SDK/include/revolution/os/OSFastCast.h
+@@ -23,10 +23,24 @@
+     *out = __OSf32tou16(*in);
+ }
+ #else
+-#define OSf32tou16(in, out) asm volatile("psq_st   %1, 0(%0), 1, 3 " : : "b"(out), "f"(*(in)) : "memory")
++static inline u16 __OSf32tou16(f32 value) {
++    if (!(value < 65535.0f)) return 65535;
++    if (value <= 0.0f) return 0;
++    return (u16)value;
++}
++static inline void OSf32tou16(f32* in, volatile u16* out) {
++    *out = __OSf32tou16(*in);
++}
+ #endif
++#ifdef __MWERKS__
+ #define OSu16tof32(in, out) asm volatile("psq_l   %0, 0(%1), 1, 3  " : "=f"(*(out)) : "b"(in))
++#else
++static inline void OSu16tof32(const u16* in, f32* out) {
++    *out = (f32)*in;
++}
++#endif
+ 
++// Native helpers implement the fixed, zero-scale GQR2-5 configuration directly.
+ static inline void OSInitFastCast(void) {
+ #ifdef __MWERKS__
+     asm
+diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolution/os.h
+--- a/libs/RVL_SDK/include/revolution/os.h
++++ b/libs/RVL_SDK/include/revolution/os.h
+@@ -129,6 +129,7 @@
+ #define ASSERTMSG(exp, msg) ((void)0)
+ #endif
+ 
++#ifdef __MWERKS__
+ inline s16 __OSf32tos16(__REGISTER f32 inF) {
+     __REGISTER s16 out;
+     u32 tmp;
+@@ -144,11 +145,19 @@
+ 
+     return out;
+ }
+-
+-inline void OSf32tos16(f32* f, s16* out) {
++#else
++static inline s16 __OSf32tos16(f32 value) {
++    if (!(value < 32767.0f)) return 32767;
++    if (value <= -32768.0f) return -32768;
++    return (s16)value;
++}
++#endif
++
++static inline void OSf32tos16(f32* f, s16* out) {
+     *out = __OSf32tos16(*f);
+ }
+ 
++#ifdef __MWERKS__
+ inline u8 __OSf32tou8(__REGISTER f32 inF) {
+     __REGISTER u8 out;
+     u32 tmp;
+@@ -164,11 +173,18 @@
+ 
+     return out;
+ }
++#else
++static inline u8 __OSf32tou8(f32 value) {
++    if (!(value < 255.0f)) return 255;
++    if (value <= 0.0f) return 0;
++    return (u8)value;
++}
++#endif
+ 
+ #ifdef OS_F32_TO_U8_DEFER_INLINE
+ static void OSf32tou8(f32* f, u8* out);
+ #else
+-inline void OSf32tou8(f32* f, u8* out) {
++static inline void OSf32tou8(f32* f, u8* out) {
+     *out = __OSf32tou8(*f);
+ }
+ #endif
+diff --git a/libs/nw4r/include/nw4r/math/arithmetic.h b/libs/nw4r/include/nw4r/math/arithmetic.h
+--- a/libs/nw4r/include/nw4r/math/arithmetic.h
++++ b/libs/nw4r/include/nw4r/math/arithmetic.h
+@@ -2,6 +2,7 @@
+ 
+ #include <revolution/os.h>
+ #include <revolution/types.h>
++#include <cmath>
+ 
+ namespace nw4r {
+     namespace math {
+@@ -18,6 +19,7 @@
+         }
+ 
+         inline f32 FAbs(register f32 x) {
++#ifdef __MWERKS__
+             register f32 ax;
+ 
+             __asm {
+@@ -26,12 +28,19 @@
+             ;
+ 
+             return ax;
++#else
++            return std::fabs(x);
++#endif
+         }
+ 
+         inline f32 FSelect(register f32 cond, register f32 ifPos, register f32 ifNeg) {
++#ifdef __MWERKS__
+             register f32 ret;
+             asm { fsel   ret, cond, ifPos, ifNeg }
+             return ret;
++#else
++            return cond >= 0.0f ? ifPos : ifNeg;
++#endif
+         }
+     };  // namespace math
+ };  // namespace nw4r

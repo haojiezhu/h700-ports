@@ -1,0 +1,10 @@
+--- a/libs/nw4r/include/nw4r/lyt/window.h
++++ b/libs/nw4r/include/nw4r/lyt/window.h
+@@ -25,6 +25,7 @@
+             NW4R_UT_RTTI_DECL(Window);
+ 
+             Window(const res::Window*, const ResBlockSet&);
++            Window(const galaxy::assets::LayoutPane&, const galaxy::compat::NativeLayoutData&, ResourceAccessor&);
+ 
+             virtual ~Window();
+             virtual void DrawSelf(const DrawInfo&);

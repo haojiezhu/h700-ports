@@ -1,0 +1,89 @@
+--- a/src/Game/Camera/CameraContext.cpp
++++ b/src/Game/Camera/CameraContext.cpp
+@@ -38,7 +38,8 @@ const TPos3f& CameraContext::getInvViewMtx() const {
+ 
+ f32 CameraContext::getAspect() const {
+     if (MR::isScreen16Per9()) {
+-        return 16.0f / 9.0f;
++        // The port's shapes between 4:3 and 16:9 have square screen units.
++        return MR::getScreenWidth() == 832 ? 16.0f / 9.0f : static_cast< f32 >(MR::getScreenWidth()) / MR::getScreenHeight();
+     } else {
+         return static_cast< f32 >(MR::getScreenWidth()) / MR::getScreenHeight();
+     }
+--- a/src/Game/Screen/ImageEffectLocalUtil.cpp
++++ b/src/Game/Screen/ImageEffectLocalUtil.cpp
+@@ -138,7 +138,7 @@ void ImageEffectLocalUtil::sendTextureVertex(s32 divisions, s32 tile) {
+ #pragma push
+ #pragma global_optimizer off
+ void ImageEffectLocalUtil::blurTexture(JUTTexture* pTexture, s32 divisions, s32 tile, u32 sampleCount, f32 radius, f32 intensity) {
+-    f32 aspect = MR::isScreen16Per9() ? 1.333f : 1.0f;
++    f32 aspect = !MR::isScreen16Per9() ? 1.0f : MR::getScreenWidth() == 832 ? 1.333f : MR::getScreenWidth() / 608.0f;
+     f32 verticalRadius = radius * aspect;
+     s32 sampleIntensity = 255.0f * intensity / sampleCount;
+ 
+--- a/src/Game/Screen/LayoutManager.cpp
++++ b/src/Game/Screen/LayoutManager.cpp
+@@ -192,7 +192,7 @@ void LayoutManager::movement() {
+ void LayoutManager::calcAnim() {
+     if (MR::isScreen16Per9()) {
+         nw4r::math::VEC2 scale;
+-        scale.x = 0.75f;
++        scale.x = MR::getScreenWidth() == 832 ? 0.75f : 608.0f / MR::getScreenWidth();
+         scale.y = 1.0f;
+         mDrawInfo.SetLocationAdjustScale(scale);
+     } else {
+--- a/src/Game/Screen/MoviePlayerSimple.cpp
++++ b/src/Game/Screen/MoviePlayerSimple.cpp
+@@ -74,17 +74,27 @@ void MoviePlayerSimple::draw() const {
+ 
+         MR::fillScreen(fillColor);
+     } else {
++        // Screens narrower than 16:9 letterbox the 16:9 movies, which 4:3 cropped on the Wii.
++        const bool letterbox = !MR::isScreen16Per9() || MR::getScreenWidth() != 832;
++        if (letterbox) {
++            GXColor black;
++            black.r = 0;
++            black.g = 0;
++            black.b = 0;
++            black.a = 255;
++
++            MR::fillScreen(black);
++        }
++
+         drawCinemaFrame();
+ 
+-        u32 frameBufferWidth;
++        u32 frameBufferWidth = MR::getFrameBufferWidth();
++        u32 ySize = mMovie->mVideoInfo.ySize;
+ 
+-        if (MR::isScreen16Per9()) {
+-            frameBufferWidth = MR::getFrameBufferWidth();
+-        } else {
+-            frameBufferWidth = 832;
++        if (letterbox) {
++            ySize = ySize * 9 * MR::getScreenWidth() / (16 * MR::getScreenHeight());
+         }
+ 
+-        u32 ySize = mMovie->mVideoInfo.ySize;
+         u32 v4 = (MR::getFrameBufferWidth() - frameBufferWidth) / 2;
+         u32 v5 = (MR::getFrameBufferHeight() - ySize) / 2;
+         THPGXSetTexObjFilter(GX_LINEAR);
+--- a/src/Game/Util/ScreenUtil.cpp
++++ b/src/Game/Util/ScreenUtil.cpp
+@@ -33,6 +33,7 @@
+ #include "Game/Util/SingletonHolder.hpp"
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
++#include "platform/native_system.hpp"
+ 
+ 
+ namespace {
+@@ -108,7 +109,7 @@ namespace MR {
+     }
+ 
+     s32 getScreenWidth() {
+-        return isScreen16Per9() ? 832 : 608;
++        return isScreen16Per9() ? galaxy::platform::wide_screen_width() : 608;
+     }
+ 
+     s32 getSafetyFrameWidth() {

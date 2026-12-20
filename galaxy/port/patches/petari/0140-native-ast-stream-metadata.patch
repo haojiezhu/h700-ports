@@ -1,0 +1,105 @@
+--- a/src/JSystem/JAudio2/JASAramStream.cpp
++++ b/src/JSystem/JAudio2/JASAramStream.cpp
+@@ -11,4 +11,6 @@
+ #include "JSystem/JSupport/JSupport.hpp"
+ #include <revolution/os/OSCache.h>
++#include "assets/ast.hpp"
++#include <cstring>
+ 
+ JASTaskThread* JASAramStream::sLoadThread;
+@@ -228,5 +230,5 @@
+     }
+ 
+-    if (DVDReadPrio(&mDvdFileInfo, sReadBuffer, sizeof(Header), 0, 1) < 0) {
++    if (DVDReadPrio(&mDvdFileInfo, sReadBuffer, sizeof(Header), 0, 1) != sizeof(Header)) {
+         UNK_BOOL_B = true;
+         return false;
+@@ -234,16 +236,24 @@
+ 
+     DCInvalidateRange(sReadBuffer, sizeof(Header));
+-    Header* header = (Header*)sReadBuffer;
+-    _158 = header->format;
+-    mChannelNum = header->channels;
+-    _164 = header->_10;
+-    mLoop = header->loop != 0;
+-    mLoopStart = header->loop_start;
+-    mLoopEnd = header->loop_end;
+-    mVolume = header->_28 / 127.0f;
++    galaxy::assets::AstHeader header;
++    try {
++        header = galaxy::assets::decode_ast_header({sReadBuffer, sizeof(Header)}, mDvdFileInfo.length);
++        galaxy::assets::validate_ast_buffers(header, sBlockSize, sChannelMax, param_0);
++    } catch (const galaxy::assets::AssetError& error) {
++        OSReport("native AST header rejected: %s\n", error.what());
++        UNK_BOOL_B = true;
++        return false;
++    }
++    _158 = header.format;
++    mChannelNum = header.channels;
++    _164 = header.rate;
++    mLoop = header.loop;
++    mLoopStart = header.loop_start;
++    mLoopEnd = header.loop_end;
++    mVolume = header.volume / 127.0f;
+     _118 = 0;
+     mBlock = 0;
+     _10C = 0;
+-    _160 = (param_0 / sBlockSize) / header->channels;
++    _160 = (param_0 / sBlockSize) / header.channels;
+     mBufCount = _160;
+     mBufCount--;
+@@ -295,17 +305,30 @@
+     }
+ 
+-    u32 size = sBlockSize * mChannelNum + sizeof(BlockHeader);
+-    u32 offset = mBlock * size + sizeof(Header);
+-    if (mBlock == loop_end_block) {
+-        size = mDvdFileInfo.length - offset;
+-    }
+-
+-    if (DVDReadPrio(&mDvdFileInfo, sReadBuffer, size, offset, 1) < 0) {
++    galaxy::assets::AstRead read;
++    try {
++        read = galaxy::assets::plan_ast_read(mDvdFileInfo.length, sBlockSize, mChannelNum,
++            mBlock, loop_end_block, (std::size_t(sBlockSize) + 32) * sChannelMax);
++    } catch (const galaxy::assets::AssetError& error) {
++        OSReport("native AST read rejected: %s\n", error.what());
+         UNK_BOOL_B = true;
+         return false;
+     }
++    const u32 size = read.size, offset = read.offset;
++
++    std::memset(sReadBuffer + size, 0, (std::size_t(sBlockSize) + 32) * sChannelMax - size);
++    if (DVDReadPrio(&mDvdFileInfo, sReadBuffer, size, offset, 1) != s32(size)) {
++        UNK_BOOL_B = true;
++        return false;
++    }
+ 
+     DCInvalidateRange(sReadBuffer, size);
+-    BlockHeader* bhead = (BlockHeader*)sReadBuffer;
++    galaxy::assets::AstBlock block;
++    try {
++        block = galaxy::assets::decode_ast_block({sReadBuffer, size}, mChannelNum, sBlockSize, mBlock == loop_end_block);
++    } catch (const galaxy::assets::AssetError& error) {
++        OSReport("native AST block rejected: %s\n", error.what());
++        UNK_BOOL_B = true;
++        return false;
++    }
+     if (_114 != 0) {
+         return false;
+@@ -314,5 +337,5 @@
+     u32 sp08 = _148 + _10C * sBlockSize;
+     for (int i = 0; i < mChannelNum; i++) {
+-        if (!JKRAram::mainRamToAram(sReadBuffer + sizeof(BlockHeader) + bhead->_4 * i, sp08 + sBlockSize * _160 * i, bhead->_4,
++        if (!JKRAram::mainRamToAram(sReadBuffer + sizeof(BlockHeader) + block.channel_bytes * i, sp08 + sBlockSize * _160 * i, block.channel_bytes,
+                                     EXPAND_SWITCH_UNKNOWN0, 0, nullptr, -1, nullptr)) {
+             UNK_BOOL_B = 1;
+@@ -340,6 +363,6 @@
+ 
+         for (int i = 0; i < mChannelNum; i++) {
+-            _130[i] = (s16)bhead->_8[i]._0;
+-            _13C[i] = (s16)bhead->_8[i]._2;
++            _130[i] = block.history[i][0];
++            _13C[i] = block.history[i][1];
+         }
+ 

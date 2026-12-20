@@ -1,0 +1,52 @@
+--- a/include/Game/NPC/MiiFaceIcon.hpp
++++ b/include/Game/NPC/MiiFaceIcon.hpp
+@@ -1,2 +1,4 @@
+ #pragma once
++#include <memory>
++namespace galaxy::compat { struct NativeTextureStorage; }
+ 
+@@ -50,2 +52,3 @@
+     /* 0x18 */ u8* mImageBuffer;
++    std::shared_ptr<galaxy::compat::NativeTextureStorage> mNativeImage;
+ 
+--- a/src/Game/NPC/MiiFaceIcon.cpp
++++ b/src/Game/NPC/MiiFaceIcon.cpp
+@@ -1,2 +1,5 @@
+ #include "Game/NPC/MiiFaceIcon.hpp"
++#include "compat/native_texture_storage.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+@@ -12,3 +15,5 @@
+       mIsCreated(), mMakeIconResult(RFLErrcode_Unknown), mIsRequestMakeIcon() {
+-    createImageBuffer();
++    if (MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(this, &MiiFaceIcon::createImageBuffer), "createMiiIconImage")) {
++        MR::waitForEndFunctionAsyncExecute("createMiiIconImage");
++    }
+     MR::registerMiiFaceIcon(this);
+@@ -54,4 +59,4 @@
+ 
+-    mImageBuffer = new (sizeof(ResTIMG)) u8[imageBufferSize];
+-    MR::zeroMemory(mImageBuffer, imageBufferSize);
++    mNativeImage = galaxy::compat::create_native_texture_storage(imageBufferSize - sizeof(ResTIMG), this);
++    mImageBuffer = reinterpret_cast<u8*>(galaxy::compat::native_texture_header(mNativeImage));
+ 
+--- a/src/Game/Screen/MiiSelectIcon.cpp
++++ b/src/Game/Screen/MiiSelectIcon.cpp
+@@ -11,2 +11,3 @@
+ #include <nw4r/lyt/texMap.h>
++#include <JSystem/JUtility/JUTTexture.hpp>
+ 
+@@ -245,7 +246,7 @@
+ 
+-    GXTexObj texObj;
+-    MR::getLytTexMap(this, "PicMario", 0)->Get(&texObj);
+-
+-    mFellowTexMap = new nw4r::lyt::TexMap(texObj);
+-    mMiiTexMap = MR::createLytTexMap(reinterpret_cast< ResTIMG* >(mIcon->mImageBuffer));
++    mFellowTexMap = new nw4r::lyt::TexMap(*MR::getLytTexMap(this, "PicMario", 0));
++    mMiiTexMap = new nw4r::lyt::TexMap;
++    mMiiTexMap->SetImage(mIcon->mImageBuffer + sizeof(ResTIMG));
++    mMiiTexMap->SetSize(mIcon->mWidth, mIcon->mHeight);
++    mMiiTexMap->SetTexelFormat(GX_TF_RGB5A3);
+     pTexMap = mMiiTexMap;

@@ -1,0 +1,53 @@
+--- a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
+@@ -5,8 +5,11 @@
+ #include "JSystem/J3DGraphBase/J3DTransform.hpp"
+ #include <revolution.h>
++#include <JSystem/JKernel/JKRDisposer.hpp>
++#include <memory>
++namespace galaxy::compat { struct NativeMatrixSources; }
+ 
+ class J3DJointTree;
+ 
+-class J3DMtxBuffer {
++class J3DMtxBuffer : public JKRDisposer {
+ public:
+     J3DMtxBuffer() {
+@@ -15,4 +18,7 @@
+ 
+     void initialize();
++    void bindNativeSources(Mtx33* normal);
++    std::shared_ptr<galaxy::compat::NativeMatrixSources> mNativeSources;
++    u32 mNativeMatrixCount = 0, mNativeViewCount = 0;
+     s32 create(J3DModelData*, u32);
+     J3DError createAnmMtx(J3DModelData*);
+--- a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
+@@ -11,4 +11,5 @@
+ 
+ void J3DMtxBuffer::initialize() {
++    mNativeSources.reset(); mNativeMatrixCount = 0; mNativeViewCount = 0;
+     mJointTree = NULL;
+     mpScaleFlagArr = NULL;
+@@ -95,4 +96,5 @@
+ 
+ s32 J3DMtxBuffer::setNoUseDrawMtx() {
++    mNativeMatrixCount = 1; mNativeViewCount = 1;
+     mpDrawMtxArr[0] = mpDrawMtxArr[1] = &sNoUseDrawMtxPtr;
+     mpNrmMtxArr[0] = mpNrmMtxArr[1] = &sNoUseNrmMtxPtr;
+@@ -102,4 +104,5 @@
+ 
+ s32 J3DMtxBuffer::createDoubleDrawMtx(J3DModelData* pModelData, u32 mtxNum) {
++    mNativeMatrixCount = pModelData->getDrawMtxNum(); mNativeViewCount = mtxNum;
+     if (mtxNum != 0) {
+         for (s32 i = 0; i < 2; i++) {
+--- a/src/JSystem/J3DGraphBase/J3DPacket.cpp
++++ b/src/JSystem/J3DGraphBase/J3DPacket.cpp
+@@ -311,4 +311,7 @@
+     }
+ 
++    mpMtxBuffer->bindNativeSources(mpShape->getNBTFlag() ?
++        mpMtxBuffer->getBumpMtxPtr(mpShape->getBumpMtxOffset()) : mpMtxBuffer->getNrmMtxPtr());
++
+     mpModel->getModelData()->syncJ3DSysFlags();
+ }

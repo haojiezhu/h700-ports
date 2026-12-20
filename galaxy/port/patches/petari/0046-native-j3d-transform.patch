@@ -1,0 +1,56 @@
+--- a/src/JSystem/J3DGraphBase/J3DTransform.cpp
++++ b/src/JSystem/J3DGraphBase/J3DTransform.cpp
+@@ -72,6 +72,7 @@
+     mtx[2][2] = vec.z * z;
+ }
+ 
++#ifdef __MWERKS__
+ asm void J3DPSCalcInverseTranspose(__REGISTER Mtx src, __REGISTER Mtx33 dst) {
+ #ifdef __MWERKS__  // clang-format off
+ 	psq_l    f0, 0(src), 1, 0
+@@ -128,6 +129,7 @@
+ 	blr
+ #endif  // clang-format on
+ }
++#endif
+ 
+ void J3DGetTranslateRotateMtx(const J3DTransformInfo& tx, Mtx dst) {
+     f32 cxsz;
+@@ -261,6 +263,7 @@
+     dst[2][2] = 1.0f;
+ }
+ 
++#ifdef __MWERKS__
+ asm void J3DScaleNrmMtx(__REGISTER Mtx mtx, const __REGISTER Vec& scl) {
+ #ifdef __MWERKS__  // clang-format off
+ 	nofralloc;
+@@ -296,7 +299,9 @@
+ 	blr
+ #endif  // clang-format on
+ }
+-
++#endif
++
++#ifdef __MWERKS__
+ asm void J3DScaleNrmMtx33(__REGISTER Mtx33 mtx, const __REGISTER Vec& scale) {
+ #ifdef __MWERKS__  // clang-format off
+ 	psq_l    f0, 0(mtx), 0, 0
+@@ -322,7 +327,9 @@
+ 	blr
+ #endif  // clang-format on
+ }
+-
++#endif
++
++#ifdef __MWERKS__
+ asm void J3DMtxProjConcat(__REGISTER Mtx mtx1, __REGISTER Mtx mtx2, __REGISTER Mtx dst) {
+ #ifdef __MWERKS__  // clang-format off
+ 	psq_l    f2, 0(mtx1), 0, 0
+@@ -400,6 +407,7 @@
+ 	blr
+ #endif  // clang-format on
+ }
++#endif
+ 
+ static f32 Unit01[2] = {0.0f, 1.0f};
+ 

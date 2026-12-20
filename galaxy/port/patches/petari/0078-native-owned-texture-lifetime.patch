@@ -1,0 +1,70 @@
+--- a/libs/JSystem/include/JSystem/JUtility/JUTTexture.hpp
++++ b/libs/JSystem/include/JSystem/JUtility/JUTTexture.hpp
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include <revolution.h>
++#ifndef __MWERKS__
++#include "compat/native_texture_storage.hpp"
++#endif
+ 
+ class JUTPalette;
+ 
+@@ -115,6 +118,13 @@
+     /* 0x36 */ u16 mMaxLod;
+     /* 0x38 */ s16 mLodBias;
+     /* 0x3A */ u8 mTlutName;
+-    /* 0x3B */ u8 mFlag;
++    /* 0x3B */ u8 mFlag
++#ifndef __MWERKS__
++        = 0
++#endif
++        ;
+     /* 0x3C */ ResTIMG* _3C;
++#ifndef __MWERKS__
++    std::shared_ptr<galaxy::compat::NativeTextureStorage> mNativeStorage;
++#endif
+ };
+--- a/src/JSystem/JUtility/JUTTexture.cpp
++++ b/src/JSystem/JUtility/JUTTexture.cpp
+@@ -1,12 +1,24 @@
++#ifndef __MWERKS__
++#include <stdexcept>
++#endif
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JUtility/JUTPalette.hpp"
+ #include "JSystem/JUtility/JUTTexture.hpp"
+ 
+ JUTTexture::JUTTexture(int width, int height, GXTexFmt format) {
++#ifndef __MWERKS__
++    if (width <= 0 || width > 1024 || height <= 0 || height > 1024)
++        throw std::invalid_argument("invalid runtime texture dimensions");
++#endif
+     mFlag = mFlag & 2 | 1;
+     u32 bufSize = GXGetTexBufferSize(width, height, format, GX_FALSE, 1);
+ 
++#ifdef __MWERKS__
+     ResTIMG* texBuf = reinterpret_cast< ResTIMG* >(new (sizeof(ResTIMG)) u8[bufSize + sizeof(ResTIMG)]);
++#else
++    mNativeStorage = galaxy::compat::create_native_texture_storage(bufSize, this);
++    ResTIMG* texBuf = galaxy::compat::native_texture_header(mNativeStorage);
++#endif
+     _3C = texBuf;
+     texBuf->mFormat = format;
+     texBuf->mTransparency = 0;
+@@ -35,9 +47,15 @@
+ }
+ 
+ JUTTexture::~JUTTexture() {
++#ifndef __MWERKS__
++    const bool native_owned = bool(mNativeStorage);
++    mNativeStorage.reset();
++    if ((mFlag & 0x1) && !native_owned) delete[] _3C;
++#else
+     if (mFlag & 0x1) {
+         delete[] _3C;
+     }
++#endif
+ 
+     if (mFlag & 0x2) {
+         delete mEmbPalette;

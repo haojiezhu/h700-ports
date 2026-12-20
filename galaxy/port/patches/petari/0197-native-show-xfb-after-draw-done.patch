@@ -1,0 +1,39 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -42,6 +42,8 @@ namespace {
+     void waitDrawDoneAndSetAlarm();
+ 
+     bool sDrawDonePending = false;
++    // The buffer of the frame whose GX work completeDrawDone still has to wait for.
++    s16 sPendingDrawnXfbIndex = -1;
+ 
+     void handleGXAbortAlarm(OSAlarm*, OSContext*);
+ };  // namespace
+@@ -187,7 +189,14 @@ void MainLoopFramework::exchangeXfb_triple() {
+     if (pXfbMgr->mDrawingXfbIndex >= 0) {
+         callDirectDraw();
+     }
+-    pXfbMgr->mDrawnXfbIndex = pXfbMgr->mDrawingXfbIndex;
++    // Native: the console waited for the drawn frame's GX work in endFrame, so the retrace
++    // showed a buffer only once its display copy was done. With that wait deferred, the
++    // buffer is shown from completeDrawDone; a retrace before it keeps the previous one.
++    if (sDrawDonePending) {
++        sPendingDrawnXfbIndex = pXfbMgr->mDrawingXfbIndex;
++    } else {
++        pXfbMgr->mDrawnXfbIndex = pXfbMgr->mDrawingXfbIndex;
++    }
+     s16 nextIdx = pXfbMgr->mDrawingXfbIndex + 1;
+     do {
+         if (nextIdx >= 3 || nextIdx < 0) {
+@@ -336,6 +345,11 @@ void MainLoopFramework::completeDrawDone() {
+ 
+     sDrawDonePending = false;
+     ::waitDrawDoneAndSetAlarm();
++
++    if (sPendingDrawnXfbIndex >= 0) {
++        JUTXfb::sManager->mDrawnXfbIndex = sPendingDrawnXfbIndex;
++        sPendingDrawnXfbIndex = -1;
++    }
+ }
+ 
+ void MainLoopFramework::waitBlanking(int tickCount) {

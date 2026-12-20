@@ -1,0 +1,14 @@
+--- a/src/JSystem/JUtility/JUTException.cpp
++++ b/src/JSystem/JUtility/JUTException.cpp
+@@ -194,9 +194,9 @@
+ 
+ 
+ void JUTException::showFloatSub(int index, f32 value) {
+-    if (isnan(value)) {
++    if (std::isnan(value)) {
+         sConsole->print_f("F%02d: Nan      ", index);
+-    } else if (isinf(value)) {
++    } else if (std::isinf(value)) {
+         if (std::signbit(value)) {
+             sConsole->print_f("F%02d:+Inf     ", index);
+         } else {

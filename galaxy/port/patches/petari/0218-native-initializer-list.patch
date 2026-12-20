@@ -1,0 +1,12 @@
+diff --git a/src/Game/Scene/StageDataHolder.cpp b/src/Game/Scene/StageDataHolder.cpp
+index 4842278..891f6e2 100644
+--- a/src/Game/Scene/StageDataHolder.cpp
++++ b/src/Game/Scene/StageDataHolder.cpp
+@@ -15,6 +15,7 @@
+ #include <JSystem/JKernel/JKRFileFinder.hpp>
+ #include <JSystem/JKernel/JKRMemArchive.hpp>
+ #include <cstdio>
++#include <initializer_list>
+ 
+ template JMapInfoIter JMapInfo::findElement< s32 >(const char*, s32, int) const;
+ template JMapInfoIter JMapInfo::findElement< const char* >(const char*, const char*, int) const;

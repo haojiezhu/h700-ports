@@ -1,0 +1,37 @@
+--- a/include/Game/System/GameSystemSceneController.hpp
++++ b/include/Game/System/GameSystemSceneController.hpp
+@@ -50,6 +50,7 @@
+     void checkRequestAndChangeScene();
+     void initializeScene();
+     void destroyScene();
++    void stopAllSoundOnMainThread();
+     bool isStopSound() const;
+     bool isReadyToStartScene() const;
+     bool isFirstUpdateSceneNerveNormal() const;
+--- a/src/Game/System/GameSystemSceneController.cpp
++++ b/src/Game/System/GameSystemSceneController.cpp
+@@ -155,8 +155,11 @@
+ 
+     mObjHolder->clearArray();
+ 
+-    if (stopSound) {
+-        MR::stopAllSound(0);
++    // The console ran this worker only while the main thread idled. Stopping sounds here
++    // would race the main thread's audio update, which reads the BGM stream handles.
++    if (stopSound && MR::startFunctionAsyncExecuteOnMainThread(
++                         MR::Functor(this, &GameSystemSceneController::stopAllSoundOnMainThread), "StopAllSound")) {
++        MR::waitForEndFunctionAsyncExecute("StopAllSound");
+     }
+ 
+     GameSystemFunction::resetAllControllerRumble();
+@@ -169,6 +172,10 @@
+     }
+ }
+ 
++void GameSystemSceneController::stopAllSoundOnMainThread() {
++    MR::stopAllSound(0);
++}
++
+ bool GameSystemSceneController::isStopSound() const {
+     if (MR::isEqualSceneName("Title")) {
+         return false;

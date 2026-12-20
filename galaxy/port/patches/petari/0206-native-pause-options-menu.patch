@@ -1,0 +1,1138 @@
+diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.hpp
+--- a/include/Game/Screen/PauseMenu.hpp
++++ b/include/Game/Screen/PauseMenu.hpp
+@@ -5,6 +5,7 @@
+ class ButtonPaneController;
+ class LuigiLetter;
+ class PauseMenuOptions;
++class PauseMenuPill;
+ class SysInfoWindow;
+ 
+ class PauseMenu : public LayoutActor {
+@@ -46,35 +47,7 @@
+     /* 0x4C */ TVec2f mStarPieceNumPos;
+     /* 0x54 */ bool _54;
+     PauseMenuOptions* mOptions;
++    PauseMenuPill* mOptionsPill;
+     TVec2f mBackUpPos;
+     TVec2f mBackDownPos;
+ };
+-
+-// Native: the port's options screen, opened from a third pause menu button. It is a second instance
+-// of the pause menu's layout: its lower button is the Options button, and the open screen shows the
+-// setting in the title band with the star icons as a five-step slider.
+-class PauseMenuOptions : public LayoutActor {
+-public:
+-    PauseMenuOptions();
+-
+-    virtual void init(const JMapInfoIter& rIter);
+-    virtual void appear();
+-    virtual void control();
+-
+-    void open();
+-    void close();
+-    bool isClosed() const;
+-    void updateLevel();
+-    void updateLanguage();
+-    s32 findPointedStar() const;
+-    void exeClosed();
+-    void exeSelecting();
+-    void exeClose();
+-
+-    ButtonPaneController* mOpenButton;
+-    ButtonPaneController* mBackButton;
+-    TVec2f mOpenButtonPos;
+-    TVec2f mBackButtonPos;
+-    TVec2f mStarsPos;
+-    s32 mLevel;
+-};
+diff --git a/include/Game/Screen/PauseMenuOptions.hpp b/include/Game/Screen/PauseMenuOptions.hpp
+new file mode 100644
+--- /dev/null
++++ b/include/Game/Screen/PauseMenuOptions.hpp
+@@ -0,0 +1,83 @@
++#pragma once
++
++#include "Game/Screen/LayoutActor.hpp"
++#include "compat/native_text.h"
++
++class ButtonPaneController;
++
++// Native: the pause menu's layout has room for two buttons. Its menus stack more of the same pill
++// buttons, scaled down to fit between the title band and the counters.
++namespace PauseMenuPillLayout {
++    // The room between the title band's lower edge and the counter band's upper edge, and down to
++    // the screen's lower edge while the counter band is put away.
++    const f32 cTop = 77.0f;
++    const f32 cBottom = -123.0f;
++    const f32 cBottomWithoutCounters = -213.0f;
++    const f32 cScale = 0.8f;
++
++    // The centre of the index-th of count equal slots from top to bottom.
++    f32 getCenter(s32 index, s32 count, f32 top, f32 bottom);
++    // The follow offset that moves a pane to y, for a pane at paneY in a parent at parentY that is
++    // scaled by scale. Follow offsets are in screen units, y down.
++    f32 getFollowOffsetY(f32 parentY, f32 paneY, f32 scale, f32 y);
++};  // namespace PauseMenuPillLayout
++
++// Native: one pill button, the upper button of the comet retry layout on its own. Its owner updates
++// and selects the button.
++class PauseMenuPill : public LayoutActor {
++public:
++    PauseMenuPill();
++
++    virtual void init(const JMapInfoIter& rIter);
++
++    void place(f32 y);
++    void setText(const PetariChar16* pText);
++
++    ButtonPaneController* mButton;
++    TVec2f mOffset;
++};
++
++// Native: the port's options, opened from the pause menu. The list page offers each setting as a
++// pill. A slider opens a page that shows its name and current step in the title band, with large
++// star icons below as five steps, the way the pause menu shows a galaxy's stars.
++class PauseMenuOptions : public LayoutActor {
++public:
++    enum Item {
++        Item_StarBitReach,
++        Item_PointerSpeed,
++        Item_Language,
++        Item_Back,
++        Item_Count,
++    };
++
++    PauseMenuOptions();
++
++    virtual void init(const JMapInfoIter& rIter);
++    virtual void appear();
++    virtual void kill();
++    virtual void draw() const;
++    virtual void control();
++
++    // The label of the pause menu button that opens the options.
++    static const PetariChar16* getMenuText();
++
++    void exeList();
++    void exeListToSlider();
++    void exeSlider();
++    void exeSliderToList();
++    void exeClose();
++
++private:
++    void showListPage();
++    void showSliderPage();
++    void setSubtitle(const PetariChar16* pText);
++    void updateLevel();
++    s32 findPointedStar() const;
++    bool isItemHidden(s32 first, s32 count) const;
++
++    PauseMenuPill* mPills[Item_Count];
++    TVec2f mTitleOffset;
++    TVec2f mStarsOffset;
++    s32 mSlider;
++    s32 mLevel;
++};
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
+--- a/src/Game/Screen/PauseMenu.cpp
++++ b/src/Game/Screen/PauseMenu.cpp
+@@ -1,8 +1,8 @@
+-#include "compat/native_text.h"
+ #include "Game/Screen/PauseMenu.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Screen/ButtonPaneController.hpp"
+ #include "Game/Screen/LuigiLetter.hpp"
++#include "Game/Screen/PauseMenuOptions.hpp"
+ #include "Game/Screen/SysInfoWindow.hpp"
+ #include "Game/System/GalaxyStatusAccessor.hpp"
+ #include "Game/System/GameSequenceFunction.hpp"
+@@ -16,9 +16,6 @@
+ #include "Game/Util/SequenceUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
+-#include "Game/Screen/LayoutCoreUtil.hpp"
+-#include "Game/Util/MathUtil.hpp"
+-#include "platform/native_system.hpp"
+ 
+ namespace {
+     const s32 cBackSequenceFadeFrame = 90;
+@@ -31,84 +28,24 @@
+         return MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
+     }
+ 
+-    const char* cOptionStarNames[] = {"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE"};
+-    const char* cOptionStarPicNames[] = {"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE"};
+-    const PetariChar16* cOptionLevelTexts[][5] = {
+-        {
+-            u"Point at Star Bits to collect them",
+-            u"Collects Star Bits near the pointer",
+-            u"Collects Star Bits farther away",
+-            u"Collects Star Bits much farther away",
+-            u"Collects every Star Bit on screen",
+-        },
+-        {
+-            u"Apunta a los Trozos para recogerlos",
+-            u"Recoge Trozos de Estrellas cerca del cursor",
+-            u"Recoge Trozos de Estrellas m\u00e1s lejos",
+-            u"Recoge Trozos de Estrellas mucho m\u00e1s lejos",
+-            u"Recoge todos los Trozos en pantalla",
+-        },
+-        {
+-            u"Pointe les \u00c9clats pour les ramasser",
+-            u"Ramasse les \u00c9clats d'\u00c9toile pr\u00e8s du curseur",
+-            u"Ramasse les \u00c9clats d'\u00c9toile plus loin",
+-            u"Ramasse les \u00c9clats beaucoup plus loin",
+-            u"Ramasse tous les \u00c9clats d'\u00c9toile \u00e0 l'\u00e9cran",
+-        },
+-        {
+-            u"Zeige auf Sternenstaub, um ihn zu sammeln",
+-            u"Sammelt Sternenstaub nahe am Zeiger",
+-            u"Sammelt Sternenstaub weiter entfernt",
+-            u"Sammelt Sternenstaub viel weiter entfernt",
+-            u"Sammelt allen Sternenstaub im Bild",
+-        },
+-        {
+-            u"Punta le Astroschegge per raccoglierle",
+-            u"Raccoglie Astroschegge vicino al puntatore",
+-            u"Raccoglie Astroschegge pi\u00f9 lontano",
+-            u"Raccoglie Astroschegge molto pi\u00f9 lontano",
+-            u"Raccoglie tutte le Astroschegge a schermo",
+-        },
+-        {
+-            u"Wijs Sterrenstukjes aan om ze te pakken",
+-            u"Pakt Sterrenstukjes dicht bij de aanwijzer",
+-            u"Pakt Sterrenstukjes verder weg",
+-            u"Pakt Sterrenstukjes veel verder weg",
+-            u"Pakt alle Sterrenstukjes op het scherm",
+-        },
+-        {
+-            u"Pointe les Fragments pour les ramasser",
+-            u"Ramasse les Fragments d'\u00c9toile pr\u00e8s du curseur",
+-            u"Ramasse les Fragments d'\u00c9toile plus loin",
+-            u"Ramasse les Fragments beaucoup plus loin",
+-            u"Ramasse tous les Fragments \u00e0 l'\u00e9cran",
+-        },
+-    };
+-    const PetariChar16* cOptionTitles[] = {
+-        u"Star Bit Reach", u"Alcance de Trozos", u"Port\u00e9e des \u00c9clats", u"Sternenstaub-Reichweite",
+-        u"Portata Astroschegge", u"Bereik Sterrenstukjes", u"Port\u00e9e des Fragments",
+-    };
+-    const PetariChar16* cOptionOpenTexts[] = {u"Options", u"Opciones", u"Options", u"Optionen", u"Opzioni", u"Opties"};
+-    const PetariChar16* cOptionBackTexts[] = {u"Back", u"Volver", u"Retour", u"Zur\u00fcck", u"Indietro", u"Terug"};
+-    const PetariChar16* cOptionLanguageTexts[] = {
+-        u"Language: English", u"Idioma: Espa\u00f1ol", u"Langue : Fran\u00e7ais",
+-        u"Sprache: Deutsch", u"Lingua: Italiano", u"Taal: Nederlands",
+-    };
+-    const PetariChar16* cOptionRestartTexts[] = {
+-        u"Restart the game to apply",
+-        u"Reinicia el juego para aplicar",
+-        u"Red\u00e9marre le jeu pour appliquer",
+-        u"Spiel neu starten zum \u00dcbernehmen",
+-        u"Riavvia il gioco per applicare",
+-        u"Start het spel opnieuw om toe te passen",
+-    };
+-    // The Star Bit's French name differs between the USA and PAL discs.
+-    s32 getOptionTermRow() {
+-        galaxy::platform::Language language = galaxy::platform::language();
+-        return language == galaxy::platform::Language::french && galaxy::platform::european_disc() ? 6 : static_cast< s32 >(language);
+-    }
+-    const f32 cOptionStarPointRadius = 24.0f;
+-    const u8 cOptionStarOffAlpha = 70;
++    // Native: the layout's button panel and its two buttons' places in it. The panel is scaled
++    // down so that the Options button fits below them.
++    const f32 cBackButtonY = 12.0f;
++    const f32 cBackUpY = 12.0f;
++    const f32 cBackDownY = -85.0f;
++    const s32 cButtonCount = 3;
++
++    f32 getButtonCenter(s32 index) {
++        return PauseMenuPillLayout::getCenter(index, cButtonCount, PauseMenuPillLayout::cTop, PauseMenuPillLayout::cBottom);
++    }
++
++    // Native: the options screen replaces everything but the background and the buttons.
++    void startPaneAnimForOptions(LayoutActor* pActor, const char* pAnimName) {
++        MR::startPaneAnim(pActor, "PicStagebase", pAnimName, 0);
++        MR::startPaneAnim(pActor, "PicStagebase1", pAnimName, 0);
++        MR::startPaneAnim(pActor, "Stars", pAnimName, 0);
++        MR::startPaneAnim(pActor, "Counter", pAnimName, 0);
++    }
+ };  // namespace
+ 
+ namespace NrvPauseMenu {
+@@ -121,15 +58,9 @@
+     NEW_NERVE(PauseMenuNrvOptions, PauseMenu, Options);
+ };  // namespace NrvPauseMenu
+ 
+-namespace NrvPauseMenuOptions {
+-    NEW_NERVE(PauseMenuOptionsNrvClosed, PauseMenuOptions, Closed);
+-    NEW_NERVE(PauseMenuOptionsNrvSelecting, PauseMenuOptions, Selecting);
+-    NEW_NERVE(PauseMenuOptionsNrvClose, PauseMenuOptions, Close);
+-};  // namespace NrvPauseMenuOptions
+-
+ PauseMenu::PauseMenu()
+     : LayoutActor("ポーズメニュー"), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
+-      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true), mOptions(), mBackUpPos(0.0f, -28.0f), mBackDownPos(0.0f, -50.0f) {
++      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true), mOptions(), mOptionsPill(), mBackUpPos(0.0f, 0.0f), mBackDownPos(0.0f, 0.0f) {
+ }
+ 
+ void PauseMenu::init(const JMapInfoIter& rIter) {
+@@ -162,13 +93,19 @@
+     _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
+     _24->_22 = false;
+ 
+-    // Native: the two buttons move up to make room for the Options button below them.
++    MR::setPaneScale(this, PauseMenuPillLayout::cScale, PauseMenuPillLayout::cScale, "BackButton");
+     MR::createAndAddPaneCtrl(this, "BackUp", 1);
++    mBackUpPos.y = PauseMenuPillLayout::getFollowOffsetY(cBackButtonY, cBackUpY, PauseMenuPillLayout::cScale, ::getButtonCenter(0));
+     MR::setFollowPos(&mBackUpPos, this, "BackUp");
+     MR::setFollowTypeAdd(this, "BackUp");
+     MR::createAndAddPaneCtrl(this, "BackDown", 1);
++    mBackDownPos.y = PauseMenuPillLayout::getFollowOffsetY(cBackButtonY, cBackDownY, PauseMenuPillLayout::cScale, ::getButtonCenter(1));
+     MR::setFollowPos(&mBackDownPos, this, "BackDown");
+     MR::setFollowTypeAdd(this, "BackDown");
++    mOptionsPill = new PauseMenuPill();
++    mOptionsPill->initWithoutIter();
++    mOptionsPill->place(::getButtonCenter(2));
++    mOptionsPill->setText(PauseMenuOptions::getMenuText());
+     mOptions = new PauseMenuOptions();
+     mOptions->initWithoutIter();
+ 
+@@ -239,8 +176,8 @@
+         _38->appear();
+     }
+ 
+-    mOptions->appear();
+-    mOptions->mOpenButton->appear();
++    mOptionsPill->appear();
++    mOptionsPill->mButton->appear();
+     setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+     LayoutActor::appear();
+ 
+@@ -267,6 +204,7 @@
+ 
+ void PauseMenu::draw() const {
+     LayoutActor::draw();
++    mOptionsPill->draw();
+     mOptions->draw();
+ 
+     if (mLuigiLetter != nullptr) {
+@@ -276,7 +214,7 @@
+ 
+ void PauseMenu::kill() {
+     LayoutActor::kill();
+-    mOptions->kill();
++    mOptionsPill->kill();
+ 
+     if (_54) {
+         MR::activateDefaultGameLayout();
+@@ -297,7 +235,7 @@
+         _38->update();
+     }
+ 
+-    mOptions->mOpenButton->update();
++    mOptionsPill->mButton->update();
+     mStageTitleOffset.y = 39.0f;
+ }
+ 
+@@ -369,12 +307,12 @@
+         _38->forceToWait();
+     }
+ 
+-    mOptions->mOpenButton->forceToWait();
++    mOptionsPill->mButton->forceToWait();
+ }
+ 
+ void PauseMenu::exeSelecting() {
+     bool isPointingTrigger = _20->isPointingTrigger() || (_24 != nullptr && _24->isPointingTrigger()) ||
+-                             (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger()) || mOptions->mOpenButton->isPointingTrigger();
++                             (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger()) || mOptionsPill->mButton->isPointingTrigger();
+ 
+     if (isPointingTrigger) {
+         MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
+@@ -383,13 +321,13 @@
+     bool isLetterHidden;
+ 
+     if (_20->trySelect() || (_24 != nullptr && _24->trySelect()) || (!(isLetterHidden = (_38 == nullptr || _38->isHidden())) && _38->trySelect()) ||
+-        mOptions->mOpenButton->trySelect()) {
++        mOptionsPill->mButton->trySelect()) {
+         setNerve(GET_NERVE(PauseMenu, PauseMenuNrvDecided));
+         return;
+     }
+ 
+     bool isAnimStopped = isPaneAnimStoppedWithoutButton() && !_20->isAppearing() && (_24 == nullptr || !_24->isAppearing()) &&
+-                         ((_38 == nullptr || _38->isHidden()) || !_38->isAppearing()) && !mOptions->mOpenButton->isAppearing();
++                         ((_38 == nullptr || _38->isHidden()) || !_38->isAppearing()) && !mOptionsPill->mButton->isAppearing();
+ 
+     if (isAnimStopped && (MR::testCorePadTriggerPlus(0) || MR::testCorePadTriggerMinus(0))) {
+         MR::startSystemSE("SE_SY_PAUSE_OFF");
+@@ -421,13 +359,13 @@
+                 setNerve(GET_NERVE(PauseMenu, PauseMenuNrvConfirm));
+             }
+         }
+-    } else if (mOptions->mOpenButton->mIsSelected) {
+-        if (mOptions->mOpenButton->isTimingForSelectedSe()) {
++    } else if (mOptionsPill->mButton->mIsSelected) {
++        if (mOptionsPill->mButton->isTimingForSelectedSe()) {
+             MR::startSystemSE("SE_SY_FILE_SEL_UPPER_DECIDE");
+             MR::startCSSound("CS_CLICK_CLOSE", nullptr, 0);
+         }
+ 
+-        if (mOptions->mOpenButton->isDecidedWait()) {
++        if (mOptionsPill->mButton->isDecidedWait()) {
+             setNerve(GET_NERVE(PauseMenu, PauseMenuNrvOptions));
+         }
+     } else {
+@@ -461,10 +399,10 @@
+             _38->disappear();
+         }
+ 
+-        mOptions->mOpenButton->disappear();
++        mOptionsPill->mButton->disappear();
+     }
+ 
+-    if (isPaneAnimStoppedWithoutButton() && _20->isHidden() && (_24 == nullptr || _24->isHidden()) && mOptions->mOpenButton->isHidden()) {
++    if (isPaneAnimStoppedWithoutButton() && _20->isHidden() && (_24 == nullptr || _24->isHidden()) && mOptionsPill->mButton->isHidden()) {
+         bool b = _38 == nullptr || _38->isHidden();
+ 
+         if (b) {
+@@ -526,8 +464,7 @@
+ 
+ void PauseMenu::exeOptions() {
+     if (MR::isFirstStep(this)) {
+-        MR::startPaneAnim(this, "PicStagebase", "End", 0);
+-        MR::startPaneAnim(this, "Stars", "End", 0);
++        ::startPaneAnimForOptions(this, "End");
+         _20->disappear();
+ 
+         if (_24 != nullptr) {
+@@ -538,12 +475,12 @@
+             _38->disappear();
+         }
+ 
+-        mOptions->open();
++        mOptionsPill->mButton->disappear();
++        mOptions->appear();
+     }
+ 
+-    if (mOptions->isClosed()) {
+-        MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
+-        MR::startPaneAnim(this, "Stars", "Appear", 0);
++    if (MR::isDead(mOptions)) {
++        ::startPaneAnimForOptions(this, "Appear");
+         _20->appear();
+ 
+         if (_24 != nullptr) {
+@@ -554,199 +491,7 @@
+             _38->appear();
+         }
+ 
++        mOptionsPill->mButton->appear();
+         setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+     }
+ }
+-
+-PauseMenuOptions::PauseMenuOptions()
+-    : LayoutActor("PauseMenuOptions", true), mOpenButton(), mBackButton(), mOpenButtonPos(0.0f, 25.0f), mBackButtonPos(0.0f, 97.0f),
+-      mStarsPos(0.0f, 122.0f), mLevel(1) {
+-}
+-
+-void PauseMenuOptions::init(const JMapInfoIter& rIter) {
+-    initLayoutManager("PauseMenu", 1);
+-    MR::createAndAddPaneCtrl(this, "PicStagebase", 1);
+-    MR::createAndAddPaneCtrl(this, "Stars", 2);
+-    MR::setFollowPos(&mStarsPos, this, "Stars");
+-    MR::setFollowTypeAdd(this, "Stars");
+-    MR::setPaneScale(this, 1.6f, 1.6f, "Stars");
+-    MR::createAndAddPaneCtrl(this, "BackUp", 1);
+-    MR::setFollowPos(&mBackButtonPos, this, "BackUp");
+-    MR::setFollowTypeAdd(this, "BackUp");
+-    MR::createAndAddPaneCtrl(this, "BackDown", 1);
+-    MR::setFollowPos(&mOpenButtonPos, this, "BackDown");
+-    MR::setFollowTypeAdd(this, "BackDown");
+-    MR::hidePaneRecursive(this, "BG");
+-    MR::hidePaneRecursive(this, "PicStagebase1");
+-    MR::hidePaneRecursive(this, "Counter");
+-    MR::hidePaneRecursive(this, "LetterButton");
+-    MR::hidePaneRecursive(this, "ShaStarF");
+-    MR::hidePaneRecursive(this, "ShaStarG");
+-    s32 language = static_cast< s32 >(galaxy::platform::language());
+-    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", cOptionTitles[getOptionTermRow()]);
+-
+-    mOpenButton = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
+-    mOpenButton->_22 = false;
+-    MR::setTextBoxMessageRecursive(this, "NBackDown", cOptionOpenTexts[language]);
+-
+-    mBackButton = new ButtonPaneController(this, "NBackUp", "BoxButton1", 0, true);
+-    mBackButton->_22 = false;
+-    MR::setTextBoxMessageRecursive(this, "NBackUp", cOptionBackTexts[language]);
+-
+-    MR::startPaneAnim(this, "Stars", "Star", 1);
+-    MR::setPaneAnimFrameAndStop(this, "Stars", ARRAY_SIZEU(cOptionStarNames) - 1, 1);
+-    MR::connectToSceneLayoutOnPauseMovementCalcAnim(this);
+-    initNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
+-    kill();
+-}
+-
+-void PauseMenuOptions::appear() {
+-    setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
+-    LayoutActor::appear();
+-}
+-
+-void PauseMenuOptions::control() {
+-    mBackButton->update();
+-}
+-
+-void PauseMenuOptions::open() {
+-    mLevel = galaxy::platform::star_bit_reach();
+-    updateLevel();
+-    MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
+-    MR::startPaneAnim(this, "Stars", "Appear", 0);
+-    mBackButton->appear();
+-    // The Options button stays, as the language button, a row above Back.
+-    mOpenButtonPos.y = -40.0f;
+-    mBackButtonPos.y = 125.0f;
+-    mOpenButton->forceToWait();
+-    updateLanguage();
+-    setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvSelecting));
+-}
+-
+-void PauseMenuOptions::close() {
+-    mOpenButtonPos.y = 25.0f;
+-    mOpenButton->forceToWait();
+-    MR::setTextBoxMessageRecursive(this, "NBackDown", cOptionOpenTexts[static_cast< s32 >(galaxy::platform::language())]);
+-}
+-
+-bool PauseMenuOptions::isClosed() const {
+-    return isNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
+-}
+-
+-void PauseMenuOptions::updateLevel() {
+-    for (s32 i = 0; i < ARRAY_SIZEU(cOptionStarPicNames); i++) {
+-        MR::setPaneAlpha(this, cOptionStarPicNames[i], i < mLevel ? 255 : cOptionStarOffAlpha);
+-    }
+-
+-    MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionLevelTexts[getOptionTermRow()][mLevel - 1]);
+-}
+-
+-void PauseMenuOptions::updateLanguage() {
+-    MR::setTextBoxMessageRecursive(this, "NBackDown", cOptionLanguageTexts[static_cast< s32 >(galaxy::platform::next_language())]);
+-}
+-
+-s32 PauseMenuOptions::findPointedStar() const {
+-    if (!MR::isStarPointerInScreen(WPAD_CHAN0)) {
+-        return -1;
+-    }
+-
+-    TVec2f pointer = MR::getStarPointerScreenPositionOrEdge(WPAD_CHAN0);
+-
+-    for (s32 i = 0; i < ARRAY_SIZEU(cOptionStarNames); i++) {
+-        TVec2f star;
+-        MR::convertPaneLocalPosToScreenPos(&star, MR::getPane(this, cOptionStarNames[i]), TVec2f(0.0f, 0.0f));
+-
+-        if (pointer.squared(star) < cOptionStarPointRadius * cOptionStarPointRadius) {
+-            return i;
+-        }
+-    }
+-
+-    return -1;
+-}
+-
+-void PauseMenuOptions::exeClosed() {
+-}
+-
+-void PauseMenuOptions::exeSelecting() {
+-    if (mBackButton->mIsSelected) {
+-        if (mBackButton->isTimingForSelectedSe()) {
+-            MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
+-        }
+-
+-        if (mBackButton->isDecidedWait()) {
+-            setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClose));
+-        }
+-
+-        return;
+-    }
+-
+-    if (mOpenButton->mIsSelected) {
+-        if (mOpenButton->isTimingForSelectedSe()) {
+-            MR::startSystemSE("SE_SY_FILE_SEL_UPPER_DECIDE");
+-        }
+-
+-        if (mOpenButton->isDecidedWait()) {
+-            galaxy::platform::Language next = galaxy::platform::language_after(galaxy::platform::next_language());
+-            galaxy::platform::set_next_language(next);
+-            mOpenButton->forceToWait();
+-            updateLanguage();
+-            MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionRestartTexts[static_cast< s32 >(next)]);
+-        }
+-
+-        return;
+-    }
+-
+-    if (mBackButton->isPointingTrigger() || mOpenButton->isPointingTrigger()) {
+-        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
+-    }
+-
+-    if (mBackButton->trySelect() || mOpenButton->trySelect()) {
+-        return;
+-    }
+-
+-    if (mBackButton->isAppearing()) {
+-        return;
+-    }
+-
+-    if (MR::testCorePadTriggerB(WPAD_CHAN0) || MR::testCorePadTriggerPlus(WPAD_CHAN0)) {
+-        MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
+-        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClose));
+-        return;
+-    }
+-
+-    s32 level = mLevel;
+-
+-    if (MR::testCorePadTriggerLeft(WPAD_CHAN0) || MR::testSubPadStickTriggerLeft(WPAD_CHAN0)) {
+-        level--;
+-    } else if (MR::testCorePadTriggerRight(WPAD_CHAN0) || MR::testSubPadStickTriggerRight(WPAD_CHAN0)) {
+-        level++;
+-    } else if (MR::testDPDMenuPadDecideTrigger()) {
+-        s32 star = findPointedStar();
+-
+-        if (star >= 0) {
+-            level = star + 1;
+-        }
+-    }
+-
+-    level = MR::clamp(level, 1, galaxy::platform::star_bit_reach_levels);
+-
+-    if (level != mLevel) {
+-        mLevel = level;
+-        galaxy::platform::set_star_bit_reach(mLevel);
+-        updateLevel();
+-        MR::startSystemSE("SE_SY_BUTTON_CURSOR_ON");
+-    }
+-}
+-
+-void PauseMenuOptions::exeClose() {
+-    if (MR::isFirstStep(this)) {
+-        MR::startPaneAnim(this, "PicStagebase", "End", 0);
+-        MR::startPaneAnim(this, "Stars", "End", 0);
+-        mBackButton->disappear();
+-    }
+-
+-    if (MR::isPaneAnimStopped(this, "PicStagebase", 0) && mBackButton->isHidden()) {
+-        close();
+-        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
+-    }
+-}
+diff --git a/src/Game/Screen/PauseMenuOptions.cpp b/src/Game/Screen/PauseMenuOptions.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/Game/Screen/PauseMenuOptions.cpp
+@@ -0,0 +1,507 @@
++#include "Game/Screen/PauseMenuOptions.hpp"
++#include "Game/LiveActor/Nerve.hpp"
++#include "Game/Screen/ButtonPaneController.hpp"
++#include "Game/Screen/LayoutCoreUtil.hpp"
++#include "Game/Util/GamePadUtil.hpp"
++#include "Game/Util/LayoutUtil.hpp"
++#include "Game/Util/MathUtil.hpp"
++#include "Game/Util/ObjUtil.hpp"
++#include "Game/Util/SoundUtil.hpp"
++#include "Game/Util/StarPointerUtil.hpp"
++#include "platform/native_system.hpp"
++
++namespace {
++    // The retry layout's button panel, and its upper button's place in the panel.
++    const f32 cPillPanelY = 0.0f;
++    const f32 cPillButtonY = 48.0f;
++
++    // A text box has room for its layout's default text, ten characters on the retry layout's
++    // buttons. Its labels and the band's texts get room for the longest text at init, so that
++    // setting them never allocates.
++    const u32 cTextLength = 64;
++
++    class TextBoxRecursiveReserve : public TextBoxRecursiveOperation {
++    public:
++        TextBoxRecursiveReserve(u32 length) : mLength(length) {
++        }
++
++        virtual void execute(nw4r::lyt::TextBox* pTextBox) const {
++            LayoutCoreUtil::reallocateTextBoxMessage(pTextBox, mLength);
++        }
++
++    private:
++        u32 mLength;
++    };
++
++    // The pause menu layout's star row: its pane, and the stars' place in it once the "Star"
++    // animation lines up five of them.
++    const f32 cStarsPaneY = 145.0f;
++    const f32 cStarY = -3.0f;
++    const f32 cStarsScale = 1.6f;
++    const f32 cStarPointRadius = 24.0f;
++    const u8 cStarOffAlpha = 70;
++    const s32 cLevelCount = 5;
++
++    // The pause menu moves the galaxy name by this much to centre it when there is no scenario name.
++    const f32 cTitleOffsetWithoutSubtitle = 39.0f;
++
++    const char* cStarNames[cLevelCount] = {"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE"};
++    const char* cStarPicNames[cLevelCount] = {"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE"};
++
++    s32 getLanguageRow() {
++        return static_cast< s32 >(galaxy::platform::language());
++    }
++
++    // The Star Bit's French name differs between the USA and PAL discs, so its texts have a sixth
++    // row for PAL French.
++    s32 getStarBitRow() {
++        galaxy::platform::Language language = galaxy::platform::language();
++        return language == galaxy::platform::Language::french && galaxy::platform::european_disc() ? 5 : static_cast< s32 >(language);
++    }
++
++    const PetariChar16* cMenuTexts[] = {u"Options", u"Opciones", u"Options", u"Optionen", u"Opzioni"};
++    const PetariChar16* cBackTexts[] = {u"Back", u"Volver", u"Retour", u"Zurück", u"Indietro"};
++    const PetariChar16* cLanguageTexts[] = {
++        u"Language: English", u"Idioma: Español", u"Langue : Français",
++        u"Sprache: Deutsch", u"Lingua: Italiano",
++    };
++    const PetariChar16* cRestartTexts[] = {
++        u"Restart the game to apply",
++        u"Reinicia el juego para aplicar",
++        u"Redémarre le jeu pour appliquer",
++        u"Spiel neu starten zum Übernehmen",
++        u"Riavvia il gioco per applicare",
++    };
++
++    const PetariChar16* cStarBitTitles[] = {
++        u"Star Bit Reach", u"Alcance de Trozos", u"Portée des Éclats", u"Sternenstaub-Radius",
++        u"Portata Astroschegge", u"Portée des Fragments",
++    };
++    const PetariChar16* cStarBitLevelTexts[][cLevelCount] = {
++        {
++            u"Point at Star Bits to collect them",
++            u"Collects Star Bits near the pointer",
++            u"Collects Star Bits farther away",
++            u"Collects Star Bits much farther away",
++            u"Collects every Star Bit on screen",
++        },
++        {
++            u"Apunta a los Trozos para recogerlos",
++            u"Recoge Trozos cerca del cursor",
++            u"Recoge Trozos más lejos",
++            u"Recoge Trozos mucho más lejos",
++            u"Recoge todos los Trozos en pantalla",
++        },
++        {
++            u"Pointe les Éclats pour les ramasser",
++            u"Ramasse les Éclats près du curseur",
++            u"Ramasse les Éclats plus loin",
++            u"Ramasse les Éclats beaucoup plus loin",
++            u"Ramasse tous les Éclats à l'écran",
++        },
++        {
++            u"Zeige auf Sternenstaub zum Sammeln",
++            u"Sammelt Sternenstaub nahe am Zeiger",
++            u"Sammelt Sternenstaub weiter weg",
++            u"Sammelt Sternenstaub viel weiter weg",
++            u"Sammelt allen Sternenstaub im Bild",
++        },
++        {
++            u"Punta le Astroschegge per raccoglierle",
++            u"Raccoglie le Astroschegge vicine",
++            u"Raccoglie Astroschegge più lontane",
++            u"Raccoglie Astroschegge lontanissime",
++            u"Raccoglie ogni Astroscheggia visibile",
++        },
++        {
++            u"Pointe un Fragment pour le ramasser",
++            u"Ramasse les Fragments près du curseur",
++            u"Ramasse les Fragments plus loin",
++            u"Ramasse les Fragments bien plus loin",
++            u"Ramasse tous les Fragments à l'écran",
++        },
++    };
++
++    const PetariChar16* cPointerSpeedTitles[] = {
++        u"Pointer Speed", u"Velocidad del cursor", u"Vitesse du curseur",
++        u"Zeigertempo", u"Velocità del puntatore",
++    };
++    const PetariChar16* cPointerSpeedLevelTexts[][cLevelCount] = {
++        {u"Very slow", u"Slow", u"Normal", u"Fast", u"Very fast"},
++        {u"Muy lenta", u"Lenta", u"Normal", u"Rápida", u"Muy rápida"},
++        {u"Très lente", u"Lente", u"Normale", u"Rapide", u"Très rapide"},
++        {u"Sehr langsam", u"Langsam", u"Normal", u"Schnell", u"Sehr schnell"},
++        {u"Molto lenta", u"Lenta", u"Normale", u"Veloce", u"Molto veloce"},
++    };
++
++    const PetariChar16* getSliderTitle(s32 slider) {
++        return slider == PauseMenuOptions::Item_StarBitReach ? cStarBitTitles[getStarBitRow()] : cPointerSpeedTitles[getLanguageRow()];
++    }
++
++    const PetariChar16* getSliderLevelText(s32 slider, s32 level) {
++        return slider == PauseMenuOptions::Item_StarBitReach ? cStarBitLevelTexts[getStarBitRow()][level - 1]
++                                                             : cPointerSpeedLevelTexts[getLanguageRow()][level - 1];
++    }
++
++    s32 getSliderLevel(s32 slider) {
++        return slider == PauseMenuOptions::Item_StarBitReach ? galaxy::platform::star_bit_reach() : galaxy::platform::pointer_speed();
++    }
++
++    void setSliderLevel(s32 slider, s32 level) {
++        if (slider == PauseMenuOptions::Item_StarBitReach) {
++            galaxy::platform::set_star_bit_reach(level);
++        } else {
++            galaxy::platform::set_pointer_speed(level);
++        }
++    }
++};  // namespace
++
++namespace PauseMenuPillLayout {
++    f32 getCenter(s32 index, s32 count, f32 top, f32 bottom) {
++        return top - (index + 0.5f) * (top - bottom) / count;
++    }
++
++    f32 getFollowOffsetY(f32 parentY, f32 paneY, f32 scale, f32 y) {
++        return parentY + paneY * scale - y;
++    }
++};  // namespace PauseMenuPillLayout
++
++namespace NrvPauseMenuOptions {
++    NEW_NERVE(PauseMenuOptionsNrvList, PauseMenuOptions, List);
++    NEW_NERVE(PauseMenuOptionsNrvListToSlider, PauseMenuOptions, ListToSlider);
++    NEW_NERVE(PauseMenuOptionsNrvSlider, PauseMenuOptions, Slider);
++    NEW_NERVE(PauseMenuOptionsNrvSliderToList, PauseMenuOptions, SliderToList);
++    NEW_NERVE(PauseMenuOptionsNrvClose, PauseMenuOptions, Close);
++};  // namespace NrvPauseMenuOptions
++
++PauseMenuPill::PauseMenuPill() : LayoutActor("PauseMenuPill", true), mButton(), mOffset(0.0f, 0.0f) {
++}
++
++void PauseMenuPill::init(const JMapInfoIter& rIter) {
++    initLayoutManager("RetryButton", 1);
++    MR::executeTextBoxRecursive(this, "NBackUp", TextBoxRecursiveReserve(cTextLength));
++    MR::hidePaneRecursive(this, "BG");
++    MR::hidePaneRecursive(this, "NBackDown");
++    MR::setPaneScale(this, PauseMenuPillLayout::cScale, PauseMenuPillLayout::cScale, "BackButton");
++
++    mButton = new ButtonPaneController(this, "NBackUp", "BoxButton1", 0, true);
++    mButton->_22 = false;
++
++    MR::createAndAddPaneCtrl(this, "BackUp", 1);
++    MR::setFollowPos(&mOffset, this, "BackUp");
++    MR::setFollowTypeAdd(this, "BackUp");
++    MR::connectToSceneLayoutOnPauseMovementCalcAnim(this);
++    kill();
++}
++
++void PauseMenuPill::place(f32 y) {
++    mOffset.y = PauseMenuPillLayout::getFollowOffsetY(cPillPanelY, cPillButtonY, PauseMenuPillLayout::cScale, y);
++}
++
++void PauseMenuPill::setText(const PetariChar16* pText) {
++    MR::setTextBoxMessageRecursive(this, "NBackUp", pText);
++}
++
++PauseMenuOptions::PauseMenuOptions()
++    : LayoutActor("PauseMenuOptions", true), mTitleOffset(0.0f, 0.0f), mStarsOffset(0.0f, 0.0f), mSlider(Item_StarBitReach), mLevel(1) {
++    for (s32 i = 0; i < Item_Count; i++) {
++        mPills[i] = nullptr;
++    }
++}
++
++void PauseMenuOptions::init(const JMapInfoIter& rIter) {
++    initLayoutManager("PauseMenu", 1);
++    MR::executeTextBoxRecursive(this, "ShaStageTitle", TextBoxRecursiveReserve(cTextLength));
++    MR::executeTextBoxRecursive(this, "ScenarioTitle", TextBoxRecursiveReserve(cTextLength));
++    MR::createAndAddPaneCtrl(this, "PicStagebase", 1);
++    MR::createAndAddPaneCtrl(this, "ShaStageTitle", 1);
++    MR::setFollowPos(&mTitleOffset, this, "ShaStageTitle");
++    MR::setFollowTypeAdd(this, "ShaStageTitle");
++    MR::hidePaneRecursive(this, "BG");
++    MR::hidePaneRecursive(this, "BackButton");
++    MR::hidePaneRecursive(this, "PicStagebase1");
++    MR::hidePaneRecursive(this, "Counter");
++    MR::hidePaneRecursive(this, "LetterButton");
++
++    // The slider's stars sit in the middle of the room the list's upper three pills leave.
++    MR::createAndAddPaneCtrl(this, "Stars", 2);
++    MR::setFollowPos(&mStarsOffset, this, "Stars");
++    MR::setFollowTypeAdd(this, "Stars");
++    MR::setPaneScale(this, cStarsScale, cStarsScale, "Stars");
++    mStarsOffset.y = PauseMenuPillLayout::getFollowOffsetY(
++        cStarsPaneY, cStarY, cStarsScale,
++        PauseMenuPillLayout::getCenter(1, Item_Count, PauseMenuPillLayout::cTop, PauseMenuPillLayout::cBottomWithoutCounters));
++    MR::hidePaneRecursive(this, "ShaStarF");
++    MR::hidePaneRecursive(this, "ShaStarG");
++    MR::startPaneAnim(this, "Stars", "Star", 1);
++    MR::setPaneAnimFrameAndStop(this, "Stars", cLevelCount - 1, 1);
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        mPills[i] = new PauseMenuPill();
++        mPills[i]->initWithoutIter();
++        mPills[i]->place(PauseMenuPillLayout::getCenter(i, Item_Count, PauseMenuPillLayout::cTop, PauseMenuPillLayout::cBottomWithoutCounters));
++    }
++
++    mPills[Item_StarBitReach]->setText(getSliderTitle(Item_StarBitReach));
++    mPills[Item_PointerSpeed]->setText(getSliderTitle(Item_PointerSpeed));
++    mPills[Item_Back]->setText(cBackTexts[getLanguageRow()]);
++
++    MR::connectToSceneLayoutOnPauseMovementCalcAnim(this);
++    initNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvList));
++    kill();
++}
++
++void PauseMenuOptions::appear() {
++    LayoutActor::appear();
++    MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        mPills[i]->appear();
++    }
++
++    showListPage();
++    setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvList));
++}
++
++void PauseMenuOptions::kill() {
++    LayoutActor::kill();
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        if (mPills[i] != nullptr) {
++            mPills[i]->kill();
++        }
++    }
++}
++
++void PauseMenuOptions::draw() const {
++    LayoutActor::draw();
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        mPills[i]->draw();
++    }
++}
++
++void PauseMenuOptions::control() {
++    for (s32 i = 0; i < Item_Count; i++) {
++        mPills[i]->mButton->update();
++    }
++}
++
++const PetariChar16* PauseMenuOptions::getMenuText() {
++    return cMenuTexts[getLanguageRow()];
++}
++
++void PauseMenuOptions::showListPage() {
++    MR::hidePane(this, "Stars");
++    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", cMenuTexts[getLanguageRow()]);
++
++    galaxy::platform::Language next = galaxy::platform::next_language();
++    mPills[Item_Language]->setText(cLanguageTexts[static_cast< s32 >(next)]);
++    setSubtitle(next != galaxy::platform::language() ? cRestartTexts[static_cast< s32 >(next)] : nullptr);
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        if (mPills[i]->mButton->isHidden()) {
++            mPills[i]->mButton->appear();
++        }
++    }
++}
++
++void PauseMenuOptions::showSliderPage() {
++    mLevel = getSliderLevel(mSlider);
++    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", getSliderTitle(mSlider));
++    updateLevel();
++    MR::showPane(this, "Stars");
++    MR::startPaneAnim(this, "Stars", "Appear", 0);
++}
++
++void PauseMenuOptions::setSubtitle(const PetariChar16* pText) {
++    if (pText == nullptr) {
++        MR::hidePane(this, "ScenarioTitle");
++        mTitleOffset.y = cTitleOffsetWithoutSubtitle;
++    } else {
++        MR::setTextBoxMessageRecursive(this, "ScenarioTitle", pText);
++        MR::showPane(this, "ScenarioTitle");
++        mTitleOffset.y = 0.0f;
++    }
++}
++
++void PauseMenuOptions::updateLevel() {
++    for (s32 i = 0; i < cLevelCount; i++) {
++        MR::setPaneAlpha(this, cStarPicNames[i], i < mLevel ? 255 : cStarOffAlpha);
++    }
++
++    setSubtitle(getSliderLevelText(mSlider, mLevel));
++}
++
++s32 PauseMenuOptions::findPointedStar() const {
++    if (!MR::isStarPointerInScreen(WPAD_CHAN0)) {
++        return -1;
++    }
++
++    TVec2f pointer = MR::getStarPointerScreenPositionOrEdge(WPAD_CHAN0);
++
++    for (s32 i = 0; i < cLevelCount; i++) {
++        TVec2f star;
++        MR::convertPaneLocalPosToScreenPos(&star, MR::getPane(this, cStarNames[i]), TVec2f(0.0f, 0.0f));
++
++        if (pointer.squared(star) < cStarPointRadius * cStarPointRadius) {
++            return i;
++        }
++    }
++
++    return -1;
++}
++
++bool PauseMenuOptions::isItemHidden(s32 first, s32 count) const {
++    for (s32 i = first; i < first + count; i++) {
++        if (!mPills[i]->mButton->isHidden()) {
++            return false;
++        }
++    }
++
++    return true;
++}
++
++void PauseMenuOptions::exeList() {
++    for (s32 i = 0; i < Item_Count; i++) {
++        ButtonPaneController* pButton = mPills[i]->mButton;
++
++        if (!pButton->mIsSelected) {
++            continue;
++        }
++
++        if (pButton->isTimingForSelectedSe()) {
++            MR::startSystemSE(i == Item_Back ? "SE_SY_GALAXY_DECIDE_CANCEL" : "SE_SY_FILE_SEL_UPPER_DECIDE");
++        }
++
++        if (!pButton->isDecidedWait()) {
++            return;
++        }
++
++        if (i == Item_Back) {
++            setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClose));
++        } else if (i == Item_Language) {
++            galaxy::platform::set_next_language(galaxy::platform::language_after(galaxy::platform::next_language()));
++            pButton->forceToWait();
++            showListPage();
++        } else {
++            mSlider = i;
++            setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvListToSlider));
++        }
++
++        return;
++    }
++
++    bool isAppearing = false;
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        if (mPills[i]->mButton->isPointingTrigger()) {
++            MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
++        }
++
++        isAppearing |= mPills[i]->mButton->isAppearing();
++    }
++
++    for (s32 i = 0; i < Item_Count; i++) {
++        if (mPills[i]->mButton->trySelect()) {
++            return;
++        }
++    }
++
++    if (!isAppearing && (MR::testCorePadTriggerB(WPAD_CHAN0) || MR::testCorePadTriggerPlus(WPAD_CHAN0))) {
++        MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
++        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClose));
++    }
++}
++
++void PauseMenuOptions::exeListToSlider() {
++    if (MR::isFirstStep(this)) {
++        for (s32 i = 0; i < Item_Back; i++) {
++            mPills[i]->mButton->disappear();
++        }
++    }
++
++    if (isItemHidden(0, Item_Back)) {
++        showSliderPage();
++        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvSlider));
++    }
++}
++
++void PauseMenuOptions::exeSlider() {
++    ButtonPaneController* pBack = mPills[Item_Back]->mButton;
++
++    if (pBack->mIsSelected) {
++        if (pBack->isTimingForSelectedSe()) {
++            MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
++        }
++
++        if (pBack->isDecidedWait()) {
++            setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvSliderToList));
++        }
++
++        return;
++    }
++
++    if (pBack->isPointingTrigger()) {
++        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
++    }
++
++    if (pBack->trySelect()) {
++        return;
++    }
++
++    if (MR::testCorePadTriggerB(WPAD_CHAN0) || MR::testCorePadTriggerPlus(WPAD_CHAN0)) {
++        MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
++        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvSliderToList));
++        return;
++    }
++
++    s32 level = mLevel;
++
++    if (MR::testCorePadTriggerLeft(WPAD_CHAN0)) {
++        level--;
++    } else if (MR::testCorePadTriggerRight(WPAD_CHAN0)) {
++        level++;
++    } else if (MR::testDPDMenuPadDecideTrigger()) {
++        s32 star = findPointedStar();
++
++        if (star >= 0) {
++            level = star + 1;
++        }
++    }
++
++    level = MR::clamp(level, 1, cLevelCount);
++
++    if (level != mLevel) {
++        mLevel = level;
++        setSliderLevel(mSlider, mLevel);
++        updateLevel();
++        MR::startSystemSE("SE_SY_BUTTON_CURSOR_ON");
++    }
++}
++
++void PauseMenuOptions::exeSliderToList() {
++    if (MR::isFirstStep(this)) {
++        MR::startPaneAnim(this, "Stars", "End", 0);
++        mPills[Item_Back]->mButton->forceToWait();
++    }
++
++    if (MR::isPaneAnimStopped(this, "Stars", 0)) {
++        showListPage();
++        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvList));
++    }
++}
++
++void PauseMenuOptions::exeClose() {
++    if (MR::isFirstStep(this)) {
++        MR::startPaneAnim(this, "PicStagebase", "End", 0);
++
++        for (s32 i = 0; i < Item_Count; i++) {
++            mPills[i]->mButton->disappear();
++        }
++    }
++
++    if (MR::isPaneAnimStopped(this, "PicStagebase", 0) && isItemHidden(0, Item_Count)) {
++        kill();
++    }
++}

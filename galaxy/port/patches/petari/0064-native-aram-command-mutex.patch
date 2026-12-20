@@ -1,0 +1,13 @@
+--- a/libs/JSystem/include/JSystem/JKernel/JKRAramPiece.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRAramPiece.hpp
+@@ -60,9 +60,7 @@
+     static OSMutex mMutex;
+     static JSUList< JKRAMCommand > sAramPieceCommandList;
+ 
+-    static void lock() {
+-        OSLockMutex(&mMutex);
+-    }
++    static void lock();
+     static void unlock() {
+         OSUnlockMutex(&mMutex);
+     }

@@ -1,0 +1,59 @@
+--- a/src/JSystem/J3DGraphBase/J3DShape.cpp
++++ b/src/JSystem/J3DGraphBase/J3DShape.cpp
+@@ -238,6 +238,7 @@
+     GDSetCurrent(nullptr);
+     OSEnableScheduler();
+     OSRestoreInterrupts(sInterruptFlag);
++    galaxy::compat::coalesce_j3d_shape(*this);
+ }
+ 
+ void J3DShape::loadPreDrawSetting() const {
+--- a/src/JSystem/J3DGraphBase/J3DShapeDraw.cpp
++++ b/src/JSystem/J3DGraphBase/J3DShapeDraw.cpp
+@@ -14,6 +14,7 @@
+     mDisplayListSize = commands->bytes.size();
+     mDisplayList = commands->bytes.data();
+     mNativeCommands = std::move(commands);
++    mCoalescedCommands.reset();
+ }
+ 
+ J3DShapeDraw::J3DShapeDraw(const u8* displayList, u32 displayListSize) {
+@@ -21,7 +22,15 @@
+     mDisplayListSize = displayListSize;
+ }
+ 
++void J3DShapeDraw::coalesce(u32 stride) {
++    mCoalescedCommands = galaxy::compat::coalesce_shape_commands({mDisplayList, mDisplayListSize}, stride);
++}
++
+ void J3DShapeDraw::draw() const {
++    if (mCoalescedCommands) {
++        GXCallDisplayList(mCoalescedCommands->bytes.data(), mCoalescedCommands->bytes.size());
++        return;
++    }
+     GXCallDisplayList(mDisplayList, mDisplayListSize);
+ }
+ 
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
+@@ -10,6 +10,7 @@
+     void addTexMtxIndexInDL(u32, u32, u32);
+     J3DShapeDraw(u8 const*, u32);
+     void draw() const;
++    void coalesce(u32);
+ 
+     virtual ~J3DShapeDraw();
+ 
+@@ -21,10 +22,12 @@
+     }
+     void setDisplayListSize(u32 size) {
+         mDisplayListSize = size;
++        mCoalescedCommands.reset();
+     }
+ 
+ private:
+     /* 0x04 */ u32 mDisplayListSize;
+     /* 0x08 */ void* mDisplayList;
+     std::shared_ptr<galaxy::compat::ShapeCommands> mNativeCommands;
++    std::shared_ptr<galaxy::compat::ShapeCommands> mCoalescedCommands;
+ };

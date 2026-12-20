@@ -1,0 +1,186 @@
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DGD.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DGD.hpp
+@@ -4,19 +4,15 @@
+ #include <revolution/gx.h>
+ #include <revolution/gx/GXVert.h>
+ inline void J3DGDWrite_u8(u8 data) {
+-    __GDWrite(data);
++    GDWrite_u8(data);
+ }
+ 
+ static inline void J3DGDWrite_u16(u16 data) {
+-    __GDWrite((u8)((data >> 8)));
+-    __GDWrite((u8)((data >> 0) & 0xFF));
++    GDWrite_u16(data);
+ }
+ 
+ static inline void J3DGDWrite_u32(u32 data) {
+-    __GDWrite((u8)((data >> 24) & 0xFF));
+-    __GDWrite((u8)((data >> 16) & 0xFF));
+-    __GDWrite((u8)((data >> 8) & 0xFF));
+-    __GDWrite((u8)((data >> 0) & 0xFF));
++    GDWrite_u32(data);
+ }
+ 
+ inline void J3DGDWrite_f32(f32 data) {
+@@ -24,21 +20,15 @@ inline void J3DGDWrite_f32(f32 data) {
+ }
+ 
+ static inline void J3DGDWriteBPCmd(u32 regval) {
+-    J3DGDWrite_u8(0x61);
+-    J3DGDWrite_u32(regval);
++    GDWriteBPCmd(regval);
+ }
+ 
+ inline void J3DGDWriteXFCmd(u16 addr, u32 val) {
+-    J3DGDWrite_u8(0x10);
+-    J3DGDWrite_u16(0);
+-    J3DGDWrite_u16(addr);
+-    J3DGDWrite_u32(val);
++    GDWriteXFCmd(addr, val);
+ }
+ 
+ static inline void J3DGDWriteXFCmdHdr(u16 addr, u8 len) {
+-    J3DGDWrite_u8(0x10);
+-    J3DGDWrite_u16(len - 1);
+-    J3DGDWrite_u16(addr);
++    GDWriteXFCmdHdr(addr, len);
+ }
+ 
+ inline void J3DGXCmd1f32ptr(f32* data) {
+@@ -54,9 +44,7 @@ inline void J3DGXCmd1f32(f32 data) {
+ }
+ 
+ inline void J3DGDWriteCPCmd(u8 reg, u32 value) {
+-    J3DGDWrite_u8(8);
+-    J3DGDWrite_u8(reg);
+-    J3DGDWrite_u32(value);
++    GDWriteCPCmd(reg, value);
+ }
+ 
+ void J3DGDSetGenMode(u8 texGenNum, u8 colorChanNum, u8 tevStageNum, u8 IndTexStageNum, GXCullMode cullMode);
+--- a/libs/RVL_SDK/include/revolution/gd/GDBase.h
++++ b/libs/RVL_SDK/include/revolution/gd/GDBase.h
+@@ -2,6 +2,7 @@
+ #define GDBASE_H
+ 
+ #include "revolution/types.h"
++#include <stdint.h>
+ #include <string.h>
+ 
+ #ifdef __cplusplus
+@@ -19,8 +20,8 @@ typedef struct _GDLObj {
+ 
+ typedef void (*GDOverflowCallback)(void);
+ 
+-GDLObj** galaxy_gd_current(void);
+-#define __GDCurrentDL (*galaxy_gd_current())
++extern __thread GDLObj* galaxy_gd_current;
++#define __GDCurrentDL galaxy_gd_current
+ void galaxy_gd_check(u32 size);
+ void galaxy_gd_set_offset(u32 offset);
+ 
+@@ -34,28 +35,42 @@ static inline void GDOverflowCheck(u32 size) {
+     galaxy_gd_check(size);
+ }
+ 
++// Returns the write position and moves it past `size` bytes.
++static inline u8* galaxy_gd_take(u32 size) {
++    GDLObj* list = __GDCurrentDL;
++    u8* data;
++    if (!list || (uintptr_t)list->top < (uintptr_t)list->ptr + size) {
++        GDOverflowed();
++    }
++    data = list->ptr;
++    list->ptr = data + size;
++    return data;
++}
++
++static inline void galaxy_gd_put_u16(u8* out, u16 data) {
++    const u16 word = __builtin_bswap16(data);
++    memcpy(out, &word, sizeof(word));
++}
++
++static inline void galaxy_gd_put_u32(u8* out, u32 data) {
++    const u32 word = __builtin_bswap32(data);
++    memcpy(out, &word, sizeof(word));
++}
++
+ static inline void __GDWrite(u8 data) {
+-    galaxy_gd_check(1);
+-    *__GDCurrentDL->ptr++ = data;
++    *galaxy_gd_take(1) = data;
+ }
+ 
+ static inline void GDWrite_u8(u8 data) {
+-    GDOverflowCheck(1);
+     __GDWrite(data);
+ }
+ 
+ static inline void GDWrite_u16(u16 data) {
+-    GDOverflowCheck(2);
+-    __GDWrite((u8)(data >> 8));
+-    __GDWrite((u8)(data & 0xff));
++    galaxy_gd_put_u16(galaxy_gd_take(2), data);
+ }
+ 
+ static inline void GDWrite_u32(u32 data) {
+-    GDOverflowCheck(4);
+-    __GDWrite((u8)((data >> 24) & 0xff));
+-    __GDWrite((u8)((data >> 16) & 0xff));
+-    __GDWrite((u8)((data >> 8) & 0xff));
+-    __GDWrite((u8)((data >> 0) & 0xff));
++    galaxy_gd_put_u32(galaxy_gd_take(4), data);
+ }
+ 
+ static inline void GDWrite_f32(f32 data) {
+@@ -65,8 +80,9 @@ static inline void GDWrite_f32(f32 data) {
+ }
+ 
+ static inline void GDWriteBPCmd(u32 regval) {
+-    GDWrite_u8(0x61);
+-    GDWrite_u32(regval);
++    u8* out = galaxy_gd_take(5);
++    out[0] = 0x61;
++    galaxy_gd_put_u32(out + 1, regval);
+ }
+ 
+ static inline void GDTexCoord2f32(f32 x, f32 y) {
+@@ -75,22 +91,25 @@ static inline void GDTexCoord2f32(f32 x, f32 y) {
+ }
+ 
+ static inline void GDWriteCPCmd(u8 addr, u32 val) {
+-    GDWrite_u8(8);
+-    GDWrite_u8(addr);
+-    GDWrite_u32(val);
++    u8* out = galaxy_gd_take(6);
++    out[0] = 8;
++    out[1] = addr;
++    galaxy_gd_put_u32(out + 2, val);
+ }
+ 
+-static inline void GDWriteXFCmd(u16 addr, u32 val) {
+-    GDWrite_u8(0x10);
+-    GDWrite_u16(0);
+-    GDWrite_u16(addr);
+-    GDWrite_u32(val);
++static inline void GDWriteXFCmdHdr(u16 addr, u8 len) {
++    u8* out = galaxy_gd_take(5);
++    out[0] = 0x10;
++    galaxy_gd_put_u16(out + 1, (u16)((len)-1));
++    galaxy_gd_put_u16(out + 3, addr);
+ }
+ 
+-static inline void GDWriteXFCmdHdr(u16 addr, u8 len) {
+-    GDWrite_u8(0x10);
+-    GDWrite_u16((u16)((len)-1));
+-    GDWrite_u16(addr);
++static inline void GDWriteXFCmd(u16 addr, u32 val) {
++    u8* out = galaxy_gd_take(9);
++    out[0] = 0x10;
++    galaxy_gd_put_u16(out + 1, 0);
++    galaxy_gd_put_u16(out + 3, addr);
++    galaxy_gd_put_u32(out + 5, val);
+ }
+ 
+ void GDOverflowed(void);

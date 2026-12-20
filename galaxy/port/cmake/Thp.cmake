@@ -1,0 +1,38 @@
+add_library(galaxy_thp_video STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/thp_video_decoder.cpp")
+target_link_libraries(galaxy_thp_video PUBLIC galaxy_assets petari_native_heap starlet::thp)
+if(BUILD_TESTING)
+    add_executable(galaxy_thp_video_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/thp_video_decoder_tests.cpp")
+    target_link_libraries(galaxy_thp_video_test PRIVATE galaxy_thp_video petari_scoped_new)
+    add_test(NAME galaxy_thp_video COMMAND galaxy_thp_video_test)
+    set_tests_properties(galaxy_thp_video PROPERTIES TIMEOUT 30)
+endif()
+
+add_library(galaxy_thp_resources STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/thp_resources.cpp")
+target_link_libraries(galaxy_thp_resources PUBLIC galaxy_assets petari_headers petari_native_heap starlet::thp)
+
+if(BUILD_TESTING)
+    add_executable(galaxy_thp_resources_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/thp_resources_tests.cpp")
+    target_link_libraries(galaxy_thp_resources_test PRIVATE galaxy_thp_resources)
+    add_test(NAME galaxy_thp_resources COMMAND galaxy_thp_resources_test)
+    # Petari's own decoder, compiled for this comparison only.
+    add_executable(galaxy_thp_audio_equivalence_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/thp_audio_equivalence_tests.cpp"
+        "${PETARI_SOURCE_DIR}/src/RVL_SDK/thp/THPAudio.c")
+    target_link_libraries(galaxy_thp_audio_equivalence_test PRIVATE petari_headers starlet::thp)
+    set_property(TARGET galaxy_thp_audio_equivalence_test PROPERTY C_STANDARD 11)
+    add_test(NAME galaxy_thp_audio_equivalence COMMAND galaxy_thp_audio_equivalence_test)
+endif()
+
+add_library(galaxy_thp_draw STATIC "${PETARI_SOURCE_DIR}/src/Game/Screen/THPDraw.c")
+target_link_libraries(galaxy_thp_draw PUBLIC galaxy_native_gx_sdk petari_native_math petari_native_gx_startup)
+set_property(TARGET galaxy_thp_draw PROPERTY C_STANDARD 11)
+
+if(BUILD_TESTING)
+    add_executable(galaxy_thp_draw_test "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/thp_draw_tests.cpp")
+    target_link_libraries(galaxy_thp_draw_test PRIVATE galaxy_thp_draw starlet::gx)
+    if(APPLE)
+        target_link_options(galaxy_thp_draw_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(galaxy_thp_draw_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME galaxy_thp_draw COMMAND galaxy_thp_draw_test)
+endif()

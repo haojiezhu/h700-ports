@@ -1,0 +1,1020 @@
+diff --git a/libs/MSL_C++/include/functional.hpp b/libs/MSL_C++/include/functional.hpp
+--- a/libs/MSL_C++/include/functional.hpp
++++ b/libs/MSL_C++/include/functional.hpp
+@@ -3,7 +3,11 @@
+ 
+ #include <Inline.hpp>
+ 
++#ifdef __MWERKS__
+ namespace std {
++#else
++namespace galaxy::compat {
++#endif
+     template < class Arg, class Result >
+     struct unary_function {
+         typedef Arg argument_type;
+@@ -231,6 +235,6 @@
+         return pointer_to_binary_function< Arg1, Arg2, Result >(pFunction);
+     }
+ 
+-}  // namespace std
++}
+ 
+ #endif  // FUNCTIONAL_H
+diff --git a/src/Game/AreaObj/AreaObj.cpp b/src/Game/AreaObj/AreaObj.cpp
+--- a/src/Game/AreaObj/AreaObj.cpp
++++ b/src/Game/AreaObj/AreaObj.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/AreaObj/AreaObj.hpp"
+ #include "Game/AreaObj/AreaForm.hpp"
+ #include "Game/AreaObj/AreaObjFollower.hpp"
+@@ -113,7 +114,7 @@
+     AreaObj* const* End = mArray.end();
+     AreaObj* const* p = std::rfind_if(
+         End - 1, Begin - 1,
+-        std::binder2nd< std::const_mem_fun1_t< bool, AreaObj, const TVec3f& >, const TVec3f& >(std::mem_func(&AreaObj::isInVolume), rVec));
++        galaxy::compat::binder2nd< galaxy::compat::const_mem_fun1_t< bool, AreaObj, const TVec3f& >, const TVec3f& >(galaxy::compat::mem_func(&AreaObj::isInVolume), rVec));
+ 
+     p = (p == Begin - 1 ? End : p);
+ 
+diff --git a/src/Game/AreaObj/AreaObjContainer.cpp b/src/Game/AreaObj/AreaObjContainer.cpp
+--- a/src/Game/AreaObj/AreaObjContainer.cpp
++++ b/src/Game/AreaObj/AreaObjContainer.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/AreaObj/AreaObjContainer.hpp"
+ #include "Game/AreaObj/AreaObj.hpp"
+ #include "Game/AreaObj/CubeCamera.hpp"
+@@ -11,7 +12,7 @@
+ #include <cstring>
+ 
+ namespace {
+-    struct IsManagerName : std::binary_function< AreaObjMgr*, const char*, bool > {
++    struct IsManagerName : galaxy::compat::binary_function< AreaObjMgr*, const char*, bool > {
+         bool operator()(const AreaObjMgr* pManager, const char* pName) const {
+             const char* pMatch = strstr(pName, pManager->mName);
+             return pMatch != nullptr && pMatch == pName;
+@@ -378,7 +379,7 @@
+ }
+ 
+ AreaObjMgr* AreaObjContainer::getManager(const char* pName) const {
+-    return *std::find_if(mManagerArray, mManagerArray + mNumManagers, std::binder2nd< IsManagerName, const char* >(IsManagerName(), pName));
++    return *std::find_if(mManagerArray, mManagerArray + mNumManagers, galaxy::compat::binder2nd< IsManagerName, const char* >(IsManagerName(), pName));
+ }
+ 
+ AreaObj* AreaObjContainer::getAreaObj(const char* pName, const TVec3f& rVec) const {
+diff --git a/src/Game/Demo/DemoExecutor.cpp b/src/Game/Demo/DemoExecutor.cpp
+--- a/src/Game/Demo/DemoExecutor.cpp
++++ b/src/Game/Demo/DemoExecutor.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Demo/DemoExecutor.hpp"
+ #include "Game/Demo/DemoActionKeeper.hpp"
+ #include "Game/Demo/DemoCameraKeeper.hpp"
+@@ -65,10 +66,10 @@
+             mPlayerKeeper->update();
+             mCameraKeeper->update();
+             mActionKeeper->update();
+-            std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), std::mem_func(&DemoSheetKeeperBase::update));
++            std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), galaxy::compat::mem_func(&DemoSheetKeeperBase::update));
+         }
+ 
+-        std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), std::mem_func(&DemoTalkAnimCtrl::updateDemo));
++        std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), galaxy::compat::mem_func(&DemoTalkAnimCtrl::updateDemo));
+     }
+ }
+ 
+@@ -79,9 +80,9 @@
+ 
+     mTimeKeeper->start();
+     mCameraKeeper->start();
+-    std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), std::mem_func(&DemoSheetKeeperBase::start));
++    std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), galaxy::compat::mem_func(&DemoSheetKeeperBase::start));
+ 
+-    std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), std::mem_func(&DemoTalkAnimCtrl::startDemo));
++    std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), galaxy::compat::mem_func(&DemoTalkAnimCtrl::startDemo));
+ 
+     mActor.clear();
+ 
+@@ -102,8 +103,8 @@
+ 
+ void DemoExecutor::startPart(NameObj* pParam1, const char* pParam2, const char* pParam3, s32 param4) {
+     std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, DemoTalkAnimCtrl, const char* >, const char* >(
+-                      std::mem_func(&DemoTalkAnimCtrl::setupStartDemoPart), pParam3));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, DemoTalkAnimCtrl, const char* >, const char* >(
++                      galaxy::compat::mem_func(&DemoTalkAnimCtrl::setupStartDemoPart), pParam3));
+     start(pParam1, pParam2, param4);
+     mTimeKeeper->setStartPart(pParam3);
+ }
+@@ -118,8 +119,8 @@
+ 
+ void DemoExecutor::startDemoSystemPart(const char* pParam1, s32 param2) {
+     std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, DemoTalkAnimCtrl, const char* >, const char* >(
+-                      std::mem_func(&DemoTalkAnimCtrl::setupStartDemoPart), pParam1));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, DemoTalkAnimCtrl, const char* >, const char* >(
++                      galaxy::compat::mem_func(&DemoTalkAnimCtrl::setupStartDemoPart), pParam1));
+ 
+     switch (param2) {
+     case 1:
+@@ -143,8 +144,8 @@
+ 
+ bool DemoExecutor::tryStartDemoSystemPart(const char* pParam1, s32 param2) {
+     std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, DemoTalkAnimCtrl, const char* >, const char* >(
+-                      std::mem_func(&DemoTalkAnimCtrl::setupStartDemoPart), pParam1));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, DemoTalkAnimCtrl, const char* >, const char* >(
++                      galaxy::compat::mem_func(&DemoTalkAnimCtrl::setupStartDemoPart), pParam1));
+ 
+     bool result = false;
+ 
+@@ -217,7 +218,7 @@
+     mTimeKeeper->end();
+     mSubPartKeeper->end();
+     mCameraKeeper->end();
+-    std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), std::mem_func(&DemoSheetKeeperBase::end));
++    std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), galaxy::compat::mem_func(&DemoSheetKeeperBase::end));
+ 
+     switch (_4C) {
+     case 1:
+@@ -236,7 +237,7 @@
+     _48 = nullptr;
+     _4C = -1;
+ 
+-    std::for_each(mActor.begin(), mActor.end(), std::ptr_fun(MR::validateClipping));
++    std::for_each(mActor.begin(), mActor.end(), galaxy::compat::ptr_fun(MR::validateClipping));
+ 
+     mActor.clear();
+ }
+diff --git a/src/Game/Effect/MultiEmitter.cpp b/src/Game/Effect/MultiEmitter.cpp
+--- a/src/Game/Effect/MultiEmitter.cpp
++++ b/src/Game/Effect/MultiEmitter.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Effect/MultiEmitter.hpp"
+ #include "Game/Effect/EffectSystem.hpp"
+ #include "Game/Effect/EffectSystemUtil.hpp"
+@@ -55,13 +56,13 @@
+     }
+ 
+     std::for_each(mChildren.begin(), mChildren.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, MultiEmitter, MultiEmitterCallBackBase* >, MultiEmitterCallBackBase* >(
+-                      std::mem_func(&MultiEmitter::createEmitterWithCallBack), pCallBackBase));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, MultiEmitter, MultiEmitterCallBackBase* >, MultiEmitterCallBackBase* >(
++                      galaxy::compat::mem_func(&MultiEmitter::createEmitterWithCallBack), pCallBackBase));
+ }
+ 
+ void MultiEmitter::deleteEmitter() {
+-    std::for_each_array(mEmitters.begin(), mEmitters.end(), std::mem_func(&SingleEmitter::deleteEmitter));
+-    std::for_each(mChildren.begin(), mChildren.end(), std::mem_func(&MultiEmitter::deleteEmitter));
++    galaxy::compat::for_each_array(mEmitters.begin(), mEmitters.end(), galaxy::compat::mem_func(&SingleEmitter::deleteEmitter));
++    std::for_each(mChildren.begin(), mChildren.end(), galaxy::compat::mem_func(&MultiEmitter::deleteEmitter));
+ }
+ 
+ void MultiEmitter::forceDeleteEmitter() {
+@@ -69,7 +70,7 @@
+         MR::getEffectSystem()->forceDeleteSingleEmitter(pEmitter);
+     }
+ 
+-    std::for_each(mChildren.begin(), mChildren.end(), std::mem_func(&MultiEmitter::forceDeleteEmitter));
++    std::for_each(mChildren.begin(), mChildren.end(), galaxy::compat::mem_func(&MultiEmitter::forceDeleteEmitter));
+ }
+ 
+ void MultiEmitter::forceDelete(EffectSystem* pSystem) {
+@@ -79,7 +80,7 @@
+ 
+     std::for_each(
+         mChildren.begin(), mChildren.end(),
+-        std::binder2nd< std::mem_fun1_t< void, MultiEmitter, EffectSystem* >, EffectSystem* >(std::mem_func(&MultiEmitter::forceDelete), pSystem));
++        galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, MultiEmitter, EffectSystem* >, EffectSystem* >(galaxy::compat::mem_func(&MultiEmitter::forceDelete), pSystem));
+ }
+ 
+ void MultiEmitter::deleteForeverEmitter() {
+@@ -89,7 +90,7 @@
+         }
+     }
+ 
+-    std::for_each(mChildren.begin(), mChildren.end(), std::mem_func(&MultiEmitter::deleteForeverEmitter));
++    std::for_each(mChildren.begin(), mChildren.end(), galaxy::compat::mem_func(&MultiEmitter::deleteForeverEmitter));
+ }
+ 
+ void MultiEmitter::playCalcAndDeleteForeverEmitter() {
+@@ -163,9 +164,9 @@
+ }
+ 
+ void MultiEmitter::scanParticleEmitter(EffectSystem* pSystem) {
+-    std::for_each_array(mEmitters.begin(), mEmitters.end(),
+-                        std::binder2nd< std::mem_fun1_t< void, SingleEmitter, EffectSystem* >, EffectSystem* >(
+-                            std::mem_func(&SingleEmitter::scanParticleEmitter), pSystem));
++    galaxy::compat::for_each_array(mEmitters.begin(), mEmitters.end(),
++                        galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, SingleEmitter, EffectSystem* >, EffectSystem* >(
++                            galaxy::compat::mem_func(&SingleEmitter::scanParticleEmitter), pSystem));
+ }
+ 
+ void MultiEmitter::forceFollowOn() {
+@@ -240,9 +241,9 @@
+ }
+ 
+ void MultiEmitter::setDrawOrder(s32 index) {
+-    std::for_each_array(
++    galaxy::compat::for_each_array(
+         mEmitters.begin(), mEmitters.end(),
+-        std::binder2nd< std::mem_fun1_t< void, SingleEmitter, u8 >, u8 >(std::mem_func(&SingleEmitter::setGroupID), static_cast< u8 >(index)));
++        galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, SingleEmitter, u8 >, u8 >(galaxy::compat::mem_func(&SingleEmitter::setGroupID), static_cast< u8 >(index)));
+ }
+ 
+ void MultiEmitter::addChildEmitter(MultiEmitter* pChild) {
+diff --git a/src/Game/Effect/ParticleEmitterHolder.cpp b/src/Game/Effect/ParticleEmitterHolder.cpp
+--- a/src/Game/Effect/ParticleEmitterHolder.cpp
++++ b/src/Game/Effect/ParticleEmitterHolder.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Effect/ParticleEmitterHolder.hpp"
+ #include "Game/Effect/EffectSystem.hpp"
+ #include "Game/Effect/EffectSystemUtil.hpp"
+@@ -71,7 +72,7 @@
+ }
+ 
+ ParticleEmitter* ParticleEmitterHolder::findAvailableParticleEmitter() {
+-    ParticleEmitter* res = std::find_if_array(mEmitters.begin(), mEmitters.end(), std::not1(std::mem_func(&ParticleEmitter::isValid)));
++    ParticleEmitter* res = galaxy::compat::find_if_array(mEmitters.begin(), mEmitters.end(), galaxy::compat::not1(galaxy::compat::mem_func(&ParticleEmitter::isValid)));
+     if (res == mEmitters.end()) {
+         return nullptr;
+     }
+diff --git a/src/Game/Enemy/CannonShellBase.cpp b/src/Game/Enemy/CannonShellBase.cpp
+--- a/src/Game/Enemy/CannonShellBase.cpp
++++ b/src/Game/Enemy/CannonShellBase.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Enemy/CannonShellBase.hpp"
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include <algorithm>
+@@ -11,7 +12,7 @@
+ }
+ 
+ CannonShellBase* CannonShellHolder::getValidShell() const {
+-    CannonShellBase* const* found = std::find_if(mShells.begin(), mShells.end(), std::ptr_fun(&MR::isDead));
++    CannonShellBase* const* found = std::find_if(mShells.begin(), mShells.end(), galaxy::compat::ptr_fun(&MR::isDead));
+ 
+     if (found != mShells.end()) {
+         return *found;
+diff --git a/src/Game/Enemy/KoopaJrShip.cpp b/src/Game/Enemy/KoopaJrShip.cpp
+--- a/src/Game/Enemy/KoopaJrShip.cpp
++++ b/src/Game/Enemy/KoopaJrShip.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Enemy/KoopaJrShip.hpp"
+ #include "Game/Enemy/HomingKiller.hpp"
+ #include "Game/Enemy/Kameck.hpp"
+@@ -388,11 +389,11 @@
+ }
+ 
+ bool KoopaJrShip::isExistActiveKiller() const {
+-    return std::find_if(mKillers.begin(), mKillers.end(), std::not1(std::ptr_fun(&MR::isDead))) != mKillers.end();
++    return std::find_if(mKillers.begin(), mKillers.end(), galaxy::compat::not1(galaxy::compat::ptr_fun(&MR::isDead))) != mKillers.end();
+ }
+ 
+ bool KoopaJrShip::isExistActiveKameck() const {
+-    return std::find_if(mKamecks.begin(), mKamecks.end(), std::not1(std::ptr_fun(&MR::isDead))) != mKamecks.end();
++    return std::find_if(mKamecks.begin(), mKamecks.end(), galaxy::compat::not1(galaxy::compat::ptr_fun(&MR::isDead))) != mKamecks.end();
+ }
+ 
+ void KoopaJrShip::shootMainShells() {
+@@ -769,7 +770,7 @@
+         }
+ 
+         mKamecks[0]->makeActorDeadForce();
+-        std::for_each(mKillers.begin(), mKillers.end(), std::mem_func(&HomingKiller::makeActorDead));
++        std::for_each(mKillers.begin(), mKillers.end(), galaxy::compat::mem_func(&HomingKiller::makeActorDead));
+     }
+ 
+     MR::startLevelSound(this, "SE_BM_LV_KOOPAJR_SHIP_3RD_DEMO");
+diff --git a/src/Game/LiveActor/DisplayListMaker.cpp b/src/Game/LiveActor/DisplayListMaker.cpp
+--- a/src/Game/LiveActor/DisplayListMaker.cpp
++++ b/src/Game/LiveActor/DisplayListMaker.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/LiveActor/DisplayListMaker.hpp"
+ #include "Game/Animation/MaterialAnmBuffer.hpp"
+ #include "Game/LiveActor/MaterialCtrl.hpp"
+@@ -23,7 +24,7 @@
+ }
+ 
+ void DisplayListMaker::update() {
+-    std::for_each(mMaterialCtrl.begin(), mMaterialCtrl.end(), std::mem_fun(&MaterialCtrl::update));
++    std::for_each(mMaterialCtrl.begin(), mMaterialCtrl.end(), galaxy::compat::mem_fun(&MaterialCtrl::update));
+ }
+ 
+ void DisplayListMaker::diff() {
+diff --git a/src/Game/LiveActor/EffectKeeper.cpp b/src/Game/LiveActor/EffectKeeper.cpp
+--- a/src/Game/LiveActor/EffectKeeper.cpp
++++ b/src/Game/LiveActor/EffectKeeper.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/LiveActor/EffectKeeper.hpp"
+ #include "Game/Effect/AutoEffectInfo.hpp"
+ #include "Game/Effect/EffectSystemUtil.hpp"
+@@ -149,11 +150,11 @@
+ }
+ 
+ void EffectKeeper::deleteEmitterAll() {
+-    std::for_each(_C.begin(), _C.end(), std::mem_func(&MultiEmitter::deleteEmitter));
++    std::for_each(_C.begin(), _C.end(), galaxy::compat::mem_func(&MultiEmitter::deleteEmitter));
+ }
+ 
+ void EffectKeeper::forceDeleteEmitterAll() {
+-    std::for_each(_C.begin(), _C.end(), std::mem_func(&MultiEmitter::forceDeleteEmitter));
++    std::for_each(_C.begin(), _C.end(), galaxy::compat::mem_func(&MultiEmitter::forceDeleteEmitter));
+ }
+ 
+ MultiEmitter* EffectKeeper::getEmitter(const char* pParam1) const {
+@@ -285,15 +286,15 @@
+ }
+ 
+ void EffectKeeper::stopEmitterOnClipped() {
+-    std::for_each(_C.begin(), _C.end(), std::mem_func(&MultiEmitter::stopEmitterOnClipped));
++    std::for_each(_C.begin(), _C.end(), galaxy::compat::mem_func(&MultiEmitter::stopEmitterOnClipped));
+ }
+ 
+ void EffectKeeper::playEmitterOffClipped() {
+-    std::for_each(_C.begin(), _C.end(), std::mem_func(&MultiEmitter::playEmitterOffClipped));
++    std::for_each(_C.begin(), _C.end(), galaxy::compat::mem_func(&MultiEmitter::playEmitterOffClipped));
+ }
+ 
+ void EffectKeeper::clear() {
+-    std::for_each(_C.begin(), _C.end(), std::mem_func(&MultiEmitter::playCalcAndDeleteForeverEmitter));
++    std::for_each(_C.begin(), _C.end(), galaxy::compat::mem_func(&MultiEmitter::playCalcAndDeleteForeverEmitter));
+ }
+ 
+ void EffectKeeper::changeBck() {
+@@ -304,12 +305,12 @@
+ 
+ void EffectKeeper::onDraw() {
+     std::for_each(_C.begin(), _C.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, MultiEmitter, s32 >, s32 >(std::mem_func(&MultiEmitter::playDrawParticle), -1));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, MultiEmitter, s32 >, s32 >(galaxy::compat::mem_func(&MultiEmitter::playDrawParticle), -1));
+ }
+ 
+ void EffectKeeper::offDraw() {
+     std::for_each(_C.begin(), _C.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, MultiEmitter, s32 >, s32 >(std::mem_func(&MultiEmitter::stopDrawParticle), -1));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, MultiEmitter, s32 >, s32 >(galaxy::compat::mem_func(&MultiEmitter::stopDrawParticle), -1));
+ }
+ 
+ void EffectKeeper::enableSort() {
+diff --git a/src/Game/LiveActor/IKJointCtrl.cpp b/src/Game/LiveActor/IKJointCtrl.cpp
+--- a/src/Game/LiveActor/IKJointCtrl.cpp
++++ b/src/Game/LiveActor/IKJointCtrl.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/LiveActor/IKJointCtrl.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+ #include "Game/Util.hpp"
+@@ -109,7 +110,7 @@
+ 
+ void IKJointCtrlHolder::startUpdate() {
+     _10 = false;
+-    std::for_each(mControls, mControls + _8, std::mem_fun(&IKJointCtrl::disableCallBack));
++    std::for_each(mControls, mControls + _8, galaxy::compat::mem_fun(&IKJointCtrl::disableCallBack));
+ }
+ 
+ void IKJointCtrlHolder::setEndPosition(const char* pName, const TVec3f& rPos, f32 a3) {
+@@ -121,17 +122,17 @@
+ }
+ 
+ void IKJointCtrlHolder::endUpdate() {
+-    std::for_each(mControls, mControls + _8, std::mem_fun(&IKJointCtrl::enableCallBack));
++    std::for_each(mControls, mControls + _8, galaxy::compat::mem_fun(&IKJointCtrl::enableCallBack));
+     _10 = true;
+ }
+ 
+ void IKJointCtrlHolder::endCtrlAll() {
+-    std::for_each(mControls, mControls + _8, std::mem_fun(&IKJointCtrl::endCtrl));
++    std::for_each(mControls, mControls + _8, galaxy::compat::mem_fun(&IKJointCtrl::endCtrl));
+ }
+ 
+ void IKJointCtrlHolder::setCallBackFunction() {
+     if (_10) {
+-        std::for_each(mControls, mControls + _8, std::mem_fun(&IKJointCtrl::setCallBackFunction));
++        std::for_each(mControls, mControls + _8, galaxy::compat::mem_fun(&IKJointCtrl::setCallBackFunction));
+     }
+ }
+ 
+diff --git a/src/Game/LiveActor/LiveActorGroupArray.cpp b/src/Game/LiveActor/LiveActorGroupArray.cpp
+--- a/src/Game/LiveActor/LiveActorGroupArray.cpp
++++ b/src/Game/LiveActor/LiveActorGroupArray.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/LiveActor/LiveActorGroupArray.hpp"
+ #include "Game/LiveActor/HitSensor.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+@@ -11,13 +12,13 @@
+ #include <cstring>
+ 
+ namespace {
+-    struct HasActor : std::binary_function< const MsgSharedGroup*, const LiveActor*, bool > {
++    struct HasActor : galaxy::compat::binary_function< const MsgSharedGroup*, const LiveActor*, bool > {
+         bool operator()(const MsgSharedGroup* pGroup, const LiveActor* pActor) const {
+             return pGroup->hasActor(pActor);
+         }
+     };
+ 
+-    struct HasGroupId : std::binary_function< const MsgSharedGroup*, const JMapIdInfo&, bool > {
++    struct HasGroupId : galaxy::compat::binary_function< const MsgSharedGroup*, const JMapIdInfo&, bool > {
+         bool operator()(const MsgSharedGroup* pGroup, const JMapIdInfo& rIdInfo) const {
+             return *pGroup->mIdInfo == rIdInfo;
+         }
+@@ -84,8 +85,8 @@
+ }
+ 
+ namespace {
+-    std::binder2nd< HasGroupId, const JMapIdInfo& > makeGroupIdPredicate(const JMapIdInfo& rIdInfo) {
+-        return std::binder2nd< HasGroupId, const JMapIdInfo& >(HasGroupId(), rIdInfo);
++    galaxy::compat::binder2nd< HasGroupId, const JMapIdInfo& > makeGroupIdPredicate(const JMapIdInfo& rIdInfo) {
++        return galaxy::compat::binder2nd< HasGroupId, const JMapIdInfo& >(HasGroupId(), rIdInfo);
+     }
+ };  // namespace
+ 
+@@ -100,7 +101,7 @@
+ }
+ 
+ LiveActorGroup* LiveActorGroupArray::findGroup(const LiveActor* pActor) const {
+-    MsgSharedGroup* const* it = std::find_if(mGroups.begin(), mGroups.end(), std::binder2nd< HasActor, const LiveActor* >(HasActor(), pActor));
++    MsgSharedGroup* const* it = std::find_if(mGroups.begin(), mGroups.end(), galaxy::compat::binder2nd< HasActor, const LiveActor* >(HasActor(), pActor));
+ 
+     if (it != mGroups.end()) {
+         return *it;
+diff --git a/src/Game/Map/RaceManager.cpp b/src/Game/Map/RaceManager.cpp
+--- a/src/Game/Map/RaceManager.cpp
++++ b/src/Game/Map/RaceManager.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Map/RaceManager.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Map/RaceRail.hpp"
+@@ -199,7 +200,7 @@
+ }
+ 
+ void RaceManager::exePrep() {
+-    std::for_each(&mRacer[0], &mRacer[mRacerNum], std::mem_func(&AbstractRacer::initRacer));
++    std::for_each(&mRacer[0], &mRacer[mRacerNum], galaxy::compat::mem_func(&AbstractRacer::initRacer));
+ 
+     if (isNerve(GET_NERVE(RaceManager, RaceManagerNrvPrepWipe))) {
+         setNerve(GET_NERVE(RaceManager, RaceManagerNrvPreWipeOut));
+@@ -263,7 +264,7 @@
+     } else {
+         MR::onPlayerControl(true);
+         MR::endDemo(this, "レース");
+-        std::for_each(&mRacer[0], &mRacer[mRacerNum], std::mem_func(&AbstractRacer::exitRacer));
++        std::for_each(&mRacer[0], &mRacer[mRacerNum], galaxy::compat::mem_func(&AbstractRacer::exitRacer));
+         setNerve(GET_NERVE(RaceManager, RaceManagerNrvWait));
+     }
+ }
+@@ -419,7 +420,7 @@
+         }
+     }
+ 
+-    std::for_each(&mAudience[0], &mAudience[mAudienceNum], std::mem_func(&AbstractAudience::prepAudience));
++    std::for_each(&mAudience[0], &mAudience[mAudienceNum], galaxy::compat::mem_func(&AbstractAudience::prepAudience));
+ }
+ 
+ void RaceManager::startRace() {
+@@ -427,7 +428,7 @@
+         MR::sendSimpleMsgToActor(ACTMES_RACE_START, MR::getCurrentRushActor());
+     }
+ 
+-    std::for_each(&mRacer[0], &mRacer[mRacerNum], std::mem_func(&AbstractRacer::startRacer));
++    std::for_each(&mRacer[0], &mRacer[mRacerNum], galaxy::compat::mem_func(&AbstractRacer::startRacer));
+     MR::endStarPointerMode(this);
+     MR::endDemo(this, "レース");
+     MR::onPlayerControl(true);
+@@ -438,7 +439,7 @@
+         MR::sendSimpleMsgToActor(ACTMES_RACE_GOAL, MR::getCurrentRushActor());
+     }
+ 
+-    std::for_each(&mRacer[mRank], &mRacer[mRacerNum], std::mem_func(&AbstractRacer::loseRacer));
++    std::for_each(&mRacer[mRank], &mRacer[mRacerNum], galaxy::compat::mem_func(&AbstractRacer::loseRacer));
+ }
+ 
+ void RaceManager::resetRace() {
+@@ -456,7 +457,7 @@
+         }
+     }
+ 
+-    std::for_each(&mAudience[0], &mAudience[mAudienceNum], std::mem_func(&AbstractAudience::resetAudience));
++    std::for_each(&mAudience[0], &mAudience[mAudienceNum], galaxy::compat::mem_func(&AbstractAudience::resetAudience));
+     mLayout->kill();
+ }
+ 
+diff --git a/src/Game/Map/SleepControllerHolder.cpp b/src/Game/Map/SleepControllerHolder.cpp
+--- a/src/Game/Map/SleepControllerHolder.cpp
++++ b/src/Game/Map/SleepControllerHolder.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Map/SleepControllerHolder.hpp"
+ #include "Game/AreaObj/AreaObj.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+@@ -19,7 +20,7 @@
+ }
+ 
+ void SleepControllerHolder::movement() {
+-    std::for_each(mSleepControl.begin(), mSleepControl.end(), std::mem_func(&SleepController::update));
++    std::for_each(mSleepControl.begin(), mSleepControl.end(), galaxy::compat::mem_func(&SleepController::update));
+ }
+ 
+ void SleepControllerHolder::add(NameObj* pObj, const JMapInfoIter& rIter, SwitchEventListener* pListener) {
+@@ -29,7 +30,7 @@
+ }
+ 
+ void SleepControllerHolder::initSync() {
+-    std::for_each(mSleepControl.begin(), mSleepControl.end(), std::mem_func(&SleepController::initSync));
++    std::for_each(mSleepControl.begin(), mSleepControl.end(), galaxy::compat::mem_func(&SleepController::initSync));
+ }
+ 
+ namespace SleepControlFunc {
+diff --git a/src/Game/Map/SwitchWatcherHolder.cpp b/src/Game/Map/SwitchWatcherHolder.cpp
+--- a/src/Game/Map/SwitchWatcherHolder.cpp
++++ b/src/Game/Map/SwitchWatcherHolder.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Map/SwitchWatcherHolder.hpp"
+ #include "Game/Map/ActorAppearSwitchListener.hpp"
+ #include "Game/Map/StageSwitch.hpp"
+@@ -14,7 +15,7 @@
+ void SwitchWatcherHolder::movement() {
+     // not quite sure what is going on here
+     // but it seems to just call movement on all watchers
+-    std::for_each(mSwitchWatcher.begin(), mSwitchWatcher.end(), std::mem_func(&SwitchWatcher::movement));
++    std::for_each(mSwitchWatcher.begin(), mSwitchWatcher.end(), galaxy::compat::mem_func(&SwitchWatcher::movement));
+ }
+ 
+ void SwitchWatcherHolder::joinSwitchEventListenerA(const StageSwitchCtrl* pCtrl, SwitchEventListener* pListener) {
+diff --git a/src/Game/MapObj/ElectricBall.cpp b/src/Game/MapObj/ElectricBall.cpp
+--- a/src/Game/MapObj/ElectricBall.cpp
++++ b/src/Game/MapObj/ElectricBall.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/MapObj/ElectricBall.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+@@ -90,8 +91,8 @@
+ 
+ void ElectricBall::initAfterPlacement() {
+     std::for_each(mBalls.begin(), mBalls.end(),
+-                  std::binder2nd< std::mem_fun1_ref_t< void, Ball, const TPos3f& >, const TPos3f& >(
+-                      std::mem_fun1_ref_t< void, Ball, const TPos3f& >(&Ball::updatePosition), mBaseMtx));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_ref_t< void, Ball, const TPos3f& >, const TPos3f& >(
++                      galaxy::compat::mem_fun1_ref_t< void, Ball, const TPos3f& >(&Ball::updatePosition), mBaseMtx));
+ 
+     Ball* ball = getNearestBall();
+     mClosestBallPos.set(ball->mHost->mPosition);
+@@ -114,8 +115,8 @@
+         mBaseMtx.setTrans(mPosition);
+ 
+         std::for_each(mBalls.begin(), mBalls.end(),
+-                      std::binder2nd< std::mem_fun1_ref_t< void, Ball, const TPos3f& >, const TPos3f& >(
+-                          std::mem_fun1_ref_t< void, Ball, const TPos3f& >(&Ball::updatePosition), mBaseMtx));
++                      galaxy::compat::binder2nd< galaxy::compat::mem_fun1_ref_t< void, Ball, const TPos3f& >, const TPos3f& >(
++                          galaxy::compat::mem_fun1_ref_t< void, Ball, const TPos3f& >(&Ball::updatePosition), mBaseMtx));
+ 
+         MR::startLevelSound(this, "SE_OJ_LV_BIRIKYU_MOVE");
+     }
+@@ -147,8 +148,8 @@
+ 
+     mBalls.init(arg0);
+ 
+-    std::for_each_array(mBalls.begin(), mBalls.end(),
+-                        std::binder2nd< std::mem_fun1_t< void, Ball, LiveActor* >, LiveActor* >(std::mem_func(&Ball::init), this));
++    galaxy::compat::for_each_array(mBalls.begin(), mBalls.end(),
++                        galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, Ball, LiveActor* >, LiveActor* >(galaxy::compat::mem_func(&Ball::init), this));
+ 
+     TVec3f vec(mRadius, 0.0f, 0.0f);
+     f32 f1 = TWO_PI / mBalls.size();
+@@ -180,7 +181,7 @@
+         mRailMover->start();
+     }
+ 
+-    std::for_each_array(mBalls.begin(), mBalls.end(), std::mem_func(&Ball::activate));
++    galaxy::compat::for_each_array(mBalls.begin(), mBalls.end(), galaxy::compat::mem_func(&Ball::activate));
+ 
+     setNerve(GET_NERVE(ElectricBall, HostTypeMove));
+ }
+diff --git a/src/Game/MapObj/GeneralMapParts.cpp b/src/Game/MapObj/GeneralMapParts.cpp
+--- a/src/Game/MapObj/GeneralMapParts.cpp
++++ b/src/Game/MapObj/GeneralMapParts.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/MapObj/GeneralMapParts.hpp"
+ #include "Game/LiveActor/LiveActorGroup.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+@@ -79,7 +80,7 @@
+ }
+ 
+ void GeneralMapParts::kill() {
+-    std::for_each(mFunctionArray.begin(), mFunctionArray.end(), std::mem_fun(&MapPartsFunction::end));
++    std::for_each(mFunctionArray.begin(), mFunctionArray.end(), galaxy::compat::mem_fun(&MapPartsFunction::end));
+     LiveActor::kill();
+ }
+ 
+@@ -317,7 +318,7 @@
+ 
+ void GeneralMapParts::broadcastMsgToAllFunctions(u32 msg) {
+     std::for_each(mFunctionArray.begin(), mFunctionArray.end(),
+-                  std::binder2nd< std::mem_fun1_t< bool, MapPartsFunction, u32 >, u32 >(std::mem_func(&MapPartsFunction::receiveMsg), msg));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< bool, MapPartsFunction, u32 >, u32 >(galaxy::compat::mem_func(&MapPartsFunction::receiveMsg), msg));
+ }
+ 
+ bool GeneralMapParts::isFixed() const {
+diff --git a/src/Game/MapObj/MapPartsRailGuideDrawer.cpp b/src/Game/MapObj/MapPartsRailGuideDrawer.cpp
+--- a/src/Game/MapObj/MapPartsRailGuideDrawer.cpp
++++ b/src/Game/MapObj/MapPartsRailGuideDrawer.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/MapObj/MapPartsRailGuideDrawer.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/MapObj/MapPartsRailGuidePoint.hpp"
+@@ -59,11 +60,11 @@
+ }
+ 
+ void MapPartsRailGuideDrawer::show() {
+-    std::for_each(mGuidePoints.begin(), mGuidePoints.end(), std::mem_fun(&LiveActor::appear));
++    std::for_each(mGuidePoints.begin(), mGuidePoints.end(), galaxy::compat::mem_fun(&LiveActor::appear));
+ }
+ 
+ void MapPartsRailGuideDrawer::hide() {
+-    std::for_each(mGuidePoints.begin(), mGuidePoints.end(), std::mem_fun(&LiveActor::kill));
++    std::for_each(mGuidePoints.begin(), mGuidePoints.end(), galaxy::compat::mem_fun(&LiveActor::kill));
+ }
+ 
+ void MapPartsRailGuideDrawer::initGuidePoints(const JMapInfoIter& rIter) {
+diff --git a/src/Game/NameObj/NameObjHolder.cpp b/src/Game/NameObj/NameObjHolder.cpp
+--- a/src/Game/NameObj/NameObjHolder.cpp
++++ b/src/Game/NameObj/NameObjHolder.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/NameObj/NameObjHolder.hpp"
+ #include "Game/NameObj/NameObj.hpp"
+ #include "Game/Util/HashUtil.hpp"
+@@ -44,7 +45,7 @@
+ }
+ 
+ void NameObjHolder::callMethodAllObj(NameObjMethod pMethod) {
+-    std::for_each(mObjArray.begin(), mObjArray.end(), std::mem_fun(pMethod));
++    std::for_each(mObjArray.begin(), mObjArray.end(), galaxy::compat::mem_fun(pMethod));
+ }
+ 
+ void NameObjHolder::clearArray() {
+diff --git a/src/Game/Scene/MultiSceneEffectKeeper.cpp b/src/Game/Scene/MultiSceneEffectKeeper.cpp
+--- a/src/Game/Scene/MultiSceneEffectKeeper.cpp
++++ b/src/Game/Scene/MultiSceneEffectKeeper.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Scene/MultiSceneEffectKeeper.hpp"
+ #include "Game/Effect/EffectSystemUtil.hpp"
+ #include "Game/Effect/MultiEmitter.hpp"
+@@ -45,17 +46,17 @@
+ }
+ 
+ void MultiSceneEffectKeeper::deleteAll() {
+-    std::for_each(mEmitter.begin(), mEmitter.end(), std::mem_func(&MultiEmitter::deleteEmitter));
++    std::for_each(mEmitter.begin(), mEmitter.end(), galaxy::compat::mem_func(&MultiEmitter::deleteEmitter));
+ }
+ 
+ void MultiSceneEffectKeeper::forceDeleteAll(EffectSystem* pSystem) {
+     std::for_each(
+         mEmitter.begin(), mEmitter.end(),
+-        std::binder2nd< std::mem_fun1_t< void, MultiEmitter, EffectSystem* >, EffectSystem* >(std::mem_func(&MultiEmitter::forceDelete), pSystem));
++        galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, MultiEmitter, EffectSystem* >, EffectSystem* >(galaxy::compat::mem_func(&MultiEmitter::forceDelete), pSystem));
+ }
+ 
+ void MultiSceneEffectKeeper::clear() {
+-    std::for_each(mEmitter.begin(), mEmitter.end(), std::mem_func(&MultiEmitter::playCalcAndDeleteForeverEmitter));
++    std::for_each(mEmitter.begin(), mEmitter.end(), galaxy::compat::mem_func(&MultiEmitter::playCalcAndDeleteForeverEmitter));
+ }
+ 
+ MultiEmitter* MultiSceneEffectKeeper::get(const char* pName) const {
+@@ -70,7 +71,7 @@
+     u16 hash = MR::getHashCode(pName);
+     MultiEmitter* const* pEmitter =
+         std::find_if(mEmitter.begin(), mEmitter.end(),
+-                     std::binder2nd< std::const_mem_fun1_t< bool, MultiEmitter, u16 >, u16 >(std::mem_func(&MultiEmitter::isEqualName), hash));
++                     galaxy::compat::binder2nd< galaxy::compat::const_mem_fun1_t< bool, MultiEmitter, u16 >, u16 >(galaxy::compat::mem_func(&MultiEmitter::isEqualName), hash));
+ 
+     if (pEmitter != mEmitter.end()) {
+         return *pEmitter;
+diff --git a/src/Game/Screen/GalaxyMap.cpp b/src/Game/Screen/GalaxyMap.cpp
+--- a/src/Game/Screen/GalaxyMap.cpp
++++ b/src/Game/Screen/GalaxyMap.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Screen/GalaxyMap.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Screen/GalaxyMapCometIcon.hpp"
+@@ -91,10 +92,10 @@
+ void GalaxyMap::appear() {
+     LayoutActor::appear();
+ 
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&LayoutActor::appear));
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&LayoutActor::appear));
+-    std::for_each(mCometIcon.begin(), mCometIcon.end(), std::mem_func(&LayoutActor::appear));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&LayoutActor::appear));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&LayoutActor::appear));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&LayoutActor::appear));
++    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&LayoutActor::appear));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&LayoutActor::appear));
+ 
+     mMarioIcon1->showBlink();
+ 
+@@ -108,10 +109,10 @@
+ void GalaxyMap::kill() {
+     LayoutActor::kill();
+ 
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&LayoutActor::kill));
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&LayoutActor::kill));
+-    std::for_each(mCometIcon.begin(), mCometIcon.end(), std::mem_func(&LayoutActor::kill));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&LayoutActor::kill));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&LayoutActor::kill));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&LayoutActor::kill));
++    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&LayoutActor::kill));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&LayoutActor::kill));
+ 
+     mGalaxyPlain->kill();
+     mGalaxyDetail->kill();
+@@ -130,10 +131,10 @@
+     LayoutActor::movement();
+ 
+     if (!isNerve(GET_NERVE_ANON(GalaxyMapShowDetail))) {
+-        std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&LayoutActor::movement));
+-        std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&LayoutActor::movement));
+-        std::for_each(mCometIcon.begin(), mCometIcon.end(), std::mem_func(&LayoutActor::movement));
+-        std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&LayoutActor::movement));
++        std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&LayoutActor::movement));
++        std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&LayoutActor::movement));
++        std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&LayoutActor::movement));
++        std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&LayoutActor::movement));
+ 
+         mMarioIcon1->movement();
+ 
+@@ -153,10 +154,10 @@
+ void GalaxyMap::calcAnim() {
+     LayoutActor::calcAnim();
+ 
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&LayoutActor::calcAnim));
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&LayoutActor::calcAnim));
+-    std::for_each(mCometIcon.begin(), mCometIcon.end(), std::mem_func(&LayoutActor::calcAnim));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&LayoutActor::calcAnim));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&LayoutActor::calcAnim));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&LayoutActor::calcAnim));
++    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&LayoutActor::calcAnim));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&LayoutActor::calcAnim));
+ 
+     mMarioIcon1->calcAnim();
+     mGalaxyDetail->calcAnim();
+@@ -178,18 +179,18 @@
+ 
+     LayoutActor::draw();
+ 
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&GalaxyMapDomeIcon::draw));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&GalaxyMapDomeIcon::draw));
+     mMarioIcon1->draw();
+     drawGalaxyIconWithOrder(1);
+     mTitle->draw();
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&GalaxyMapTicoIcon::draw));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&GalaxyMapTicoIcon::draw));
+ 
+     if (mMarioIcon2 != nullptr) {
+         mMarioIcon2->draw();
+     }
+ 
+     drawGalaxyIconWithOrder(3);
+-    std::for_each(mCometIcon.begin(), mCometIcon.end(), std::mem_func(&GalaxyMapCometIcon::draw));
++    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&GalaxyMapCometIcon::draw));
+     drawGalaxyIconWithOrder(2);
+ 
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
+@@ -206,70 +207,70 @@
+         return;
+     }
+ 
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::movement));
+-    std::for_each(mCometIcon.begin(), mCometIcon.end(), std::mem_func(&GalaxyMapCometIcon::movement));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::movement));
++    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&GalaxyMapCometIcon::movement));
+ }
+ 
+ void GalaxyMap::calcAnimForCapture(const nw4r::lyt::DrawInfo& rDrawInfo) {
+     MR::calcAnimLayoutWithDrawInfo(this, rDrawInfo);
+     std::for_each(mDomeIcon.begin(), mDomeIcon.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, GalaxyMapDomeIcon, const nw4r::lyt::DrawInfo& >, const nw4r::lyt::DrawInfo& >(
+-                      std::mem_func(&GalaxyMapDomeIcon::calcAnimForCapture), rDrawInfo));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, GalaxyMapDomeIcon, const nw4r::lyt::DrawInfo& >, const nw4r::lyt::DrawInfo& >(
++                      galaxy::compat::mem_func(&GalaxyMapDomeIcon::calcAnimForCapture), rDrawInfo));
+     std::for_each(mIcon.begin(), mIcon.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, GalaxyMapIcon, const nw4r::lyt::DrawInfo& >, const nw4r::lyt::DrawInfo& >(
+-                      std::mem_func(&GalaxyMapIcon::calcAnimForCapture), rDrawInfo));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, GalaxyMapIcon, const nw4r::lyt::DrawInfo& >, const nw4r::lyt::DrawInfo& >(
++                      galaxy::compat::mem_func(&GalaxyMapIcon::calcAnimForCapture), rDrawInfo));
+     std::for_each(mCometIcon.begin(), mCometIcon.end(),
+-                  std::binder2nd< std::mem_fun1_t< void, GalaxyMapCometIcon, const nw4r::lyt::DrawInfo& >, const nw4r::lyt::DrawInfo& >(
+-                      std::mem_func(&GalaxyMapCometIcon::calcAnimForCapture), rDrawInfo));
++                  galaxy::compat::binder2nd< galaxy::compat::mem_fun1_t< void, GalaxyMapCometIcon, const nw4r::lyt::DrawInfo& >, const nw4r::lyt::DrawInfo& >(
++                      galaxy::compat::mem_func(&GalaxyMapCometIcon::calcAnimForCapture), rDrawInfo));
+ }
+ 
+ void GalaxyMap::drawForCapture(const nw4r::lyt::DrawInfo& rDrawInfo) {
+     MR::drawLayoutWithDrawInfoWithoutProjectionSetup(this, rDrawInfo);
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::bind2nd(std::ptr_fun(MR::drawLayoutWithDrawInfoWithoutProjectionSetup), rDrawInfo));
+-    std::for_each(mIcon.begin(), mIcon.end(), std::bind2nd(std::ptr_fun(MR::drawLayoutWithDrawInfoWithoutProjectionSetup), rDrawInfo));
+-    std::for_each(mCometIcon.begin(), mCometIcon.end(), std::bind2nd(std::ptr_fun(MR::drawLayoutWithDrawInfoWithoutProjectionSetup), rDrawInfo));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::bind2nd(galaxy::compat::ptr_fun(MR::drawLayoutWithDrawInfoWithoutProjectionSetup), rDrawInfo));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::bind2nd(galaxy::compat::ptr_fun(MR::drawLayoutWithDrawInfoWithoutProjectionSetup), rDrawInfo));
++    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::bind2nd(galaxy::compat::ptr_fun(MR::drawLayoutWithDrawInfoWithoutProjectionSetup), rDrawInfo));
+ }
+ 
+ void GalaxyMap::setModeNormal() {
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::setModeNormal));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&GalaxyMapTicoIcon::setModeNormal));
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&GalaxyMapDomeIcon::setModeNormal));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::setModeNormal));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&GalaxyMapTicoIcon::setModeNormal));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&GalaxyMapDomeIcon::setModeNormal));
+     mTitle->setModeNormal();
+ 
+     _71 = true;
+ }
+ 
+ void GalaxyMap::setModeNewGalaxyDiscover() {
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::setModeNewGalaxyDiscover));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&GalaxyMapTicoIcon::setModeNormal));
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&GalaxyMapDomeIcon::setModeNormal));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::setModeNewGalaxyDiscover));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&GalaxyMapTicoIcon::setModeNormal));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&GalaxyMapDomeIcon::setModeNormal));
+     mTitle->setModeHideInformation();
+ 
+     _71 = false;
+ }
+ 
+ void GalaxyMap::setModeNewTicoGalaxyDiscover() {
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::setModeNormal));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&GalaxyMapTicoIcon::setModeDiscover));
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&GalaxyMapDomeIcon::setModeNormal));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::setModeNormal));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&GalaxyMapTicoIcon::setModeDiscover));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&GalaxyMapDomeIcon::setModeNormal));
+     mTitle->setModeHideInformation();
+ 
+     _71 = false;
+ }
+ 
+ void GalaxyMap::setModeNewDomeDiscover() {
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::setModeNormal));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&GalaxyMapTicoIcon::setModeNormal));
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&GalaxyMapDomeIcon::setModeNewDomeDiscover));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::setModeNormal));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&GalaxyMapTicoIcon::setModeNormal));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&GalaxyMapDomeIcon::setModeNewDomeDiscover));
+     mTitle->setModeHideInformation();
+ 
+     _71 = false;
+ }
+ 
+ void GalaxyMap::setModeTicoCometPray() {
+-    std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::setModeNormal));
+-    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), std::mem_func(&GalaxyMapTicoIcon::setModeNormal));
+-    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), std::mem_func(&GalaxyMapDomeIcon::setModeNormal));
++    std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::setModeNormal));
++    std::for_each(mTicoIcon.begin(), mTicoIcon.end(), galaxy::compat::mem_func(&GalaxyMapTicoIcon::setModeNormal));
++    std::for_each(mDomeIcon.begin(), mDomeIcon.end(), galaxy::compat::mem_func(&GalaxyMapDomeIcon::setModeNormal));
+     mTitle->setModeHideInformation();
+ 
+     _71 = false;
+@@ -402,11 +403,11 @@
+ void GalaxyMap::exeShowDetail() {
+     if (MR::isFirstStep(this)) {
+         mGalaxyDetail->startDisplay(mGalaxyName, _70);
+-        std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::deactivatePointing));
++        std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::deactivatePointing));
+     }
+ 
+     if (MR::isDead(mGalaxyDetail)) {
+-        std::for_each(mIcon.begin(), mIcon.end(), std::mem_func(&GalaxyMapIcon::activatePointing));
++        std::for_each(mIcon.begin(), mIcon.end(), galaxy::compat::mem_func(&GalaxyMapIcon::activatePointing));
+         setNerve(GET_NERVE_ANON(GalaxyMapIdle));
+     }
+ }
+diff --git a/src/Game/Screen/PaneEffectKeeper.cpp b/src/Game/Screen/PaneEffectKeeper.cpp
+--- a/src/Game/Screen/PaneEffectKeeper.cpp
++++ b/src/Game/Screen/PaneEffectKeeper.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/Screen/PaneEffectKeeper.hpp"
+ #include "Game/Effect/EffectSystemUtil.hpp"
+ #include "Game/Effect/MultiEmitter.hpp"
+@@ -73,7 +74,7 @@
+ }
+ 
+ void PaneEffectKeeper::clear() {
+-    std::for_each(mEmitters.begin(), mEmitters.end(), std::mem_func(&MultiEmitter::playCalcAndDeleteForeverEmitter));
++    std::for_each(mEmitters.begin(), mEmitters.end(), galaxy::compat::mem_func(&MultiEmitter::playCalcAndDeleteForeverEmitter));
+ }
+ 
+ MultiEmitter* PaneEffectKeeper::getEmitter(const char* pName) const {
+diff --git a/src/Game/System/DrawBufferExecuter.cpp b/src/Game/System/DrawBufferExecuter.cpp
+--- a/src/Game/System/DrawBufferExecuter.cpp
++++ b/src/Game/System/DrawBufferExecuter.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/System/DrawBufferExecuter.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+ #include "Game/System/DrawBuffer.hpp"
+@@ -44,7 +45,7 @@
+ }
+ 
+ void DrawBufferExecuter::calcViewAndEntry() {
+-    std::for_each(&mActors[0], &mActors[mNumActors], std::mem_func(&LiveActor::calcViewAndEntry));
++    std::for_each(&mActors[0], &mActors[mNumActors], galaxy::compat::mem_func(&LiveActor::calcViewAndEntry));
+ }
+ 
+ void DrawBufferExecuter::drawOpa() const {
+diff --git a/src/Game/System/DrawBufferGroup.cpp b/src/Game/System/DrawBufferGroup.cpp
+--- a/src/Game/System/DrawBufferGroup.cpp
++++ b/src/Game/System/DrawBufferGroup.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/System/DrawBufferGroup.hpp"
+ #include "Game/System/DrawBufferExecuter.hpp"
+ #include "Game/Util/LightUtil.hpp"
+@@ -36,7 +37,7 @@
+ }
+ 
+ void DrawBufferGroup::allocateActorListBuffer() {
+-    std::for_each(mExecutors.begin(), mExecutors.end(), std::mem_func(&DrawBufferExecuter::allocateActorListBuffer));
++    std::for_each(mExecutors.begin(), mExecutors.end(), galaxy::compat::mem_func(&DrawBufferExecuter::allocateActorListBuffer));
+ }
+ 
+ void DrawBufferGroup::active(LiveActor* pActor, s32 index) {
+@@ -74,7 +75,7 @@
+ 
+ void DrawBufferGroup::entry() {
+     if (mActiveExecutors.size() != 0) {
+-        std::for_each(mActiveExecutors.begin(), mActiveExecutors.end(), std::mem_func(&DrawBufferExecuter::calcViewAndEntry));
++        std::for_each(mActiveExecutors.begin(), mActiveExecutors.end(), galaxy::compat::mem_func(&DrawBufferExecuter::calcViewAndEntry));
+     }
+ }
+ 
+@@ -84,7 +85,7 @@
+         if (mLightLoadType != -1) {
+             MR::loadLight(mLightLoadType);
+         }
+-        std::for_each(mActiveExecutors.begin(), mActiveExecutors.end(), std::mem_func(&DrawBufferExecuter::drawOpa));
++        std::for_each(mActiveExecutors.begin(), mActiveExecutors.end(), galaxy::compat::mem_func(&DrawBufferExecuter::drawOpa));
+     }
+ }
+ 
+@@ -94,7 +95,7 @@
+         if (mLightLoadType != -1) {
+             MR::loadLight(mLightLoadType);
+         }
+-        std::for_each(mActiveExecutors.begin(), mActiveExecutors.end(), std::mem_func(&DrawBufferExecuter::drawXlu));
++        std::for_each(mActiveExecutors.begin(), mActiveExecutors.end(), galaxy::compat::mem_func(&DrawBufferExecuter::drawXlu));
+     }
+ }
+ 
+diff --git a/src/Game/System/DrawBufferHolder.cpp b/src/Game/System/DrawBufferHolder.cpp
+--- a/src/Game/System/DrawBufferHolder.cpp
++++ b/src/Game/System/DrawBufferHolder.cpp
+@@ -1,3 +1,4 @@
++#include "compat/petari_functional.hpp"
+ #include "Game/System/DrawBufferHolder.hpp"
+ #include "Game/System/DrawBufferGroup.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+@@ -51,7 +52,7 @@
+     mTableInitialized = false;
+     // NOTE: this symbol does not appear in the debug map, instead it likely uses std::for_each. However the current std::for_each does not support
+     // flat array iteration
+-    std::for_each_array(mBufferGroups.begin(), mBufferGroups.end(), std::mem_func(&DrawBufferGroup::allocateActorListBuffer));
++    galaxy::compat::for_each_array(mBufferGroups.begin(), mBufferGroups.end(), galaxy::compat::mem_func(&DrawBufferGroup::allocateActorListBuffer));
+ }
+ 
+ s32 DrawBufferHolder::registerDrawBuffer(LiveActor* pActor, s32 drawBufferType) {
+@@ -84,7 +85,7 @@
+ }
+ 
+ void DrawBufferHolder::entry(s32 drawBufferType) {
+-    std::for_each(mExecuteLists[drawBufferType].begin(), mExecuteLists[drawBufferType].end(), std::mem_func(&DrawBufferGroup::entry));
++    std::for_each(mExecuteLists[drawBufferType].begin(), mExecuteLists[drawBufferType].end(), galaxy::compat::mem_func(&DrawBufferGroup::entry));
+ }
+ 
+ void DrawBufferHolder::drawOpa(s32 drawBufferType) const {
+@@ -106,7 +107,7 @@
+ void DrawBufferHolder::dummy(s32 drawBufferType) {
+     // TODO: This SHOULD NOT be here, this is only here because for_each and Vector<>.end are emitted in this file for DrawBufferGroups,
+     // indicating some stripped function uses them. (Check Debug symbols for candidates)
+-    std::for_each(mExecuteLists[drawBufferType].begin(), mExecuteLists[drawBufferType].end(), std::mem_func(&DrawBufferGroup::entry));
++    std::for_each(mExecuteLists[drawBufferType].begin(), mExecuteLists[drawBufferType].end(), galaxy::compat::mem_func(&DrawBufferGroup::entry));
+ }
+ 
+ ExecutorList& DrawBufferHolder::getExecuteList(s32 drawBufferType) {

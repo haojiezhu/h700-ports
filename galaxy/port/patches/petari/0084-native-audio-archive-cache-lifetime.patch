@@ -1,0 +1,17 @@
+--- a/src/Game/System/AudSystemWrapper.cpp
++++ b/src/Game/System/AudSystemWrapper.cpp
+@@ -1,3 +1,5 @@
++#include "compat/native_archive.hpp"
++#include <initializer_list>
+ #include "Game/System/AudSystemWrapper.hpp"
+ #include "Game/AudioLib/AudMeNameConverter.hpp"
+ #include "Game/AudioLib/AudMicWrap.hpp"
+@@ -231,4 +233,7 @@
+     mJaiMeRes = MR::receiveArchive(sJaiMeArc);
+     mSpkRes = MR::receiveArchive(AudSpeakerWrap::getResName());
+     mJaiRemixSeqRes = MR::receiveArchive(sJaiRemixArc);
+-}
++    // JAU assigns all remaining parent audio storage to its section heap.
++    for (auto* archive : {mJaiChordRes, mJaiMeRes, mJaiRemixSeqRes})
++        if (archive) galaxy::compat::materialize_archive_resources(*archive);
++}

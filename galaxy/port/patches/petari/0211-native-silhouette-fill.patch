@@ -1,0 +1,58 @@
+diff --git a/src/Game/Util/DrawUtil.cpp b/src/Game/Util/DrawUtil.cpp
+index 8c0a7cf..958b6b6 100644
+--- a/src/Game/Util/DrawUtil.cpp
++++ b/src/Game/Util/DrawUtil.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/native_gx_sdk.hpp"
+ #include "Game/Util/DrawUtil.hpp"
+ #ifndef __MWERKS__
+ #include "graphics/native_gx_startup.h"
+@@ -28,6 +29,8 @@
+ #include <revolution/gx/GXStruct.h>
+ #include <revolution/gx/GXTransform.h>
+ #include <revolution/gx/GXVert.h>
++// The FIFO macro hides the namespace.
++#undef gx
+ 
+ static u8 sTexImgObj[] ATTRIBUTE_ALIGN(32) = {0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF,
+                                               0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF,
+@@ -339,8 +342,12 @@ namespace MR {
+     }
+ 
+     void fillSilhouetteColor() {
+-        MR::captureScreenAlpha(0);
+-        MR::loadScreenAlphaTexture(0, GX_TEXMAP0);
++        // Reading the pixels' alpha where they are keeps one render pass: the copy would end it.
++        const bool inPlace = galaxy::gx::bound_fills_by_alpha();
++        if (!inPlace) {
++            MR::captureScreenAlpha(0);
++            MR::loadScreenAlphaTexture(0, GX_TEXMAP0);
++        }
+         Mtx44 projMtx;
+         C_MTXOrtho(projMtx, 0.0f, MR::getScreenHeight(), 0.0f, MR::getScreenWidth(), -1.0f, 1.0f);
+         GXSetProjection(projMtx, GX_ORTHOGRAPHIC);
+@@ -379,7 +386,12 @@ namespace MR {
+         GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_NOOP);
+         GXSetTevColor(GX_TEVREG0, Color8(0x00000080));
+ 
+-        GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 4);
+-        {
++        if (inPlace) {
++            galaxy::gx::EfbAlphaFill fill;
++            fill.color = {0, 0, 0, 0x80};
++            fill.threshold = 1;
++            galaxy::gx::fill_bound_by_alpha(fill);
++        } else {
++            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, 4);
+             u16 width = MR::getScreenWidth();
+             u16 height = MR::getScreenHeight();
+@@ -395,8 +407,8 @@ namespace MR {
+
+             GXPosition2u16(width, height);
+             GXTexCoord2f32(1.0f, 1.0f);
++            GXEnd();
+         }
+-        GXEnd();
+
+         GXSetDstAlpha(GX_FALSE, 0);
+         GXSetAlphaUpdate(GX_FALSE);

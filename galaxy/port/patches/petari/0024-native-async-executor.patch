@@ -1,0 +1,484 @@
+diff --git a/include/Game/System/FunctionAsyncExecutor.hpp b/include/Game/System/FunctionAsyncExecutor.hpp
+--- a/include/Game/System/FunctionAsyncExecutor.hpp
++++ b/include/Game/System/FunctionAsyncExecutor.hpp
+@@ -3,59 +3,62 @@
+ #include "Game/System/OSThreadWrapper.hpp"
+ #include "Game/Util/Array.hpp"
+ #include "Game/Util/StringUtil.hpp"
+-
+-class JKRExpHeap;
+-class JKRUnitHeap;
++#include <array>
++#include <optional>
+ 
+ namespace MR {
+     class FunctorBase;
+-};  // namespace MR
++}
+ 
+ class FunctionAsyncExecInfo {
+ public:
+     FunctionAsyncExecInfo(MR::FunctorBase*, int, const char*);
+-
+     ~FunctionAsyncExecInfo();
++    FunctionAsyncExecInfo(const FunctionAsyncExecInfo&) = delete;
++    FunctionAsyncExecInfo& operator=(const FunctionAsyncExecInfo&) = delete;
+ 
+     void execute();
+-
+-    bool isSame(const char* pStr) {
+-        return MR::strcasecmp(mName, pStr) == 0;
+-    }
+-
+-    /* 0x00 */ MR::FunctorBase* mFunc;
+-    /* 0x04 */ int mPriority;
+-    /* 0x08 */ const char* mName;
+-    /* 0x0C */ volatile bool mIsEnd;
+-    /* 0x10 */ OSMessageQueue mQueue;
+-    /* 0x30 */ OSMessage mMessage;
++    bool isSame(const char* name) const { return MR::strcasecmp(mName, name) == 0; }
++
++    MR::FunctorBase* mFunc;
++    int mPriority;
++    const char* mName;
++    bool mIsEnd;
++    OSMessageQueue mQueue;
++    OSMessage mMessage;
++    OSThread* mSubmitter;
++    bool mWaitClaimed;
++    bool mBackground;
+ };
+ 
+ class FunctionAsyncExecutorThread : public OSThreadWrapper {
+ public:
+     FunctionAsyncExecutorThread(JKRHeap*);
++    void* run() override;
+ 
+-    virtual void* run();
+-
+-    /* 0x3C */ bool mIsSuspended;
+-    /* 0x40 */ const char* mName;
++    bool mIsSuspended;
++    const char* mName;
+ };
+ 
+ class FunctionAsyncExecutorOnMainThread {
+ public:
+     FunctionAsyncExecutorOnMainThread(OSThread*);
+-
+     void update();
+ 
+-    /* 0x000 */ bool _0;
+-    /* 0x004 */ OSMessageQueue mQueue;
+-    /* 0x024 */ OSMessage mMsgArray[64];
+-    /* 0x124 */ OSThread* mThread;
++    bool mExecuting;
++    OSMessageQueue mQueue;
++    OSMessage mMsgArray[64];
++    OSThread* mThread;
++    s32 mPending;
+ };
+ 
+ class FunctionAsyncExecutor {
+ public:
++    static constexpr std::size_t kTaskCapacity = 256;
+     FunctionAsyncExecutor();
++    ~FunctionAsyncExecutor();
++    FunctionAsyncExecutor(const FunctionAsyncExecutor&) = delete;
++    FunctionAsyncExecutor& operator=(const FunctionAsyncExecutor&) = delete;
+ 
+     void update();
+     void start(const MR::FunctorBase&, int, const char*);
+@@ -66,9 +69,15 @@
+     FunctionAsyncExecInfo* createAndAddExecInfo(const MR::FunctorBase&, int, const char*);
+     FunctionAsyncExecutorThread* getSuspendThread();
+ 
+-    /* 0x000 */ FunctionAsyncExecutorThread* mThreads[2];
+-    /* 0x008 */ FunctionAsyncExecutorOnMainThread* mMainThreadExec;
+-    /* 0x00C */ MR::Vector< MR::FixedArray< FunctionAsyncExecInfo*, 256 > > mHolders;
+-    /* 0x410 */ JKRUnitHeap* _410;
+-    /* 0x414 */ JKRExpHeap* _414;
++    FunctionAsyncExecutorThread* mThreads[2];
++    FunctionAsyncExecutorOnMainThread* mMainThreadExec;
++    MR::Vector<MR::FixedArray<FunctionAsyncExecInfo*, kTaskCapacity>> mHolders;
++    std::array<std::optional<FunctionAsyncExecInfo>, kTaskCapacity> mTasks;
++    JKRHeap* mHeap;
++    bool mStopping;
++
++private:
++    void checkAccepting() const;
++    FunctionAsyncExecInfo* findInfo(const char*, OSThread*) const;
++    void releaseInfo(FunctionAsyncExecInfo*);
+ };
+diff --git a/include/Game/Util/Functor.hpp b/include/Game/Util/Functor.hpp
+--- a/include/Game/Util/Functor.hpp
++++ b/include/Game/Util/Functor.hpp
+@@ -6,6 +6,7 @@
+ namespace MR {
+     class FunctorBase {
+     public:
++        virtual ~FunctorBase() = default;
+         virtual void operator()() const = 0;
+         virtual FunctorBase* clone(JKRHeap*) const = 0;
+     };
+diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/FunctionAsyncExecutor.cpp
+--- a/src/Game/System/FunctionAsyncExecutor.cpp
++++ b/src/Game/System/FunctionAsyncExecutor.cpp
+@@ -1,183 +1,221 @@
+ #include "Game/System/FunctionAsyncExecutor.hpp"
+ #include "Game/Util/Functor.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+-#include "Game/Util/MutexHolder.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+-#include <JSystem/JKernel/JKRUnitHeap.hpp>
+-
+-FunctionAsyncExecInfo::FunctionAsyncExecInfo(MR::FunctorBase* pFunc, int priority, const char* pName)
+-    : mFunc(pFunc), mPriority(priority), mName(pName), mIsEnd(false) {
++#include <cstdio>
++#include <cstdlib>
++
++namespace {
++class ExecutorGuard {
++public:
++    ExecutorGuard() : mPrevious(OSDisableInterrupts()) {}
++    ~ExecutorGuard() { OSRestoreInterrupts(mPrevious); }
++private:
++    BOOL mPrevious;
++};
++[[noreturn]] void fail(const char* reason) {
++    std::fprintf(stderr, "Native async executor contract failure: %s\n", reason);
++    std::abort();
++}
++void complete(FunctionAsyncExecInfo* info) {
++    info->mIsEnd = true;
++    if (!OSSendMessage(&info->mQueue, nullptr, OS_MESSAGE_NOBLOCK))
++        fail("task completion published twice");
++}
++}
++
++FunctionAsyncExecInfo::FunctionAsyncExecInfo(MR::FunctorBase* function, int priority, const char* name)
++    : mFunc(function), mPriority(priority), mName(name), mIsEnd(false), mMessage(nullptr),
++      mSubmitter(OSGetCurrentThread()), mWaitClaimed(false), mBackground(false) {
+     OSInitMessageQueue(&mQueue, &mMessage, 1);
+ }
+ 
+-FunctionAsyncExecInfo::~FunctionAsyncExecInfo() {
+-    delete mFunc;
+-}
+-
+-void FunctionAsyncExecInfo::execute() {
+-    OSThread* pThread = OSGetCurrentThread();
+-    OSPriority priorityPrev = OSGetThreadPriority(pThread);
++FunctionAsyncExecInfo::~FunctionAsyncExecInfo() { delete mFunc; }
++void FunctionAsyncExecInfo::execute() { (*mFunc)(); }
+ 
+-    OSSetThreadPriority(pThread, mPriority);
+-    (*mFunc)();
+-    OSSetThreadPriority(pThread, priorityPrev);
+-}
+-
+-FunctionAsyncExecutorThread::FunctionAsyncExecutorThread(JKRHeap* pHeap)
+-    : OSThreadWrapper(0x10000, 4, 1, pHeap), mIsSuspended(false), mName(nullptr) {
+-}
++FunctionAsyncExecutorThread::FunctionAsyncExecutorThread(JKRHeap* heap)
++    : OSThreadWrapper(0x10000, 4, 1, heap), mIsSuspended(false), mName(nullptr) {}
+ 
+ void* FunctionAsyncExecutorThread::run() {
+     OSInitFastCast();
+-
+     while (true) {
++        OSMessage message;
++        OSReceiveMessage(&mQueue, &message, OS_MESSAGE_BLOCK);
++        auto* info = static_cast<FunctionAsyncExecInfo*>(message);
++        info->execute();
++        ExecutorGuard guard;
+         mIsSuspended = false;
+         mName = nullptr;
+-
+-        OSMessage msg;
+-        OSReceiveMessage(&mQueue, &msg, OS_MESSAGE_BLOCK);
+-
+-        FunctionAsyncExecInfo* info = reinterpret_cast< FunctionAsyncExecInfo* >(msg);
+-        mName = info->mName;
+-        mIsSuspended = true;
+-        info->execute();
+-        OSSendMessage(&info->mQueue, nullptr, OS_MESSAGE_NOBLOCK);
+-        info->mIsEnd = true;
++        complete(info);
+     }
+ }
+ 
+-FunctionAsyncExecutorOnMainThread::FunctionAsyncExecutorOnMainThread(OSThread* pThread) : mThread(pThread), _0() {
++FunctionAsyncExecutorOnMainThread::FunctionAsyncExecutorOnMainThread(OSThread* thread)
++    : mExecuting(false), mThread(thread), mPending(0) {
+     OSInitMessageQueue(&mQueue, mMsgArray, ARRAY_SIZE(mMsgArray));
+ }
+ 
+ void FunctionAsyncExecutorOnMainThread::update() {
+-    OSMessage msg;
+-    FunctionAsyncExecInfo* info;
+-
+-    if (OSReceiveMessage(&mQueue, &msg, OS_MESSAGE_NOBLOCK)) {
+-        _0 = true;
+-
+-        info = static_cast< FunctionAsyncExecInfo* >(msg);
+-        info->mPriority = OSGetThreadPriority(OSGetCurrentThread());
+-        info->execute();
+-
+-        OSSendMessage(&info->mQueue, nullptr, OS_MESSAGE_NOBLOCK);
+-
+-        info->mIsEnd = true;
++    if (OSGetCurrentThread() != mThread) fail("main callbacks must run on the owning thread");
++    OSMessage message;
++    {
++        ExecutorGuard guard;
++        if (mExecuting) fail("recursive main callback update");
++        if (!OSReceiveMessage(&mQueue, &message, OS_MESSAGE_NOBLOCK)) return;
++        --mPending;
++        mExecuting = true;
+     }
+-}
+-
+-FunctionAsyncExecutor::FunctionAsyncExecutor() : mMainThreadExec(nullptr), mHolders(), _410(nullptr), _414(nullptr) {
+-    for (s32 i = 0; i < ARRAY_SIZE(mThreads); i++) {
+-        FunctionAsyncExecutorThread* thread = new FunctionAsyncExecutorThread(MR::getStationedHeapNapa());
+-        mThreads[i] = thread;
++    auto* info = static_cast<FunctionAsyncExecInfo*>(message);
++    try { info->execute(); }
++    catch (...) { ExecutorGuard guard; mExecuting = false; throw; }
++    ExecutorGuard guard;
++    mExecuting = false;
++    complete(info);
++}
++
++FunctionAsyncExecutor::FunctionAsyncExecutor()
++    : mThreads{}, mMainThreadExec(nullptr), mHolders(), mTasks{}, mHeap(MR::getCurrentHeap()), mStopping(false) {
++    if (!mHeap) fail("executor requires a live parent heap");
++    for (auto& thread : mThreads) {
++        thread = new (mHeap, 0) FunctionAsyncExecutorThread(MR::getStationedHeapNapa());
++        if (!thread) fail("worker allocation failed");
+         OSResumeThread(thread->mThread);
+     }
+-
+-    mMainThreadExec = new FunctionAsyncExecutorOnMainThread(OSGetCurrentThread());
+-    _410 = JKRUnitHeap::create(sizeof(FunctionAsyncExecInfo), 0x34A8, 4, MR::getCurrentHeap(), false);
+-    _414 = JKRExpHeap::create(0x2800, MR::getCurrentHeap(), false);
++    mMainThreadExec = new (mHeap, 0) FunctionAsyncExecutorOnMainThread(OSGetCurrentThread());
++    if (!mMainThreadExec) fail("main dispatcher allocation failed");
+ }
+ 
+-void FunctionAsyncExecutor::update() {
+-    mMainThreadExec->update();
+-}
+-
+-void FunctionAsyncExecutor::start(const MR::FunctorBase& rFunc, int priority, const char* pName) {
+-    FunctionAsyncExecInfo* info = createAndAddExecInfo(rFunc, priority, pName);
+-    FunctionAsyncExecutorThread* thread = getSuspendThread();
+-    OSSendMessage(&thread->mQueue, info, OS_MESSAGE_NOBLOCK);
++FunctionAsyncExecutor::~FunctionAsyncExecutor() {
++    {
++        ExecutorGuard guard;
++        if (OSGetCurrentThread() != mMainThreadExec->mThread || mMainThreadExec->mExecuting)
++            fail("executor destruction requires its idle owner thread");
++        mStopping = true;
++    }
++    for (auto* thread : mThreads) OSCancelThread(thread->mThread);
++    mHolders.clear();
++    for (auto& task : mTasks) task.reset();
++    for (auto* thread : mThreads) delete thread;
++    delete mMainThreadExec;
++}
++
++void FunctionAsyncExecutor::update() { mMainThreadExec->update(); }
++
++void FunctionAsyncExecutor::checkAccepting() const {
++    if (!mStopping) return;
++    auto* caller = OSGetCurrentThread();
++    for (auto* thread : mThreads)
++        if (thread->mThread == caller) OSCancelThread(caller);
++    fail("submission after executor shutdown began");
++}
++
++void FunctionAsyncExecutor::start(const MR::FunctorBase& function, int priority, const char* name) {
++    ExecutorGuard guard;
++    checkAccepting();
++    if (!name) fail("invalid background submission");
++    for (auto* info : mHolders)
++        if (info->mBackground && info->isSame(name)) fail("background task name still awaits consumption");
++    for (auto* thread : mThreads)
++        if (thread->mIsSuspended && MR::strcasecmp(thread->mName, name) == 0)
++            fail("ambiguous background task name");
++    auto* thread = getSuspendThread();
++    if (!thread) fail("both background workers are already reserved");
++    thread->mIsSuspended = true;
++    thread->mName = name;
++    FunctionAsyncExecInfo* info;
++    try { info = createAndAddExecInfo(function, priority, name); }
++    catch (...) { thread->mIsSuspended = false; thread->mName = nullptr; throw; }
++    info->mBackground = true;
++    if (!OSSendMessage(&thread->mQueue, info, OS_MESSAGE_NOBLOCK))
++        fail("reserved background queue is unexpectedly full");
+ }
+ 
+-bool FunctionAsyncExecutor::startOnMainThread(const MR::FunctorBase& rFunc, const char* pName) {
+-    FunctionAsyncExecutorOnMainThread* thread = mMainThreadExec;
+-    bool isSameThread = OSGetCurrentThread() == thread->mThread;
+-
+-    if (isSameThread) {
+-        rFunc();
++bool FunctionAsyncExecutor::startOnMainThread(const MR::FunctorBase& function, const char* name) {
++    if (OSGetCurrentThread() == mMainThreadExec->mThread) {
++        { ExecutorGuard guard; checkAccepting(); }
++        function();
+         return false;
+-    } else {
+-        FunctionAsyncExecInfo* info = createAndAddExecInfo(rFunc, 0, pName);
+-        OSSendMessage(&mMainThreadExec->mQueue, info, OS_MESSAGE_NOBLOCK);
+-        return true;
+     }
++    ExecutorGuard guard;
++    checkAccepting();
++    if (!name) fail("invalid main submission");
++    if (mMainThreadExec->mPending == ARRAY_SIZE(mMainThreadExec->mMsgArray))
++        fail("main callback queue is full");
++    ++mMainThreadExec->mPending;
++    FunctionAsyncExecInfo* info;
++    try { info = createAndAddExecInfo(function, 0, name); }
++    catch (...) { --mMainThreadExec->mPending; throw; }
++    if (!OSSendMessage(&mMainThreadExec->mQueue, info, OS_MESSAGE_NOBLOCK))
++        fail("reserved main callback queue is unexpectedly full");
++    return true;
+ }
+ 
+-void FunctionAsyncExecutor::waitForEnd(const char* pName) {
+-    OSLockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    FunctionAsyncExecInfo** cur = mHolders.begin();
+-    FunctionAsyncExecInfo* const* lst = mHolders.end();
+-
+-    while (cur != lst && !(*cur)->isSame(pName)) {
+-        cur++;
+-    }
+-
+-    FunctionAsyncExecInfo* info = *cur;
+-    OSUnlockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    OSReceiveMessage(&info->mQueue, &info->mMessage, OS_MESSAGE_BLOCK);
+-    OSLockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    cur = mHolders.begin();
+-    lst = mHolders.end();
+-
+-    while (cur != lst && *cur != info) {
+-        cur++;
+-    }
+-
+-    // TODO: Inline of `MR::Vector<T>::erase`.
+-    if (mHolders.end() - cur - 1 > 0) {
+-        for (FunctionAsyncExecInfo** p = cur; p + 1 != mHolders.end(); p++) {
+-            *p = *(p + 1);
+-        }
+-    }
+-
+-    mHolders.mCount--;
+-    OSUnlockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    delete info;
++FunctionAsyncExecInfo* FunctionAsyncExecutor::findInfo(const char* name, OSThread* submitter) const {
++    if (!name) fail("null task name");
++    for (auto* info : mHolders)
++        if (info->mSubmitter == submitter && info->isSame(name)) return info;
++    return nullptr;
+ }
+ 
+-/* this matches but on a different compiler version */
+-bool FunctionAsyncExecutor::isEnd(const char* pName) const {
+-    OSLockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    FunctionAsyncExecInfo* const* cur = mHolders.begin();
+-    FunctionAsyncExecInfo* const* lst = mHolders.end();
+-
+-    while ((cur != lst) && !(*cur)->isSame(pName)) {
+-        cur++;
++void FunctionAsyncExecutor::waitForEnd(const char* name) {
++    FunctionAsyncExecInfo* info;
++    {
++        ExecutorGuard guard;
++        info = findInfo(name, OSGetCurrentThread());
++        if (!info || info->mWaitClaimed) fail("completion has no unique owning waiter");
++        info->mWaitClaimed = true;
+     }
+-
+-    FunctionAsyncExecInfo* info = *cur;
+-    OSUnlockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    return info->mIsEnd;
++    try { OSReceiveMessage(&info->mQueue, nullptr, OS_MESSAGE_BLOCK); }
++    catch (...) { ExecutorGuard guard; info->mWaitClaimed = false; throw; }
++    ExecutorGuard guard;
++    releaseInfo(info);
+ }
+ 
+-OSThread* FunctionAsyncExecutor::getOSThread(const char* pName) {
+-    for (s32 i = 0; i < ARRAY_SIZE(mThreads); i++) {
+-        FunctionAsyncExecutorThread* pThread = mThreads[i];
+-
+-        if (pThread->mIsSuspended && MR::isEqualString(pThread->mName, pName)) {
+-            return pThread->mThread;
+-        }
+-    }
++bool FunctionAsyncExecutor::isEnd(const char* name) const {
++    ExecutorGuard guard;
++    auto* info = findInfo(name, OSGetCurrentThread());
++    return info && info->mIsEnd;
++}
+ 
++OSThread* FunctionAsyncExecutor::getOSThread(const char* name) {
++    ExecutorGuard guard;
++    if (!name) fail("null background task name");
++    for (auto* thread : mThreads)
++        if (thread->mIsSuspended && MR::strcasecmp(thread->mName, name) == 0) return thread->mThread;
+     return nullptr;
+ }
+ 
+-FunctionAsyncExecInfo* FunctionAsyncExecutor::createAndAddExecInfo(const MR::FunctorBase& rFunc, int priority, const char* pName) {
+-    MR::FunctorBase* func = rFunc.clone(_414);
+-    FunctionAsyncExecInfo* info = new (_410, 0) FunctionAsyncExecInfo(func, priority, pName);
+-
+-    OSLockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    mHolders.push_back(info);
+-    OSUnlockMutex(&MR::MutexHolder< 2 >::sMutex);
+-    return info;
++FunctionAsyncExecInfo* FunctionAsyncExecutor::createAndAddExecInfo(const MR::FunctorBase& function, int priority, const char* name) {
++    ExecutorGuard guard;
++    checkAccepting();
++    if (!name) fail("invalid task record publication");
++    if (findInfo(name, OSGetCurrentThread())) fail("submitter already owns this task name");
++    for (auto& task : mTasks) {
++        if (task) continue;
++        task.emplace(nullptr, priority, name);
++        auto* info = &*task;
++        mHolders.push_back(info);
++        try { info->mFunc = function.clone(mHeap); }
++        catch (...) { releaseInfo(info); throw; }
++        if (!info->mFunc) fail("functor allocation failed");
++        return info;
++    }
++    fail("all task records await completion consumption");
+ }
+ 
+-FunctionAsyncExecutorThread* FunctionAsyncExecutor::getSuspendThread() {
+-    for (s32 i = 0; i < ARRAY_SIZE(mThreads); i++) {
+-        if (!mThreads[i]->mIsSuspended) {
+-            return mThreads[i];
+-        }
++void FunctionAsyncExecutor::releaseInfo(FunctionAsyncExecInfo* info) {
++    auto* found = mHolders.begin();
++    while (found != mHolders.end() && *found != info) ++found;
++    if (found == mHolders.end()) fail("task record released twice");
++    mHolders.erase(found);
++    for (auto& task : mTasks) {
++        if (task && &*task == info) { task.reset(); return; }
+     }
++    fail("task record is outside the typed pool");
++}
+ 
++FunctionAsyncExecutorThread* FunctionAsyncExecutor::getSuspendThread() {
++    ExecutorGuard guard;
++    for (auto* thread : mThreads) if (!thread->mIsSuspended) return thread;
+     return nullptr;
+ }

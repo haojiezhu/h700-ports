@@ -1,0 +1,126 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JASOscillator.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASOscillator.hpp
+@@ -36,6 +36,8 @@
+         /* 0x0C */ const Point* rel_table;
+         /* 0x10 */ f32 mScale;
+         /* 0x14 */ f32 _14;
++        // Native: tables named by a sequence envelope command stay in big-endian sequence data.
++        bool mBigEndianTable;
+     };
+ 
+     enum Target {
+--- a/src/JSystem/JAudio2/JASOscillator.cpp
++++ b/src/JSystem/JAudio2/JASOscillator.cpp
+@@ -1,5 +1,16 @@
+ #include "JSystem/JAudio2/JASOscillator.hpp"
+ 
++namespace {
++    JASOscillator::Point readPoint(const JASOscillator::Data* data, const JASOscillator::Point* table, u32 index) {
++        if (!data->mBigEndianTable) {
++            return table[index];
++        }
++        const u8* bytes = reinterpret_cast< const u8* >(table + index);
++        return {static_cast< s16 >((bytes[0] << 8) | bytes[1]), static_cast< s16 >((bytes[2] << 8) | bytes[3]),
++                static_cast< s16 >((bytes[4] << 8) | bytes[5])};
++    }
++}  // namespace
++
+ f32 const JASOscillator::sCurveTableLinear[17] = {
+     1.0f, 0.9375f, 0.875f, 0.8125f, 0.75f, 0.6875f, 0.625f, 0.5625f, 0.5f, 0.4375f, 0.375f, 0.3125f, 0.25f, 0.1875f, 0.125f, 0.0625f, 0.0f,
+ };
+@@ -73,8 +84,9 @@
+         return;
+     }
+ 
+-    _10 = mData->mTable[0]._4 / 32768.0f;
+-    _18 = mData->mTable[0]._0;
++    const Point first = readPoint(mData, mData->mTable, 0);
++    _10 = first._4 / 32768.0f;
++    _18 = first._0;
+     _1C = 1;
+ }
+ 
+@@ -115,9 +127,10 @@
+     if (mData->mTable != mData->rel_table) {
+         _04 = 0.0f;
+         _0C = _08;
+-        _10 = mData->rel_table[0]._4 / 32768.0f;
++        const Point first = readPoint(mData, mData->rel_table, 0);
++        _10 = first._4 / 32768.0f;
+         _14 = 0;
+-        _18 = mData->rel_table[0]._0;
++        _18 = first._0;
+     }
+ 
+     _1C = 3;
+@@ -146,12 +159,13 @@
+         return;
+     }
+ 
+-    while (_04 >= psVar1[_14]._2) {
+-        _04 -= psVar1[_14]._2;
++    while (_04 >= readPoint(mData, psVar1, _14)._2) {
++        _04 -= readPoint(mData, psVar1, _14)._2;
+         _08 = _10;
+         _14++;
+         _0C = _08;
+-        const s16* ps = &psVar1[_14]._0;
++        const Point point = readPoint(mData, psVar1, _14);
++        const s16 ps[3] = {point._0, point._2, point._4};
+         s16 r26 = ps[0];
+         switch (r26) {
+         case 0xf:
+@@ -170,7 +184,7 @@
+         }
+     }
+ 
+-    updateCurrentValue(psVar1[_14]._2);
++    updateCurrentValue(readPoint(mData, psVar1, _14)._2);
+ }
+ 
+ void JASOscillator::updateCurrentValue(f32 param_0) {
+--- a/src/JSystem/JAudio2/JASTrack.cpp
++++ b/src/JSystem/JAudio2/JASTrack.cpp
+@@ -61,8 +61,8 @@
+     initTimed();
+     mRegisterParam.init();
+ 
+-    memcpy(mOscParam, &sEnvOsc, 0x18);
+-    memcpy(mOscParam + 1, &sPitchEnvOsc, 0x18);
++    mOscParam[0] = sEnvOsc;
++    mOscParam[1] = sPitchEnvOsc;
+     for (int i = 0; i < 4; i++) {
+         mOscPoint[i] = sDefaultAdsr[i];
+     }
+@@ -534,6 +534,7 @@
+ 
+ void JASTrack::setOscTable(u32 a, const JASOscillator::Point* point) {
+     mOscParam[a].mTable = point;
++    mOscParam[a].mBigEndianTable = true;
+     if (a == 0) {
+         return;
+     }
+@@ -542,7 +543,7 @@
+ }
+ 
+ void JASTrack::setOscAdsr(s16 attack, s16 delay, s16 sustain, s16 release, u16 e) {
+-    memcpy(mOscParam, &sEnvOsc, 0x18);
++    mOscParam[0] = sEnvOsc;
+     mOscPoint[0]._2 = attack;
+     mOscParam[0].mTable = mOscPoint;
+     mOscPoint[1]._2 = delay;
+--- a/src/JSystem/JAudio2/JASSeqParser.cpp
++++ b/src/JSystem/JAudio2/JASSeqParser.cpp
+@@ -563,7 +563,11 @@
+ }
+ 
+ s32 JASSeqParser::cmdFIRSet(JASTrack* track, u32* args) {
+-    track->setFIR((s16*)track->getSeqCtrl()->getAddr(args[0]));
++    s16 fir[8];
++    for (u32 i = 0; i < 8; i++) {
++        fir[i] = static_cast< s16 >(track->getSeqCtrl()->get16(args[0] + i * 2));
++    }
++    track->setFIR(fir);
+     return 0;
+ }
+ 

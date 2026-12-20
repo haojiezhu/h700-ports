@@ -1,0 +1,65 @@
+--- a/src/Game/System/GameSystemObjHolder.cpp
++++ b/src/Game/System/GameSystemObjHolder.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/native_gx_writer.h"
+ #include "Game/System/GameSystemObjHolder.hpp"
+ #include "Game/Effect/ParticleResourceHolder.hpp"
+ #include "Game/NameObj/NameObjRegister.hpp"
+@@ -172,6 +173,9 @@
+     _C = new (pStationedHeap, 32) u8[size];
+     _10 = new (pStationedHeap, 32) u8[size];
+     _14 = new (pStationedHeap, 32) u8[size];
++    galaxy_gx_register_framebuffer(_C, size);
++    galaxy_gx_register_framebuffer(_10, size);
++    galaxy_gx_register_framebuffer(_14, size);
+ 
+     pManager = MainLoopFramework::createManager(nullptr, _C, _10, _14, true);
+     pManager->setClearColor(Color8(30, 30, 200, 0));
+--- a/src/JSystem/JUtility/JUTDirectPrint.cpp
++++ b/src/JSystem/JUtility/JUTDirectPrint.cpp
+@@ -1,4 +1,13 @@
+ #include "JSystem/JUtility/JUTDirectPrint.hpp"
++
++namespace {
++// XFB memory keeps canonical YUYV bytes on native little-endian targets.
++void storeXfbPixel(u16* pointer, u16 value) {
++    u8* bytes = reinterpret_cast<u8*>(pointer);
++    bytes[0] = value >> 8;
++    bytes[1] = value;
++}
++}
+ 
+ JUTDirectPrint* JUTDirectPrint::sDirectPrint;
+ 
+@@ -33,7 +42,7 @@
+     u16* pixel = mFrameBuffer + mStride * y + x;
+     for (int i = 0; i < height; i++) {
+         for (int j = 0; j < width; j++) {
+-            *pixel = 0x1080;
++            storeXfbPixel(pixel, 0x1080);
+             pixel = pixel + 1;
+         }
+ 
+@@ -97,18 +106,18 @@
+             value = (((data & 0x40000000) ? mCharColor_Y : 0) | ((data & 0x80000000) ? mCharColor_Cb4 : 32) +
+                                                                     ((data & 0x40000000) ? mCharColor_Cb2 : 64) +
+                                                                     ((data & 0x20000000) ? mCharColor_Cb4 : 32));
+-            *pixel = value;
++            storeXfbPixel(pixel, value);
+             if (scale_y > 1) {
+-                pixel[mStride] = value;
++                storeXfbPixel(pixel + mStride, value);
+             }
+             pixel++;
+ 
+             value = (((data & 0x20000000) ? mCharColor_Y : 0) | ((data & 0x40000000) ? mCharColor_Cr4 : 32) +
+                                                                     ((data & 0x20000000) ? mCharColor_Cr2 : 64) +
+                                                                     ((data & 0x10000000) ? mCharColor_Cr4 : 32));
+-            *pixel = value;
++            storeXfbPixel(pixel, value);
+             if (scale_y > 1) {
+-                pixel[mStride] = value;
++                storeXfbPixel(pixel + mStride, value);
+             }
+             pixel++;
+ 

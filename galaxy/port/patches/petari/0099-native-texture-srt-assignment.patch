@@ -1,0 +1,15 @@
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DStruct.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DStruct.hpp
+@@ -85,6 +85,12 @@
+             psq_st xy, 0(dst), 0, 0
+         }
+         ;
++#else
++        mScaleX = other.mScaleX;
++        mScaleY = other.mScaleY;
++        mRotation = other.mRotation;
++        mTranslationX = other.mTranslationX;
++        mTranslationY = other.mTranslationY;
+ #endif
+     }
+ };  // Size: 0x14

@@ -1,0 +1,71 @@
+--- a/include/Game/Player/MarioActor.hpp
++++ b/include/Game/Player/MarioActor.hpp
+@@ -5,6 +5,7 @@
+ #include "Game/Player/MatrixControl.hpp"
+ #include "Game/Util/Color.hpp"
+ #include "Game/Util/MapUtil.hpp"
++#include <memory>
+ 
+ class BlackHole;
+ class CollisionShadow;
+@@ -69,6 +70,8 @@
+ 
+ extern bool gIsLuigi;  // (cc68 - 10000)(r13)
+ 
++namespace galaxy::compat { struct NativeTextureStorage; }
++
+ class MarioActor : public LiveActor {
+ public:
+     MarioActor(const char*);
+@@ -869,6 +872,8 @@
+         };
+     };
+     /* 0xB44 */ void* _B44;
++    std::shared_ptr< galaxy::compat::NativeTextureStorage > mNativeScreenBox;
++    std::shared_ptr< galaxy::compat::NativeTextureStorage > mNativeRasterBuffers[2];
+     /* 0xB48 */ FootPrint* _B48;
+     /* 0xB4C */ IceStep** _B4C;
+     /* 0xB50 */ u16 _B50;  // _B4C count
+--- a/src/Game/Player/MarioActor.cpp
++++ b/src/Game/Player/MarioActor.cpp
+@@ -1,4 +1,5 @@
+ #include "Game/Player/MarioActor.hpp"
++#include "compat/native_texture_storage.hpp"
+ #include "Game/Animation/XanimeCore.hpp"
+ #include "Game/Camera/CameraTargetArg.hpp"
+ #include "Game/Enemy/KarikariDirector.hpp"
+@@ -443,8 +444,11 @@
+     _1D1 = 0;
+     _A24 = 0;
+     _A25 = 0;
+-    _1D8 = new (0x20) FBO[MR::getFrameBufferWidth()];
+-    _1DC = new (0x20) FBO[MR::getFrameBufferWidth()];
++    // GX copies EFB strips into these, so they are registered texture storage.
++    for (u32 i = 0; i < 2; i++) {
++        mNativeRasterBuffers[i] = galaxy::compat::create_native_texture_storage(sizeof(FBO) * MR::getFrameBufferWidth(), this);
++        mRasterBuffers[i] = reinterpret_cast< FBO* >(galaxy::compat::native_texture_header(mNativeRasterBuffers[i]) + 1);
++    }
+     _1E4 = 0.0f;
+     _1E8 = 0;
+     _1EC = 0.0f;
+--- a/src/Game/Player/MarioActorSpecialDraw.cpp
++++ b/src/Game/Player/MarioActorSpecialDraw.cpp
+@@ -14,6 +14,7 @@
+ #include <JSystem/JGeometry/TBox.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <new>
++#include "compat/native_texture_storage.hpp"
+ #include <revolution/gd.h>
+ #include <revolution/gx/GXEnum.h>
+ #include <revolution/gx/GXFrameBuf.h>
+@@ -34,7 +35,9 @@
+ }
+ 
+ void MarioActor::initScreenBox() {
+-    _B44 = new (32) u8[0x20000];
++    // GX copies the EFB box behind Mario into this, so it is registered texture storage.
++    mNativeScreenBox = galaxy::compat::create_native_texture_storage(0x20000, this);
++    _B44 = galaxy::compat::native_texture_header(mNativeScreenBox) + 1;
+     _B28 = 0.0f;
+     _B24 = 0.0f;
+     _B30 = 0.0f;

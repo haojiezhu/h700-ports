@@ -1,0 +1,58 @@
+--- a/include/Game/AudioLib/AudSoundNameConverter.hpp
++++ b/include/Game/AudioLib/AudSoundNameConverter.hpp
+@@ -1,4 +1,6 @@
+ #pragma once
++
++#include <vector>
+ 
+ #include "Game/Util/SingletonHolder.hpp"
+ #include <JSystem/JAudio2/JAISound.hpp>
+@@ -21,6 +23,7 @@
+     JAISoundID getSoundID(const char*) const;
+     JAISoundID getSoundID(const char*, u32) const;
+     void init() NO_INLINE;
++    void initNativeIndex();
+     void initDataTable(const JAUSoundNameTable*);
+     void addGroupInfo(const JAUSoundNameTable*, u8, u8);
+     void addSectionInfo(const JAUSoundNameTable*, u8);
+@@ -36,4 +39,5 @@
+     /* 0x10 */ s32 mNumItemsSection1;
+     /* 0x14 */ s32 mNumItemsSection2;
+     /* 0x18 */ AudSoundNameData* mSoundNameData;
++    std::vector<u32> mNativeIndex;
+ };
+--- a/src/Game/AudioLib/AudSoundNameConverter.cpp
++++ b/src/Game/AudioLib/AudSoundNameConverter.cpp
+@@ -19,7 +19,7 @@
+ }
+ 
+ JAISoundID AudSoundNameConverter::getSoundID(const char* pName) const {
+-    return getSoundID(pName, JGadget::getHashCode(pName));
++    return getSoundID(pName, pName ? JGadget::getHashCode(pName) : 0);
+ }
+ 
+ inline s32 AudSoundNameConverter::getSeSoundCategory(const char* pName) const {
+@@ -40,6 +40,7 @@
+     return -1;
+ }
+ 
++#ifdef __MWERKS__
+ JAISoundID AudSoundNameConverter::getSoundID(const char* pName, u32 hash) const {
+     bool isSE;
+     if (pName[0] == 'S' && pName[1] == 'E') {
+@@ -64,12 +65,15 @@
+     return -1;
+ }
+ 
++#endif
++
+ void AudSoundNameConverter::init() {
+     const JAUSoundNameTable* table = JAUSoundNameTable::getInstance();
+     initDataTable(table);
+     addSectionInfo(table, 0);
+     addSectionInfo(table, 1);
+     addSectionInfo(table, 2);
++    initNativeIndex();
+ }
+ 
+ void AudSoundNameConverter::initDataTable(const JAUSoundNameTable* pTable) {

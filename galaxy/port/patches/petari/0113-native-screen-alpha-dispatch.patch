@@ -1,0 +1,21 @@
+--- a/src/Game/Screen/ScreenAlphaCapture.cpp
++++ b/src/Game/Screen/ScreenAlphaCapture.cpp
+@@ -1,4 +1,6 @@
+ #include "Game/Screen/ScreenAlphaCapture.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include "Game/Scene/SceneObjHolder.hpp"
+ #include "Game/Util/DrawUtil.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+@@ -52,7 +54,10 @@
+ namespace MR {
+     void createScreenAlphaSceneObj(s32 textureIndex, f32 screenScale) {
+         MR::createSceneObj(SceneObj_ScreenAlphaCapture);
+-        ::getScreenAlphaCapture()->createScreenAlpha(textureIndex, screenScale);
++        if (MR::startFunctionAsyncExecuteOnMainThread(
++                MR::Functor(::getScreenAlphaCapture(), &ScreenAlphaCapture::createScreenAlpha, textureIndex, screenScale), "createScreenAlpha")) {
++            MR::waitForEndFunctionAsyncExecute("createScreenAlpha");
++        }
+     }
+ 
+     void captureScreenAlpha(s32 textureIndex) {

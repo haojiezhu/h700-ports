@@ -1,0 +1,7 @@
+target_sources(petari_native_heap PRIVATE "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRSolidHeap.cpp")
+if(BUILD_TESTING)
+    add_executable(petari_solid_heap_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/solid_heap_tests.cpp")
+    target_link_libraries(petari_solid_heap_test PRIVATE petari_scoped_new)
+    add_test(NAME petari_solid_heap COMMAND petari_solid_heap_test)
+    set_tests_properties(petari_solid_heap PROPERTIES TIMEOUT 30)
+endif()

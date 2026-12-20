@@ -1,0 +1,152 @@
+diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
+--- a/src/Game/Scene/GameScene.cpp
++++ b/src/Game/Scene/GameScene.cpp
+@@ -38,7 +38,11 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
++#include "Game/Scene/SceneObjHolder.hpp"
++#include "Game/System/GalaxyStatusAccessor.hpp"
++#include "Game/Util/MessageUtil.hpp"
+ #include "platform/cutscene_skip.hpp"
++#include "platform/second_screen_status.hpp"
+ #include <JSystem/J3DGraphBase/J3DSys.hpp>
+ 
+ namespace {
+@@ -56,6 +60,124 @@
+         return pScene->isExecScenarioOpeningCamera() || pScene->isExecScenarioStarter() || pScene->isExecStageClearDemo() ||
+                MR::isDemoActive();
+     }
++
++    // Native: the pause menu's figures for a second screen, computed as
++    // PauseMenu::appear and PauseMenu::updateStarPane do.
++    u32 sSecondScreenFrame = 0;
++
++    void copySecondScreenText(char16_t* pDst, u32 units, const PetariChar16* pSrc) {
++        u32 i = 0;
++
++        while (pSrc != nullptr && pSrc[i] != 0) {
++            u32 length = 1;
++
++            if (pSrc[i] == 0x1A) {
++                length = (pSrc[i + 1] >> 8) / 2;
++            }
++
++            if (length == 0 || i + length >= units) {
++                break;
++            }
++
++            for (u32 j = 0; j < length; j++) {
++                pDst[i + j] = pSrc[i + j];
++            }
++
++            i += length;
++        }
++
++        pDst[i] = 0;
++    }
++
++    void publishSecondScreenStatus() {
++        if (!MR::isExistSceneObj(SceneObj_ScenePlayingResult)) {
++            return;
++        }
++
++        galaxy::platform::second_screen::Status status;
++        bool isHideScenario = MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
++
++        status.luigi = MR::isPlayerLuigi();
++        status.hide_scenario = isHideScenario;
++        status.stars = MR::getPowerStarNum();
++        status.lives = MR::getPlayerLeft();
++        status.coins = MR::getCoinNum();
++        status.star_bits = MR::getStarPieceNum();
++        copySecondScreenText(status.title, galaxy::platform::second_screen::name_units,
++                             MR::isEqualStageName("AstroDome") ? MR::getCurrentScenarioNameOnCurrentLanguage() : MR::getCurrentGalaxyNameOnCurrentLanguage());
++        copySecondScreenText(status.star_label, galaxy::platform::second_screen::label_units, MR::getLayoutMessageDirect("Layout_PauseMenuStar"));
++        copySecondScreenText(status.player_label, galaxy::platform::second_screen::label_units, MR::getGameMessageDirect("PlayerLeft"));
++        copySecondScreenText(status.coin_label, galaxy::platform::second_screen::label_units, MR::getLayoutMessageDirect("Layout_PauseMenuCoin"));
++        status.piece_label[0] = MR::isStageAstroLocation() ? 0x57 : 0x3B;
++        status.piece_label[1] = 0x40;
++
++        if (isHideScenario) {
++            galaxy::platform::second_screen::publish(status);
++            return;
++        }
++
++        copySecondScreenText(status.scenario, galaxy::platform::second_screen::name_units, MR::getCurrentScenarioNameOnCurrentLanguage());
++
++        GalaxyStatusAccessor accessor = MR::makeCurrentGalaxyStatusAccessor();
++        s32 normalNum = accessor.getNormalScenarioNum();
++        s32 extraStarCount = 0;
++        bool isInvalidAstroDome = !MR::isOnGameEventFlagUseAstroDome();
++
++        for (s32 i = 0; i < 7; i++) {
++            if (i < accessor.getPowerStarNum()) {
++                if (MR::hasPowerStarInCurrentStage(i + 1)) {
++                    s32 index = i < normalNum ? i : normalNum + extraStarCount++;
++
++                    if (index < 7) {
++                        status.star_shadows |= 1 << index;
++                        status.star_pictures |= 1 << index;
++                    }
++                } else if (i < normalNum) {
++                    status.star_shadows |= 1 << i;
++                }
++            }
++
++            if (isInvalidAstroDome) {
++                break;
++            }
++        }
++
++        status.star_frame = isInvalidAstroDome ? 0.0f : normalNum + extraStarCount - 1;
++
++        // The star select's rows (ScenarioSelectLayout::calcDisplayScenarioNum): normal missions up to the
++        // first without its star, the hidden ones already found, and the mission being played.
++        s32 currentNo = MR::getCurrentScenarioNo();
++        bool isNormalOpen = true;
++
++        for (s32 no = 1; no <= accessor.getPowerStarNum() && status.missions < galaxy::platform::second_screen::mission_slots; no++) {
++            bool isOwned = MR::hasPowerStarInCurrentStage(no);
++            bool isShown = no == currentNo || (no <= normalNum ? isNormalOpen : isOwned);
++
++            if (no <= normalNum && !isOwned) {
++                isNormalOpen = false;
++            }
++
++            if (!isShown) {
++                continue;
++            }
++
++            if (isOwned) {
++                status.mission_owned |= 1 << status.missions;
++            }
++
++            if (no == currentNo) {
++                status.mission_current = status.missions;
++            }
++
++            copySecondScreenText(status.mission_names[status.missions++], galaxy::platform::second_screen::name_units,
++                                 MR::getScenarioNameOnCurrentLanguage(accessor.getName(), no));
++        }
++
++        if (accessor.getCoin100CometScenarioNo() == currentNo) {
++            status.purple_coins = MR::getPurpleCoinNum();
++        }
++        galaxy::platform::second_screen::publish(status);
++    }
+ };  // namespace
+ 
+ namespace NrvGameScene {
+@@ -179,6 +301,11 @@
+         galaxy::platform::note_cutscene_frame();
+     }
+ 
++    // Native: four logic frames apart, so a counter on the second screen trails by under 70 ms.
++    if (galaxy::platform::second_screen::wanted() && (++::sSecondScreenFrame & 3) == 0) {
++        ::publishSecondScreenStatus();
++    }
++
+     bool isTimeUp = MR::isGlobalTimerEnd() && !isNerve(GET_NERVE(GameScene, GameSceneTimeUp)) && MR::isGreaterEqualStep(this, 2);
+ 
+     if (isTimeUp) {

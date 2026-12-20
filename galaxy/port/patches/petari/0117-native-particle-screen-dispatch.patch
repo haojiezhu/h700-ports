@@ -1,0 +1,22 @@
+--- a/src/Game/Effect/EffectSystem.cpp
++++ b/src/Game/Effect/EffectSystem.cpp
+@@ -10,6 +10,8 @@
+ #include "Game/Effect/SingleEmitter.hpp"
+ #include "Game/Scene/SceneObjHolder.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/JParticle/JPAParticle.hpp>
+ #include <JSystem/JParticle/JPAEmitter.hpp>
+@@ -104,5 +106,9 @@
+     mEmitterManager = new JPAEmitterManager(particleCount, emitterCount, MR::getCurrentHeap(), 9, 1);
+     mEmitterManager->entryResourceManager(pResourceHolder->mResourceMgr, 0);
+     mEmitterHolder = new ParticleEmitterHolder(this, emitterCount);
+-    pResourceHolder->swapTexture(MR::getScreenResTIMG(), "IndDummy");
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(pResourceHolder, &ParticleResourceHolder::swapTexture, MR::getScreenResTIMG(), static_cast<const char*>("IndDummy")),
++            "swapParticleScreenTexture")) {
++        MR::waitForEndFunctionAsyncExecute("swapParticleScreenTexture");
++    }
+ }

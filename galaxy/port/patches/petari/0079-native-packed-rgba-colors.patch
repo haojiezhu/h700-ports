@@ -1,0 +1,28 @@
+--- a/libs/JSystem/include/JSystem/JUtility/TColor.hpp
++++ b/libs/JSystem/include/JSystem/JUtility/TColor.hpp
+@@ -29,7 +29,12 @@
+         }
+ 
+         void set(u32 u32Color) {
++#ifdef __MWERKS__
+             *reinterpret_cast< u32* >(&r) = u32Color;
++#else
++            set(static_cast<u8>(u32Color >> 24), static_cast<u8>(u32Color >> 16),
++                static_cast<u8>(u32Color >> 8), static_cast<u8>(u32Color));
++#endif
+         }
+ 
+         operator u32() const {
+@@ -37,7 +42,12 @@
+         }
+ 
+         u32 toUInt32() const {
++#ifdef __MWERKS__
+             return *reinterpret_cast< const u32* >(&r);
++#else
++            return (static_cast<u32>(r) << 24) | (static_cast<u32>(g) << 16) |
++                (static_cast<u32>(b) << 8) | a;
++#endif
+         }
+ 
+         void set(GXColor gxColor) {

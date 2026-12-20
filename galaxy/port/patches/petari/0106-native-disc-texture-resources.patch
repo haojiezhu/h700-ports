@@ -1,0 +1,21 @@
+--- a/src/Game/Util/ObjUtil.cpp
++++ b/src/Game/Util/ObjUtil.cpp
+@@ -1,3 +1,6 @@
++#ifndef __MWERKS__
++#include "compat/native_bti.hpp"
++#endif
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Camera/CameraDirector.hpp"
+ #include "Game/Camera/CameraShaker.hpp"
+@@ -523,7 +526,11 @@
+ }
+ 
+ const ResTIMG* MR::loadTexFromArc(const char* pArchive, const char* pFile) {
++#ifdef __MWERKS__
+     return static_cast< const ResTIMG* >(loadResourceFromArc(pArchive, pFile));
++#else
++    return galaxy::compat::load_native_bti(loadResourceFromArc(pArchive, pFile));
++#endif
+ }
+ 
+ const ResTIMG* MR::loadTexFromArc(const char* pArchive) {

@@ -1,0 +1,1271 @@
+--- a/include/Game/Screen/IsbnManager.hpp
++++ b/include/Game/Screen/IsbnManager.hpp
+@@ -43,6 +43,7 @@
+     void setNumber(const PetariChar16* pIsbnNumber, const PetariChar16* pRegistNumber, const PetariChar16* pOtherNumber);
+     void calculateView();
+     static IsbnManager* create(void* pArchiveBuf, MEMAllocator* pAllocator);
++    static IsbnManager* create(void* pArchiveBuf, u32 archiveSize, MEMAllocator* pAllocator);
+     bool calc(bool allowSkip);
+     void draw();
+     void reset();
+--- a/libs/nw4r/include/nw4r/lyt/animation.h
++++ b/libs/nw4r/include/nw4r/lyt/animation.h
+@@ -1,4 +1,7 @@
+ #pragma once
++#include <memory>
++#include <cstddef>
++namespace galaxy { namespace compat { struct NativeAnimationData; } }
+ 
+ #include "nw4r/lyt/common.h"
+ #include "nw4r/lyt/material.h"
+@@ -14,6 +17,7 @@
+         class ResourceAccessor;
+         class Group;
+         class Layout;
++        class AnimResource;
+ 
+         namespace res {
+             struct AnimationBlock;
+@@ -24,8 +28,8 @@
+             AnimTransform();
+ 
+             virtual ~AnimTransform();
+-            virtual void SetResource(const res::AnimationBlock*, ResourceAccessor*) = 0;
+-            virtual void SetResource(const res::AnimationBlock*, ResourceAccessor*, u16) = 0;
++            virtual void SetResource(const AnimResource&, ResourceAccessor*) = 0;
++            virtual void SetResource(const AnimResource&, ResourceAccessor*, u16) = 0;
+             virtual void Bind(Pane*, bool) = 0;
+             virtual void Bind(Material*) = 0;
+             virtual void Animate(u32, Pane*) = 0;
+@@ -39,6 +43,7 @@
+ 
+             ut::LinkListNode mLink;
+             const res::AnimationBlock* mpRes;
++            std::shared_ptr<const galaxy::compat::NativeAnimationData> mNativeData;
+             f32 mFrame;
+         };
+ 
+@@ -47,8 +52,8 @@
+             AnimTransformBasic();
+ 
+             virtual ~AnimTransformBasic();
+-            virtual void SetResource(const res::AnimationBlock*, ResourceAccessor*);
+-            virtual void SetResource(const res::AnimationBlock*, ResourceAccessor*, u16);
++            virtual void SetResource(const AnimResource&, ResourceAccessor*);
++            virtual void SetResource(const AnimResource&, ResourceAccessor*, u16);
+             virtual void Bind(Pane*, bool);
+             virtual void Bind(Material*);
+             virtual void Animate(u32, Pane*);
+@@ -71,6 +76,7 @@
+             }
+ 
+             void Set(const void*);
++            bool Set(const void*, std::size_t);
+             void Init();
+ 
+             const res::AnimationBlock* GetResourceBlock() const {
+@@ -89,6 +95,7 @@
+             u16 CalcAnimationNum(Material*) const;
+             u16 CalcAnimationNum(Group*, bool) const;
+ 
++            std::shared_ptr<const galaxy::compat::NativeAnimationData> mNativeData;
+             const res::BinaryFileHeader* mpFileHeader;
+             const res::AnimationBlock* mpResBlock;
+             const res::AnimationTagBlock* mpTagBlock;
+--- a/libs/nw4r/include/nw4r/lyt/bounding.h
++++ b/libs/nw4r/include/nw4r/lyt/bounding.h
+@@ -1,4 +1,7 @@
+ #pragma once
++
++namespace galaxy { namespace assets { struct LayoutPane; struct LayoutMaterial; struct TplTexture; } namespace compat { struct NativeLayoutData; struct NativeAnimationData; } }
++
+ 
+ #include "nw4r/lyt/pane.h"
+ 
+@@ -10,6 +13,7 @@
+         public:
+             NW4R_UT_RTTI_DECL(Bounding);
+             Bounding(const res::Bounding*, const ResBlockSet&);
++            explicit Bounding(const galaxy::assets::LayoutPane& pane) : Pane(pane) {}
+ 
+             virtual ~Bounding();
+             virtual void DrawSelf(const DrawInfo&);
+--- a/libs/nw4r/include/nw4r/lyt/group.h
++++ b/libs/nw4r/include/nw4r/lyt/group.h
+@@ -49,11 +49,7 @@
+             u8 mPadding[2];
+         };
+ 
+-#ifdef __MWERKS__
+         typedef ut::LinkList< Group, offsetof(Group, mLink) > GroupList;
+-#else
+-        typedef ut::LinkList< Group, 0 > GroupList;
+-#endif
+ 
+         class GroupContainer {
+         public:
+--- a/libs/nw4r/include/nw4r/lyt/layout.h
++++ b/libs/nw4r/include/nw4r/lyt/layout.h
+@@ -1,4 +1,8 @@
+ #pragma once
++#include "assets/byte_view.hpp"
++#include <limits>
++#include <cstdint>
++#include <new>
+ 
+ #include "compat/native_text.h"
+ #include "nw4r/lyt/animation.h"
+@@ -36,24 +40,38 @@
+             ORIGINTYPE_MAX
+         };
+ 
+-#ifdef __MWERKS__
+         typedef ut::LinkList< AnimTransform, offsetof(AnimTransform, mLink) > AnimTransformList;
+-#else
+-        typedef ut::LinkList< AnimTransform, 0 > AnimTransformList;
+-#endif
+ 
+         class Layout {
+         public:
+             Layout();
+ 
+-            static void* AllocMemory(u32 size) { return MEMAllocFromAllocator(mspAllocator, size); }
++            struct AllocationHeader { void* base; MEMAllocator* allocator; };
++            static void* AllocMemory(u32 size) {
++                constexpr std::size_t alignment = alignof(std::max_align_t);
++                const std::size_t overhead = sizeof(AllocationHeader) + alignment - 1;
++                if (!mspAllocator || size > std::numeric_limits<u32>::max() - overhead) return nullptr;
++                void* base = MEMAllocFromAllocator(mspAllocator, static_cast<u32>(size + overhead));
++                if (!base) return nullptr;
++                auto address = (reinterpret_cast<std::uintptr_t>(base) + overhead) & ~(alignment - 1);
++                auto* header = reinterpret_cast<AllocationHeader*>(address) - 1;
++                new (header) AllocationHeader{base, mspAllocator};
++                return reinterpret_cast<void*>(address);
++            }
+ 
+-            static void FreeMemory(void* mem) { MEMFreeToAllocator(mspAllocator, mem); }
++            static void FreeMemory(void* mem) {
++                if (!mem) return;
++                auto* header = static_cast<AllocationHeader*>(mem) - 1;
++                MEMFreeToAllocator(header->allocator, header->base);
++            }
+ 
+             virtual ~Layout();
+             virtual bool Build(const void*, ResourceAccessor*);
++            bool Build(const void*, std::size_t, ResourceAccessor*);
++            const std::vector<galaxy::assets::ByteView>& GetTextureSources() const { return mTextureSources; }
+             virtual AnimTransform* CreateAnimTransform();
+             virtual AnimTransform* CreateAnimTransform(const void*, ResourceAccessor*);
++            AnimTransform* CreateAnimTransform(const void*, std::size_t, ResourceAccessor*);
+             virtual AnimTransform* CreateAnimTransform(const AnimResource&, ResourceAccessor*);
+             virtual void BindAnimation(AnimTransform*);
+             virtual void UnbindAnimation(AnimTransform*);
+@@ -98,6 +116,7 @@
+             GroupContainer* mpGroupContainer;
+             Size mLayoutSize;
+             u8 _20;
++            std::vector<galaxy::assets::ByteView> mTextureSources;
+         };
+ 
+         template < typename T >
+@@ -111,7 +130,8 @@
+         template < typename T >
+         inline T* Layout::NewObj() {
+             if (void* pMem = Layout::AllocMemory(sizeof(T))) {
+-                return new (pMem) T();
++                try { return new (pMem) T(); }
++                catch (...) { Layout::FreeMemory(pMem); throw; }
+             }
+ 
+             return 0;
+@@ -120,7 +140,8 @@
+         template < typename T, typename Param1 >
+         inline T* Layout::NewObj(Param1 param1) {
+             if (void* pMem = Layout::AllocMemory(sizeof(T))) {
+-                return new (pMem) T(param1);
++                try { return new (pMem) T(param1); }
++                catch (...) { Layout::FreeMemory(pMem); throw; }
+             }
+             return 0;
+         }
+@@ -128,18 +149,25 @@
+         template < typename T, typename Param1, typename Param2 >
+         inline T* Layout::NewObj(Param1 param1, Param2 param2) {
+             if (void* pMem = Layout::AllocMemory(sizeof(T))) {
+-                return new (pMem) T(param1, param2);
++                try { return new (pMem) T(param1, param2); }
++                catch (...) { Layout::FreeMemory(pMem); throw; }
+             }
+             return 0;
+         }
+ 
+         template < typename T >
+         T* Layout::NewArray(u32 num) {
+-            void* pMem = AllocMemory(sizeof(T) * num);
+-            T* const objAry = static_cast< T* >(pMem);
+-
+-            for (u32 i = 0; i < num; ++i) {
+-                new (&objAry[i]) T();
++            if (num > std::numeric_limits<u32>::max() / sizeof(T)) return nullptr;
++            void* pMem = AllocMemory(static_cast<u32>(sizeof(T) * num));
++            if (!pMem) return nullptr;
++            T* const objAry = static_cast<T*>(pMem);
++            u32 constructed = 0;
++            try {
++                for (; constructed < num; ++constructed) new (&objAry[constructed]) T();
++            } catch (...) {
++                while (constructed) objAry[--constructed].~T();
++                FreeMemory(pMem);
++                throw;
+             }
+ 
+             return objAry;
+--- a/libs/nw4r/include/nw4r/lyt/material.h
++++ b/libs/nw4r/include/nw4r/lyt/material.h
+@@ -1,4 +1,7 @@
+ #pragma once
++
++namespace galaxy { namespace assets { struct LayoutPane; struct LayoutMaterial; struct TplTexture; } namespace compat { struct NativeLayoutData; struct NativeAnimationData; } }
++
+ 
+ #include "nw4r/lyt/animation.h"
+ #include "nw4r/lyt/texMap.h"
+@@ -29,6 +32,7 @@
+         public:
+             Material();
+             Material(const res::Material*, const ResBlockSet&);
++            Material(const galaxy::assets::LayoutMaterial&, const galaxy::compat::NativeLayoutData&, ResourceAccessor&);
+ 
+             const char* GetName() const {
+                 return mName;
+--- a/libs/nw4r/include/nw4r/lyt/pane.h
++++ b/libs/nw4r/include/nw4r/lyt/pane.h
+@@ -1,4 +1,7 @@
+ #pragma once
++
++namespace galaxy { namespace assets { struct LayoutPane; struct LayoutMaterial; struct TplTexture; } namespace compat { struct NativeLayoutData; struct NativeAnimationData; } }
++
+ 
+ #include "nw4r/lyt/resources.h"
+ #include "nw4r/lyt/types.h"
+@@ -31,11 +34,7 @@
+         class DrawInfo;
+         class Pane;
+ 
+-#ifdef __MWERKS__
+         typedef ut::LinkList< Pane, offsetof(detail::PaneBase, mLink) > PaneList;
+-#else
+-        typedef ut::LinkList< Pane, 0 > PaneList;
+-#endif
+ 
+         class Pane : public detail::PaneBase {
+         public:
+@@ -43,6 +42,7 @@
+ 
+             Pane();
+             Pane(const res::Pane*);
++            explicit Pane(const galaxy::assets::LayoutPane&);
+             virtual ~Pane();
+             virtual void CalculateMtx(const DrawInfo&);
+             virtual void Draw(const DrawInfo&);
+--- a/libs/nw4r/include/nw4r/lyt/picture.h
++++ b/libs/nw4r/include/nw4r/lyt/picture.h
+@@ -1,4 +1,7 @@
+ #pragma once
++
++namespace galaxy { namespace assets { struct LayoutPane; struct LayoutMaterial; struct TplTexture; } namespace compat { struct NativeLayoutData; struct NativeAnimationData; } }
++
+ 
+ #include "nw4r/lyt/common.h"
+ #include "nw4r/lyt/pane.h"
+@@ -15,6 +18,7 @@
+             Picture(u8 texNum);
+             Picture(const TexMap& texMap);
+             Picture(const res::Picture*, const ResBlockSet&);
++            Picture(const galaxy::assets::LayoutPane&, const galaxy::compat::NativeLayoutData&, ResourceAccessor&);
+ 
+             virtual ~Picture();
+             virtual void DrawSelf(const DrawInfo& rInfo);
+--- a/libs/nw4r/include/nw4r/lyt/texMap.h
++++ b/libs/nw4r/include/nw4r/lyt/texMap.h
+@@ -1,4 +1,7 @@
+ #pragma once
++
++namespace galaxy { namespace assets { struct LayoutPane; struct LayoutMaterial; struct TplTexture; } namespace compat { struct NativeLayoutData; struct NativeAnimationData; } }
++
+ 
+ #include "nw4r/lyt/types.h"
+ #include <revolution.h>
+@@ -45,6 +48,8 @@
+             void Set(const _GXTexObj&);
+             void ReplaceImage(const TPLDescriptor*);
+             void ReplaceImage(TPLPalette*, u32 = 0);
++            void ReplaceImage(const void*, std::size_t, u32 = 0);
++            void ReplaceImage(const galaxy::assets::TplTexture&);
+ 
+             inline GXTexFmt GetTexelFormat() const {
+                 return GXTexFmt(mBits.textureFormat);
+--- a/libs/nw4r/include/nw4r/lyt/textBox.h
++++ b/libs/nw4r/include/nw4r/lyt/textBox.h
+@@ -1,4 +1,7 @@
+ #pragma once
++
++namespace galaxy { namespace assets { struct LayoutPane; struct LayoutMaterial; struct TplTexture; } namespace compat { struct NativeLayoutData; struct NativeAnimationData; } }
++
+ 
+ #include "compat/native_text.h"
+ #include "nw4r/lyt/common.h"
+@@ -25,6 +28,7 @@
+             NW4R_UT_RUNTIME_TYPEINFO;
+ 
+             TextBox(const res::TextBox*, const ResBlockSet&);
++            TextBox(const galaxy::assets::LayoutPane&, const galaxy::compat::NativeLayoutData&, ResourceAccessor&);
+ 
+             virtual ~TextBox();
+             virtual void DrawSelf(const DrawInfo& drawInfo);
+--- a/src/Game/Screen/CustomTagProcessor.cpp
++++ b/src/Game/Screen/CustomTagProcessor.cpp
+@@ -1,3 +1,5 @@
++#include <stdexcept>
++#include <cstdint>
+ #include "compat/native_text.h"
+ #include "Game/Screen/CustomTagProcessor.hpp"
+ #include "Game/Screen/ReplaceTagProcessor.hpp"
+@@ -175,6 +177,15 @@
+             NW4R_MIN_ASSERT_AT(311, length, 0);
+ #endif
+ 
++            if (length < 0) throw std::runtime_error("negative UTF16 text length");
++            const StreamType end = str + length;
++            const auto checkPosition = [str, end](StreamType position) {
++                const auto first = reinterpret_cast<std::uintptr_t>(str);
++                const auto last = reinterpret_cast<std::uintptr_t>(end);
++                const auto current = reinterpret_cast<std::uintptr_t>(position);
++                if (current < first || current > last || (current - first) % sizeof(CharType))
++                    throw std::runtime_error("text processor moved outside UTF16 span");
++            };
+             f32 xOrigin = GetCursorX();
+             f32 yOrigin = GetCursorY();
+             const bool bUseLimit = (mWidthLimit < nw4r::math::F_MAX);
+@@ -204,7 +215,7 @@
+                 processor->reset(str);
+             }
+ 
+-            for (CharCode code = reader.Next(); reinterpret_cast< StreamType >(reader.GetCurrentPos()) - str <= length;) {
++            for (CharCode code = length ? reader.Next() : 0; length && reinterpret_cast< StreamType >(reader.GetCurrentPos()) - str <= length;) {
+                 if (code < ' ')
+ 
+                 {
+@@ -220,6 +231,7 @@
+ 
+                         context2.writer = &myCopy;
+                         operation = mTagProcessor->CalcRect(&rect, code, &context2);
++                        checkPosition(context2.str);
+ 
+                         if ((rect.GetWidth() > 0.0f) && (myCopy.GetCursorX() - context.xOrigin > mWidthLimit)) {
+                             code = '\n';
+@@ -229,6 +241,7 @@
+                     }
+ 
+                     operation = mTagProcessor->Process(code, &context);
++                    checkPosition(context.str);
+ 
+                     if (operation == TagProcessor::OPERATION_NEXT_LINE) {
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+@@ -320,6 +333,7 @@
+                     prevStreamPos = reinterpret_cast< StreamType >(reader.GetCurrentPos());
+                 }
+ 
++                if (reinterpret_cast< StreamType >(reader.GetCurrentPos()) - str >= length) break;
+                 code = reader.Next();
+             }
+ 
+--- a/src/Game/Screen/IsbnManager.cpp
++++ b/src/Game/Screen/IsbnManager.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_archive.hpp"
+ #include "Game/Screen/IsbnManager.hpp"
+ #include <nw4r/db/assert.h>
+ #include <nw4r/lyt/arcResourceAccessor.h>
+@@ -113,6 +114,10 @@
+ }
+ 
+ IsbnManager* IsbnManager::create(void* pArchiveBuf, MEMAllocator* pAllocator) {
++    return create(pArchiveBuf, galaxy::compat::resolve_native_resource_size(pArchiveBuf), pAllocator);
++}
++
++IsbnManager* IsbnManager::create(void* pArchiveBuf, u32 archiveSize, MEMAllocator* pAllocator) {
+     if (pArchiveBuf == nullptr) {
+         nw4r::db::Panic(__FILE__, 188, "NW4R:Failed assertion pArchiveBuf");
+     }
+@@ -161,19 +166,20 @@
+ 
+     MEMAllocator* pPreviousAllocator = nw4r::lyt::Layout::mspAllocator;
+     nw4r::lyt::Layout::mspAllocator = pAllocator;
+-    bool result = pIsbn->mpResAccessor->Attach(pArchiveBuf, "./");
++    bool result = pIsbn->mpResAccessor->Attach(pArchiveBuf, archiveSize, "./");
+ 
+     if (!result) {
+         nw4r::db::Panic(__FILE__, 215, "NW4R:Failed assertion result");
+     }
+ 
+-    void* pLayoutResource = pIsbn->mpResAccessor->GetResource(0, "IsbnLayout_00.brlyt", nullptr);
++    u32 layoutSize = 0;
++    void* pLayoutResource = pIsbn->mpResAccessor->GetResource(0, "IsbnLayout_00.brlyt", &layoutSize);
+ 
+     if (pLayoutResource == nullptr) {
+         nw4r::db::Panic(__FILE__, 219, "NW4R:Failed assertion lytRes");
+     }
+ 
+-    result = pIsbn->mpLayout->Build(pLayoutResource, pIsbn->mpResAccessor);
++    result = pIsbn->mpLayout->Build(pLayoutResource, layoutSize, pIsbn->mpResAccessor);
+ 
+     if (!result) {
+         nw4r::db::Panic(__FILE__, 221, "NW4R:Failed assertion result");
+--- a/src/Game/Screen/LayoutManager.cpp
++++ b/src/Game/Screen/LayoutManager.cpp
+@@ -1,3 +1,5 @@
++#include <memory>
++#include <stdexcept>
+ #include "Game/Screen/LayoutManager.hpp"
+ #include "Game/Screen/LayoutCoreUtil.hpp"
+ #include "Game/Screen/LayoutGroupCtrl.hpp"
+@@ -501,19 +503,22 @@
+ 
+     char layoutResName[0x80];
+     snprintf(layoutResName, sizeof(layoutResName), "%s.brlyt", pLayoutName);
+-    void* pLayoutRes = mLayoutHolder->GetResource('blyt', layoutResName, nullptr);
+-
+-    mLayout = new nw4r::lyt::Layout();
+-    mLayout->Build(pLayoutRes, mLayoutHolder);
+-
++    u32 layoutSize = 0;
++    void* pLayoutRes = mLayoutHolder->GetResource('blyt', layoutResName, &layoutSize);
++    auto layout = std::make_unique<nw4r::lyt::Layout>();
++    if (!layout->Build(pLayoutRes, layoutSize, mLayoutHolder))
++        throw std::runtime_error("invalid or unsupported native layout");
++    std::unique_ptr<nw4r::lyt::AnimTransform*[]> animations;
+     if (mLayoutHolder->mAnimRes.mCount != 0) {
+-        mAnimTransList = new nw4r::lyt::AnimTransform*[mLayoutHolder->mAnimRes.mCount];
+-
+-        for (u32 i = 0; i < mLayoutHolder->mAnimRes.mCount; i++) {
+-            void* pAnimRes = mLayoutHolder->mAnimRes.getRes(i);
+-            mAnimTransList[i] = mLayout->CreateAnimTransform(pAnimRes, mLayoutHolder);
+-        }
+-    }
++        animations.reset(new nw4r::lyt::AnimTransform*[mLayoutHolder->mAnimRes.mCount]());
++        for (u32 i = 0; i < mLayoutHolder->mAnimRes.mCount; ++i) {
++            auto* info = mLayoutHolder->mAnimRes.getFileInfo(i);
++            animations[i] = layout->CreateAnimTransform(info->mResource, info->_4, mLayoutHolder);
++            if (!animations[i]) throw std::runtime_error("invalid or unsupported native layout animation");
++        }
++    }
++    mLayout = layout.release();
++    mAnimTransList = animations.release();
+ 
+     removeUnnecessaryPanes(mLayout->mpRootPane);
+ }
+--- a/src/Game/System/LayoutHolder.cpp
++++ b/src/Game/System/LayoutHolder.cpp
+@@ -3,6 +3,8 @@
+ #include <JSystem/JKernel/JKRArchive.hpp>
+ #include <JSystem/JKernel/JKRFileFinder.hpp>
+ #include <cstdio>
++#include <memory>
++#include <stdexcept>
+ #include <cstring>
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+@@ -14,6 +16,17 @@
+ }
+ 
+ namespace {
++    void releaseLayoutTable(ResTable& table) {
++        for (u32 i = 0; i < table.mCount; ++i) delete[] table.mFileInfoTable[i].mName;
++        delete[] table.mFileInfoTable;
++        table.mFileInfoTable = nullptr;
++        table.mCount = 0;
++    }
++    void makeLayoutPath(char (&path)[128], const char* root, const char* name) {
++        int length = std::snprintf(path, sizeof(path), "%s/%s", root ? root : "", name);
++        if (length < 0 || static_cast<std::size_t>(length) >= sizeof(path))
++            throw std::runtime_error("layout archive path exceeds supported length");
++    }
+     const char* const sLayoutExt[] = {
+         ".brlyt",
+         nullptr,
+@@ -25,40 +38,29 @@
+ };  // namespace
+ 
+ LayoutHolder::LayoutHolder(JKRArchive& rArchive) : nw4r::lyt::ResourceAccessor(), mArchive(&rArchive) {
+-    initializeArc();
++    try { initializeArc(); }
++    catch (...) {
++        releaseLayoutTable(mResOther); releaseLayoutTable(mAnimRes); releaseLayoutTable(mLayoutRes);
++        throw;
++    }
+ }
+ 
+ LayoutHolder::~LayoutHolder() {
+-}
+-
+-void* LayoutHolder::GetResource(u32 resourceKind, const char* pName, u32* pResourceInfo) {
+-    void* pResource = nullptr;
+-
++    releaseLayoutTable(mResOther); releaseLayoutTable(mAnimRes); releaseLayoutTable(mLayoutRes);
++}
++
++void* LayoutHolder::GetResource(u32 resourceKind, const char* name, u32* size) {
++    if (size) *size = 0;
++    if (!name) return nullptr;
++    ResFileInfo* info = nullptr;
+     switch (resourceKind) {
+-    case 'blyt':
+-        pResource = mLayoutRes.getRes(pName);
+-        break;
+-    case 'anim':
+-        pResource = mAnimRes.getRes(pName);
+-        break;
+-    default:
+-
+-        if (strstr(pName, ".brfnt") == nullptr) {
+-            pResource = mResOther.getRes(pName);
+-        }
+-
+-        break;
+-    }
+-
+-    if (pResourceInfo != nullptr) {
+-        if (pResource != nullptr) {
+-            *pResourceInfo = static_cast< u32* >(pResource)[1];
+-        } else {
+-            *pResourceInfo = 0;
+-        }
+-    }
+-
+-    return pResource;
++    case 'blyt': info = mLayoutRes.findFileInfo(name); break;
++    case 'anim': info = mAnimRes.findFileInfo(name); break;
++    default: if (!strstr(name, ".brfnt")) info = mResOther.findFileInfo(name); break;
++    }
++    if (!info) return nullptr;
++    if (size) *size = info->_4;
++    return info->mResource;
+ }
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+@@ -117,8 +119,10 @@
+ 
+ void LayoutHolder::initializeArc() {
+     u32 resCount = mArchive->countResource();
+-    resCount -= initEachResTable(&mLayoutRes, ::sLayoutExt);
+-    resCount -= initEachResTable(&mAnimRes, ::sAnimationExt);
++    const auto layouts = initEachResTable(&mLayoutRes, ::sLayoutExt);
++    const auto animations = initEachResTable(&mAnimRes, ::sAnimationExt);
++    if (layouts > resCount || animations > resCount - layouts) throw std::runtime_error("layout archive counts disagree");
++    resCount -= layouts + animations;
+ 
+     if (resCount > 0) {
+         mResOther.newFileInfoTable(resCount);
+@@ -151,13 +155,14 @@
+ 
+ u32 LayoutHolder::count(const char* pExtension, const char* pRoot) {
+     u32 resCount = 0;
+-    JKRArcFinder* pFinder = getFileFinder(pRoot);
++    std::unique_ptr<JKRArcFinder> pFinder(getFileFinder(pRoot));
++    if (!pFinder) throw std::runtime_error("missing layout archive directory");
+ 
+     while (pFinder->mHasMoreFiles) {
+         if (pFinder->mFileIsFolder) {
+             if (pFinder->mName[0] != '.') {
+                 char path[128];
+-                sprintf(path, "%s%s%s", pRoot, "/", pFinder->mName);
++                makeLayoutPath(path, pRoot, pFinder->mName);
+                 resCount += count(pExtension, path);
+             }
+         } else {
+@@ -169,24 +174,25 @@
+         pFinder->findNextFile();
+     }
+ 
+-    delete pFinder;
+     return resCount;
+ }
+ 
+ void LayoutHolder::mount(char* pRoot) {
+-    JKRFileFinder* pFinder = getFileFinder(pRoot);
++    std::unique_ptr<JKRFileFinder> pFinder(getFileFinder(pRoot));
++    if (!pFinder) throw std::runtime_error("missing layout archive directory");
+ 
+     while (pFinder->mHasMoreFiles) {
+         if (pFinder->mFileIsFolder) {
+             if (pFinder->mName[0] != '.') {
+                 char path[128];
+-                snprintf(path, 128, "%s/%s", pRoot, pFinder->mName);
++                makeLayoutPath(path, pRoot, pFinder->mName);
+                 mount(path);
+             }
+         } else {
+-            u32 fileID = mArchive->getFileAttribute(pFinder->mFileID);
+-            ResFileInfo* pInfo = createAndRegisterObject(pFinder->mName, mArchive->getResource(pFinder->mFileID));
+-            pInfo->_8 = mArchive->getResource(pFinder->mFileID);
++            void* resource = mArchive->getResource(pFinder->mFileID);
++            if (!resource) throw std::runtime_error("missing layout archive member");
++            ResFileInfo* pInfo = createAndRegisterObject(pFinder->mName, resource);
++            pInfo->_8 = resource;
+             pInfo->_4 = mArchive->getResSize(pInfo->_8);
+             pInfo->_C = pFinder->mFileID;
+         }
+@@ -194,7 +200,6 @@
+         pFinder->findNextFile();
+     }
+ 
+-    delete pFinder;
+ }
+ 
+ ResFileInfo* LayoutHolder::createAndRegisterObject(const char* pName, void* pResource) {
+--- a/src/nw4r/lyt/lyt_animation.cpp
++++ b/src/nw4r/lyt/lyt_animation.cpp
+@@ -1,3 +1,6 @@
++#include "compat/native_layout.hpp"
++#include "compat/native_archive.hpp"
++#include <stdexcept>
+ #include <revolution.h>
+ 
+ #include "nw4r/lyt/animation.h"
+@@ -20,7 +23,7 @@
+                 return (-tolerance < c && c < tolerance);
+             }
+ 
+-            u16 GetStepCurveValue(f32 frame, const res::StepKey* keyArray, u32 keySize) {
++            u16 GetStepCurveValue(f32 frame, const galaxy::assets::LayoutStepKey* keyArray, u32 keySize) {
+                 if (keySize == 1 || frame <= keyArray[0].frame) {
+                     return keyArray[0].value;
+                 } else if (frame >= keyArray[keySize - 1].frame) {
+@@ -31,7 +34,7 @@
+                 int ikeyR = (int)keySize - 1;
+                 while (ikeyL != ikeyR - 1 && ikeyL != ikeyR) {
+                     int ikeyCenter = (ikeyL + ikeyR) / 2;
+-                    const res::StepKey& centerKey = keyArray[ikeyCenter];
++                    const galaxy::assets::LayoutStepKey& centerKey = keyArray[ikeyCenter];
+                     if (frame < centerKey.frame) {
+                         ikeyR = ikeyCenter;
+                     } else {
+@@ -46,7 +49,7 @@
+                 }
+             }
+ 
+-            f32 GetHermiteCurveValue(f32 frame, const res::HermiteKey* keyArray, u32 keySize) {
++            f32 GetHermiteCurveValue(f32 frame, const galaxy::assets::LayoutHermiteKey* keyArray, u32 keySize) {
+                 if (keySize == 1 || frame <= keyArray[0].frame) {
+                     return keyArray[0].value;
+                 } else if (frame >= keyArray[keySize - 1].frame) {
+@@ -64,8 +67,8 @@
+                     }
+                 }
+ 
+-                const res::HermiteKey& key0 = keyArray[ikeyL];
+-                const res::HermiteKey& key1 = keyArray[ikeyR];
++                const galaxy::assets::LayoutHermiteKey& key0 = keyArray[ikeyL];
++                const galaxy::assets::LayoutHermiteKey& key1 = keyArray[ikeyR];
+                 if (RIsSame(frame, key1.frame, R_FRAME_TOLERANCE)) {
+                     if (ikeyR < keySize - 1 && key1.frame == keyArray[ikeyR + 1].frame) {
+                         return keyArray[ikeyR + 1].value;
+@@ -89,89 +92,38 @@
+                        s0 * (t1t1t1t2t2 - 2.0F * t1t1t2 + t1) + s1 * (t1t1t1t2t2 - t1t1t2);
+             }
+ 
+-            void AnimatePaneSRT(Pane* pPane, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame) {
+-                for (int i = 0; i < pAnimInfo->num; ++i) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[i]);
+-
+-                    const res::HermiteKey* keys = detail::ConvertOffsToPtr< res::HermiteKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                    pPane->SetSRTElement(pAnimTarget->target, GetHermiteCurveValue(frame, keys, pAnimTarget->keyNum));
+-                }
+-            }
+-
+-            void AnimateVisibility(Pane* pPane, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame) {
+-                for (int i = 0; i < pAnimInfo->num; ++i) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[i]);
+-
+-                    const res::StepKey* keys = detail::ConvertOffsToPtr< res::StepKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                    pPane->SetVisible(0 != GetStepCurveValue(frame, keys, pAnimTarget->keyNum));
+-                }
+-            }
+-
+-            void AnimateVertexColor(Pane* pPane, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame) {
+-                for (int i = 0; i < pAnimInfo->num; ++i) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[i]);
+-
+-                    const res::HermiteKey* keys = detail::ConvertOffsToPtr< res::HermiteKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                    f32 value = GetHermiteCurveValue(frame, keys, pAnimTarget->keyNum);
++            void AnimatePaneSRT(Pane* pane, const galaxy::assets::LayoutAnimationInfo& info, f32 frame) {
++                for (const auto& target : info.targets)
++                    pane->SetSRTElement(target.target, GetHermiteCurveValue(frame, target.hermite.data(), target.hermite.size()));
++            }
++            void AnimateVisibility(Pane* pane, const galaxy::assets::LayoutAnimationInfo& info, f32 frame) {
++                for (const auto& target : info.targets)
++                    pane->SetVisible(0 != GetStepCurveValue(frame, target.steps.data(), target.steps.size()));
++            }
++            void AnimateVertexColor(Pane* pane, const galaxy::assets::LayoutAnimationInfo& info, f32 frame) {
++                for (const auto& target : info.targets) {
++                    f32 value = GetHermiteCurveValue(frame, target.hermite.data(), target.hermite.size());
+                     value += 0.5f;
+-                    u8 u8Val;
+-                    OSf32tou8(&value, &u8Val);
+-                    pPane->SetColorElement(pAnimTarget->target, u8Val);
+-                }
+-            }
+-
+-            void AnimateMaterialColor(Material* pMaterial, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame) {
+-                using namespace nw4r;
+-
+-                for (int i = 0; i < pAnimInfo->num; ++i) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[i]);
+-
+-                    const res::HermiteKey* keys = detail::ConvertOffsToPtr< res::HermiteKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                    f32 value = GetHermiteCurveValue(frame, keys, pAnimTarget->keyNum);
++                    u8 converted;
++                    OSf32tou8(&value, &converted);
++                    pane->SetColorElement(target.target, converted);
++                }
++            }
++            void AnimateMaterialColor(Material* material, const galaxy::assets::LayoutAnimationInfo& info, f32 frame) {
++                for (const auto& target : info.targets) {
++                    f32 value = GetHermiteCurveValue(frame, target.hermite.data(), target.hermite.size());
+                     value += 0.5f;
+-                    s16 s16Val;
+-                    OSf32tos16(&value, &s16Val);
+-
+-                    s16Val = ut::Min(ut::Max(s16Val, s16(-1024)), s16(1023));
+-                    pMaterial->SetColorElement(pAnimTarget->target, s16Val);
+-                }
+-            }
+-
+-            void AnimateTextureSRT(Material* pMaterial, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame) {
+-                for (int i = 0; i < pAnimInfo->num; ++i) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[i]);
+-
+-                    if (pAnimTarget->id < pMaterial->GetTexSRTCap()) {
+-                        const res::HermiteKey* keys = detail::ConvertOffsToPtr< res::HermiteKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                        pMaterial->SetTexSRTElement(pAnimTarget->id, pAnimTarget->target, GetHermiteCurveValue(frame, keys, pAnimTarget->keyNum));
+-                    }
+-                }
+-            }
+-
+-            void AnimateTexturePattern(Material* pMaterial, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame,
+-                                       void** tpls) {
+-                for (int j = 0; j < pAnimInfo->num; ++j) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[j]);
+-
+-                    if (pAnimTarget->id < pMaterial->GetTextureNum()) {
+-                        const res::StepKey* keys = detail::ConvertOffsToPtr< res::StepKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                        const u16 fileIdx = GetStepCurveValue(frame, keys, pAnimTarget->keyNum);
+-
+-                        if (tpls[fileIdx]) {
+-                            pMaterial->GetTexturePtr(pAnimTarget->id)->ReplaceImage(static_cast< TPLPalettePtr >(tpls[fileIdx]));
+-                        }
+-                    }
+-                }
+-            }
+-
+-            void AnimateIndTexSRT(Material* pMaterial, const res::AnimationInfo* pAnimInfo, const u32* animTargetOffsets, f32 frame) {
+-                for (int i = 0; i < pAnimInfo->num; ++i) {
+-                    const res::AnimationTarget* pAnimTarget = detail::ConvertOffsToPtr< res::AnimationTarget >(pAnimInfo, animTargetOffsets[i]);
+-
+-                    if (pAnimTarget->id < pMaterial->GetIndTexSRTCap()) {
+-                        const res::HermiteKey* keys = detail::ConvertOffsToPtr< res::HermiteKey >(pAnimTarget, pAnimTarget->keysOffset);
+-                        pMaterial->SetIndTexSRTElement(pAnimTarget->id, pAnimTarget->target, GetHermiteCurveValue(frame, keys, pAnimTarget->keyNum));
+-                    }
++                    s16 converted;
++                    OSf32tos16(&value, &converted);
++                    converted = ut::Min(ut::Max(converted, s16(-1024)), s16(1023));
++                    material->SetColorElement(target.target, converted);
++                }
++            }
++            void AnimateTextureSRT(Material* material, const galaxy::assets::LayoutAnimationInfo& info, f32 frame) {
++                for (const auto& target : info.targets) {
++                    if (target.id < material->GetTexSRTCap())
++                        material->SetTexSRTElement(target.id, target.target,
++                            GetHermiteCurveValue(frame, target.hermite.data(), target.hermite.size()));
+                 }
+             }
+ 
+@@ -233,44 +185,34 @@
+             Layout::DeletePrimArray(mpFileResAry);
+         }
+ 
+-        void AnimTransformBasic::SetResource(const res::AnimationBlock* pRes, ResourceAccessor* pResAccessor) {
+-            SetResource(pRes, pResAccessor, pRes->animContNum);
+-        }
+-
+-        void AnimTransformBasic::SetResource(const res::AnimationBlock* pBlock, ResourceAccessor* pResAccessor, u16 animNum) {
+-            mpRes = pBlock;
+-            mpFileResAry = nullptr;
+-
+-            if (pBlock->fileNum > 0) {
+-                mpFileResAry = static_cast< void** >(Layout::AllocMemory(sizeof(void*) * pBlock->fileNum));
+-                if (mpFileResAry != nullptr) {
+-                    const u32* fileNameOffs = detail::ConvertOffsToPtr< u32 >(mpRes, sizeof(*mpRes));
+-                    for (int i = 0; i < mpRes->fileNum; i++) {
+-                        const char* const name = detail::GetStrTableStr(fileNameOffs, i);
+-                        mpFileResAry[i] = pResAccessor->GetResource('timg', name, 0);
+-                    }
+-                }
+-            }
+-
+-            mAnimLinkAry = static_cast< AnimationLink* >(Layout::AllocMemory(sizeof(AnimationLink) * animNum));
+-            if (mAnimLinkAry != nullptr) {
+-                mAnimLinkNum = animNum;
+-                memset(mAnimLinkAry, 0, animNum * sizeof(AnimationLink));
+-
+-                for (u16 i = 0; i < animNum; i++) {
+-                    new (&mAnimLinkAry[i]) AnimationLink();
+-                }
+-            }
++        void AnimTransformBasic::SetResource(const AnimResource& resource, ResourceAccessor* accessor) {
++            if (!resource.mNativeData) throw std::invalid_argument("missing native animation resource");
++            SetResource(resource, accessor, resource.mNativeData->definition.contents.size());
++        }
++
++        void AnimTransformBasic::SetResource(const AnimResource& resource, ResourceAccessor*, u16 animNum) {
++            if (!resource.mNativeData || mNativeData || animNum != resource.mNativeData->definition.contents.size())
++                throw std::invalid_argument("invalid native animation attachment");
++            AnimationLink* links = nullptr;
++            if (animNum) {
++                links = Layout::NewArray<AnimationLink>(animNum);
++                if (!links) throw std::bad_alloc();
++            }
++            mAnimLinkAry = links;
++            mAnimLinkNum = animNum;
++            mNativeData = resource.mNativeData;
++            mpRes = &mNativeData->block;
+         }
+ 
+         void AnimTransformBasic::Bind(Pane* pPane, bool bRecursive) {
+             AnimationLink* pCrAnimLink = 0;
+ 
+-            const u32* const animContOffsets = detail::ConvertOffsToPtr< u32 >(mpRes, mpRes->animContOffsetsOffset);
+-            for (u16 i = 0; i < mpRes->animContNum; ++i) {
+-                const res::AnimationContent& animCont = *detail::ConvertOffsToPtr< res::AnimationContent >(mpRes, animContOffsets[i]);
+-                if (animCont.type == ANIMCONTENTTYPE_PANE) {
+-                    if (Pane* const pFindPane = pPane->FindPaneByName(animCont.name, bRecursive)) {
++            if (!mNativeData) throw std::logic_error("unattached native animation");
++            const auto& contents = mNativeData->definition.contents;
++            for (u16 i = 0; i < contents.size(); ++i) {
++                const auto& animCont = contents[i];
++                if (!animCont.material) {
++                    if (Pane* const pFindPane = pPane->FindPaneByName(animCont.name.c_str(), bRecursive)) {
+                         if (!IsBindAnimation(pFindPane, this)) {
+                             pCrAnimLink = Bind(pFindPane, pCrAnimLink, i);
+                             if (!pCrAnimLink) {
+@@ -279,7 +221,7 @@
+                         }
+                     }
+                 } else {
+-                    if (Material* const pFindMat = pPane->FindMaterialByName(animCont.name, bRecursive)) {
++                    if (Material* const pFindMat = pPane->FindMaterialByName(animCont.name.c_str(), bRecursive)) {
+                         if (!IsBindAnimation(pFindMat, this)) {
+                             pCrAnimLink = Bind(pFindMat, pCrAnimLink, i);
+                             if (!pCrAnimLink) {
+@@ -294,11 +236,12 @@
+         void AnimTransformBasic::Bind(Material* pMaterial) {
+             AnimationLink* pCrAnimLink = 0;
+ 
+-            const u32* const animContOffsets = detail::ConvertOffsToPtr< u32 >(mpRes, mpRes->animContOffsetsOffset);
+-            for (u16 i = 0; i < mpRes->animContNum; ++i) {
+-                const res::AnimationContent& animCont = *detail::ConvertOffsToPtr< res::AnimationContent >(mpRes, animContOffsets[i]);
+-                if (animCont.type == ANIMCONTENTTYPE_MATERIAL) {
+-                    if (detail::EqualsMaterialName(pMaterial->GetName(), animCont.name)) {
++            if (!mNativeData) throw std::logic_error("unattached native animation");
++            const auto& contents = mNativeData->definition.contents;
++            for (u16 i = 0; i < contents.size(); ++i) {
++                const auto& animCont = contents[i];
++                if (animCont.material) {
++                    if (detail::EqualsMaterialName(pMaterial->GetName(), animCont.name.c_str())) {
+                         if (!IsBindAnimation(pMaterial, this)) {
+                             pCrAnimLink = Bind(pMaterial, pCrAnimLink, i);
+                             if (!pCrAnimLink) {
+@@ -323,58 +266,34 @@
+             return ++pAnimLink;
+         }
+ 
+-        void AnimTransformBasic::Animate(u32 idx, Pane* pPane) {
+-            u32 animContOffsets = detail::ConvertOffsToPtr< u32 >(mpRes, mpRes->animContOffsetsOffset)[idx];
+-            const res::AnimationContent* pAnimCont = detail::ConvertOffsToPtr< res::AnimationContent >(mpRes, animContOffsets);
+-
+-            const u32* animInfoOffsets = detail::ConvertOffsToPtr< u32 >(pAnimCont, sizeof(*pAnimCont));
+-            for (int i = 0; i < pAnimCont->num; ++i) {
+-                const res::AnimationInfo* pAnimInfo = detail::ConvertOffsToPtr< res::AnimationInfo >(pAnimCont, animInfoOffsets[i]);
+-                const u32* animTargetOffsets = detail::ConvertOffsToPtr< u32 >(pAnimInfo, sizeof(*pAnimInfo));
+-
+-                switch (pAnimInfo->kind) {
+-                case res::ANIMATIONTYPE_RLPA:
+-                    AnimatePaneSRT(pPane, pAnimInfo, animTargetOffsets, mFrame);
+-                    break;
+-                case res::ANIMATIONTYPE_RLVI:
+-                    AnimateVisibility(pPane, pAnimInfo, animTargetOffsets, mFrame);
+-                    break;
+-                case res::ANIMATIONTYPE_RLVC:
+-                    AnimateVertexColor(pPane, pAnimInfo, animTargetOffsets, mFrame);
+-                    break;
+-                }
+-            }
+-        }
+-
+-        void AnimTransformBasic::Animate(u32 idx, Material* pMaterial) {
+-            u32 animContOffsets = detail::ConvertOffsToPtr< u32 >(mpRes, mpRes->animContOffsetsOffset)[idx];
+-            const res::AnimationContent* pAnimCont = detail::ConvertOffsToPtr< res::AnimationContent >(mpRes, animContOffsets);
+-
+-            const u32* animInfoOffsets = detail::ConvertOffsToPtr< u32 >(pAnimCont, sizeof(*pAnimCont));
+-            for (int i = 0; i < pAnimCont->num; ++i) {
+-                const res::AnimationInfo* pAnimInfo = detail::ConvertOffsToPtr< res::AnimationInfo >(pAnimCont, animInfoOffsets[i]);
+-                const u32* animTargetOffsets = detail::ConvertOffsToPtr< u32 >(pAnimInfo, sizeof(*pAnimInfo));
+-
+-                switch (pAnimInfo->kind) {
+-                case res::ANIMATIONTYPE_RLMC:
+-                    AnimateMaterialColor(pMaterial, pAnimInfo, animTargetOffsets, mFrame);
+-                    break;
+-                case res::ANIMATIONTYPE_RLTS:
+-                    AnimateTextureSRT(pMaterial, pAnimInfo, animTargetOffsets, mFrame);
+-                    break;
+-                case res::ANIMATIONTYPE_RLTP:
+-                    if (mpFileResAry) {
+-                        AnimateTexturePattern(pMaterial, pAnimInfo, animTargetOffsets, mFrame, mpFileResAry);
+-                    }
+-                    break;
+-                case res::ANIMATIONTYPE_RLIM:
+-                    AnimateIndTexSRT(pMaterial, pAnimInfo, animTargetOffsets, mFrame);
+-                    break;
++        void AnimTransformBasic::Animate(u32 idx, Pane* pane) {
++            if (!mNativeData) throw std::logic_error("unattached native animation");
++            const auto& content = mNativeData->definition.contents.at(idx);
++            if (content.material) throw std::logic_error("material animation bound to pane");
++            for (const auto& info : content.infos) {
++                switch (info.kind) {
++                case res::ANIMATIONTYPE_RLPA: AnimatePaneSRT(pane, info, mFrame); break;
++                case res::ANIMATIONTYPE_RLVI: AnimateVisibility(pane, info, mFrame); break;
++                case res::ANIMATIONTYPE_RLVC: AnimateVertexColor(pane, info, mFrame); break;
++                default: throw std::logic_error("unsupported native pane animation");
++                }
++            }
++        }
++        void AnimTransformBasic::Animate(u32 idx, Material* material) {
++            if (!mNativeData) throw std::logic_error("unattached native animation");
++            const auto& content = mNativeData->definition.contents.at(idx);
++            if (!content.material) throw std::logic_error("pane animation bound to material");
++            for (const auto& info : content.infos) {
++                switch (info.kind) {
++                case res::ANIMATIONTYPE_RLMC: AnimateMaterialColor(material, info, mFrame); break;
++                case res::ANIMATIONTYPE_RLTS: AnimateTextureSRT(material, info, mFrame); break;
++                default: throw std::logic_error("unsupported native material animation");
+                 }
+             }
+         }
+ 
+         AnimationLink* AnimTransformBasic::FindUnbindLink(AnimationLink* pLink) const {
++            if (!mAnimLinkAry) return nullptr;
+             if (pLink == 0) {
+                 pLink = mAnimLinkAry;
+             }
+@@ -394,40 +313,23 @@
+             Init();
+         }
+ 
+-        void AnimResource::Set(const void* anmResBuf) {
++        void AnimResource::Set(const void* source) {
++            Set(source, galaxy::compat::resolve_native_resource_size(source));
++        }
++        bool AnimResource::Set(const void* source, std::size_t size) {
+             Init();
+-
+-            const res::BinaryFileHeader* const pFileHeader = static_cast< const res::BinaryFileHeader* >(anmResBuf);
+-            if (!detail::TestFileHeader(*pFileHeader, res::FILESIGNATURE_RLAN)) {
+-                return;
+-            }
+-
+-            if (!detail::TestFileVersion(*pFileHeader)) {
+-                return;
+-            }
+-
+-            mpFileHeader = pFileHeader;
+-
+-            const res::DataBlockHeader* pDataBlockHead = detail::ConvertOffsToPtr< res::DataBlockHeader >(mpFileHeader, mpFileHeader->headerSize);
+-            for (int i = 0; i < mpFileHeader->dataBlocks; ++i) {
+-                switch (detail::GetSignatureInt(pDataBlockHead->kind)) {
+-                case res::DATABLOCKKIND_PANEANIMTAG:
+-                    mpTagBlock = reinterpret_cast< const res::AnimationTagBlock* >(pDataBlockHead);
+-                    break;
+-
+-                case res::DATABLOCKKIND_PANEANIMINFO:
+-                    mpResBlock = reinterpret_cast< const res::AnimationBlock* >(pDataBlockHead);
+-                    break;
+-                }
+-
+-                pDataBlockHead = detail::ConvertOffsToPtr< res::DataBlockHeader >(pDataBlockHead, pDataBlockHead->size);
+-            }
+-        }
+-
++            try {
++                mNativeData = galaxy::compat::decode_native_animation(source, size);
++                mpFileHeader = &mNativeData->header;
++                mpResBlock = &mNativeData->block;
++                return true;
++            } catch (const std::exception&) { return false; }
++        }
+         void AnimResource::Init() {
+-            mpFileHeader = 0;
+-            mpResBlock = 0;
+-            mpTagBlock = 0;
++            mpFileHeader = nullptr;
++            mpResBlock = nullptr;
++            mpTagBlock = nullptr;
++            mNativeData.reset();
+         }
+ 
+         namespace detail {
+@@ -444,7 +346,7 @@
+ 
+             AnimationLink* FindAnimationLink(AnimationList* pAnimList, const AnimResource& animRes) {
+                 for (AnimationList::Iterator it = pAnimList->GetBeginIter(); it != pAnimList->GetEndIter(); ++it) {
+-                    if (animRes.GetResourceBlock() == it->GetAnimTransform()->GetAnimResource()) {
++                    if (galaxy::compat::same_animation_source(animRes.mNativeData.get(), it->GetAnimTransform()->mNativeData.get())) {
+                         return &(*it);
+                     }
+                 }
+--- a/src/nw4r/lyt/lyt_layout.cpp
++++ b/src/nw4r/lyt/lyt_layout.cpp
+@@ -1,3 +1,5 @@
++#include "compat/native_layout.hpp"
++#include "compat/native_archive.hpp"
+ #include "compat/native_text.h"
+ #include "nw4r/lyt/animation.h"
+ #include "nw4r/lyt/bounding.h"
+@@ -79,96 +81,8 @@
+             }
+         }
+ 
+-        bool Layout::Build(const void* lytResBuf, ResourceAccessor* pResAcsr) {
+-            const res::BinaryFileHeader* const pFileHead = static_cast< const res::BinaryFileHeader* >(lytResBuf);
+-            if (!detail::TestFileHeader(*pFileHead, 'RLYT')) {
+-                return false;
+-            }
+-
+-            if (!detail::TestFileVersion(*pFileHead)) {
+-                return false;
+-            }
+-
+-            ResBlockSet resBlockSet = {0};
+-            resBlockSet.pResAccessor = pResAcsr;
+-            Pane* pParentPane = nullptr;
+-            Pane* pLastPane = nullptr;
+-            bool bReadRootGroup = false;
+-            int groupNestLevel = 0;
+-
+-            const void* dataPtr = static_cast< const u8* >(lytResBuf) + pFileHead->headerSize;
+-            for (int i = 0; i < pFileHead->dataBlocks; ++i) {
+-                const res::DataBlockHeader* pDataBlockHead = static_cast< const res::DataBlockHeader* >(dataPtr);
+-                switch (detail::GetSignatureInt(pDataBlockHead->kind)) {
+-                case 'lyt1': {
+-                    const res::Layout* pResLyt = static_cast< const res::Layout* >(dataPtr);
+-                    _20 = pResLyt->originType != 0 ? ORIGINTYPE_CENTER : ORIGINTYPE_TOPLEFT;
+-                    mLayoutSize = pResLyt->layoutSize;
+-                    break;
+-                }
+-                case 'txl1':
+-                    resBlockSet.pTextureList = static_cast< const res::TextureList* >(dataPtr);
+-                    break;
+-                case 'fnl1':
+-                    resBlockSet.pFontList = static_cast< const res::FontList* >(dataPtr);
+-                    break;
+-                case 'mat1':
+-                    resBlockSet.pMaterialList = static_cast< const res::MaterialList* >(dataPtr);
+-                    break;
+-
+-                case 'pan1':
+-                case 'pic1':
+-                case 'txt1':
+-                case 'wnd1':
+-                case 'bnd1': {
+-                    Pane* pPane = BuildPaneObj(detail::GetSignatureInt(pDataBlockHead->kind), dataPtr, resBlockSet);
+-
+-                    if (pPane != nullptr) {
+-                        if (mpRootPane == nullptr) {
+-                            mpRootPane = pPane;
+-                        }
+-
+-                        if (pParentPane != nullptr) {
+-                            pParentPane->AppendChild(pPane);
+-                        }
+-
+-                        pLastPane = pPane;
+-                    }
+-                } break;
+-                case 'pas1':
+-                    pParentPane = pLastPane;
+-                    break;
+-                case 'pae1':
+-                    pLastPane = pParentPane;
+-                    pParentPane = pLastPane->GetParent();
+-                    break;
+-                case 'grp1': {
+-                    if (!bReadRootGroup) {
+-                        bReadRootGroup = true;
+-                        mpGroupContainer = NewObj< GroupContainer >();
+-                    } else {
+-                        if (mpGroupContainer != nullptr && groupNestLevel == 1) {
+-                            if (Group* pGroup = NewObj< Group >(reinterpret_cast< const res::Group* >(pDataBlockHead), mpRootPane)) {
+-                                mpGroupContainer->AppendGroup(pGroup);
+-                            }
+-                        }
+-                    }
+-                    break;
+-                }
+-                case 'grs1':
+-                    groupNestLevel++;
+-                    break;
+-                case 'gre1':
+-                    groupNestLevel--;
+-                    break;
+-                default:
+-                    break;
+-                }
+-
+-                dataPtr = static_cast< const u8* >(dataPtr) + pDataBlockHead->size;
+-            }
+-
+-            return true;
++        bool Layout::Build(const void* source, ResourceAccessor* accessor) {
++            return Build(source, galaxy::compat::resolve_native_resource_size(source), accessor);
+         }
+ 
+         AnimTransform* Layout::CreateAnimTransform() {
+@@ -179,22 +93,26 @@
+             return pAnimTrans;
+         }
+ 
+-        AnimTransform* Layout::CreateAnimTransform(const void* animResBuf, ResourceAccessor* pResAcsr) {
+-            return CreateAnimTransform(AnimResource(animResBuf), pResAcsr);
+-        }
+-
+-        AnimTransform* Layout::CreateAnimTransform(const AnimResource& animRes, ResourceAccessor* pResAcsr) {
+-            const res::AnimationBlock* const pAnimBlock = animRes.GetResourceBlock();
+-
+-            if (pAnimBlock == nullptr) {
+-                return nullptr;
+-            }
+-
+-            AnimTransform* const pAnimTrans = CreateAnimTransform();
+-            if (pAnimTrans != nullptr) {
+-                pAnimTrans->SetResource(pAnimBlock, pResAcsr);
+-            }
+-            return pAnimTrans;
++        AnimTransform* Layout::CreateAnimTransform(const void* source, ResourceAccessor* accessor) {
++            return CreateAnimTransform(source, galaxy::compat::resolve_native_resource_size(source), accessor);
++        }
++
++        AnimTransform* Layout::CreateAnimTransform(const void* source, std::size_t size, ResourceAccessor* accessor) {
++            AnimResource resource;
++            if (!resource.Set(source, size)) return nullptr;
++            return CreateAnimTransform(resource, accessor);
++        }
++
++        AnimTransform* Layout::CreateAnimTransform(const AnimResource& resource, ResourceAccessor* accessor) {
++            if (!resource.GetResourceBlock() || !accessor) return nullptr;
++            AnimTransformBasic* transform = nullptr;
++            try {
++                transform = NewObj<AnimTransformBasic>();
++                if (!transform) return nullptr;
++                transform->SetResource(resource, accessor);
++                mAnimTransList.PushBack(transform);
++                return transform;
++            } catch (const std::exception&) { DeleteObj(transform); return nullptr; }
+         }
+ 
+         void Layout::BindAnimation(AnimTransform* pAnimTrans) {
+--- a/src/nw4r/lyt/lyt_texMap.cpp
++++ b/src/nw4r/lyt/lyt_texMap.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_archive.hpp"
+ #include "nw4r/lyt/common.h"
+ #include "nw4r/lyt/texMap.h"
+ #include <revolution/gx/GXEnum.h>
+@@ -70,11 +71,7 @@
+         }
+ 
+         void TexMap::ReplaceImage(TPLPalette* p, u32 id) {
+-            if (reinterpret_cast< u32 >(p->descriptorArray) < 0x80000000) {
+-                TPLBind(p);
+-            }
+-
+-            ReplaceImage(TPLGet(p, id));
++            ReplaceImage(p, galaxy::compat::resolve_native_resource_size(p), id);
+         }
+     };  // namespace lyt
+ };  // namespace nw4r
+--- a/src/nw4r/ut/ut_TextWriterBase.cpp
++++ b/src/nw4r/ut/ut_TextWriterBase.cpp
+@@ -1,3 +1,5 @@
++#include <stdexcept>
++#include <cstdint>
+ #include "compat/native_text.h"
+ #include "nw4r/math/constant.h"
+ #include "nw4r/ut/TextWriterBase.h"
+@@ -52,8 +54,16 @@
+ 
+         template < typename CharType >
+         bool TextWriterBase< CharType >::CalcLineRectImpl(Rect* pRect, StreamType* pStr, int length) {
++            if (length < 0) throw std::runtime_error("negative text length");
+             const StreamType str = *pStr;
+             const StreamType end = str + length;
++            const auto checkPosition = [str, end](StreamType position) {
++                const auto first = reinterpret_cast<std::uintptr_t>(str);
++                const auto last = reinterpret_cast<std::uintptr_t>(end);
++                const auto current = reinterpret_cast<std::uintptr_t>(position);
++                if (current < first || current > last || (current - first) % sizeof(CharType))
++                    throw std::runtime_error("text processor moved outside text span");
++            };
+             const bool bUseLimit = (mWidthLimit < nw4r::math::F_MAX);
+             PrintContext< CharType > context = {this, str, 0, 0, 0};
+             f32 x = 0;
+@@ -72,7 +82,7 @@
+             reader.Set(str);
+             prevStreamPos = NULL;
+ 
+-            for (CharCode code = reader.Next(); reinterpret_cast< StreamType >(reader.GetCurrentPos()) <= end;) {
++            for (CharCode code = length ? reader.Next() : 0; length && reinterpret_cast< StreamType >(reader.GetCurrentPos()) <= end;) {
+                 if (code < ' ') {
+                     typename TagProcessor::Operation operation;
+                     Rect rect(x, 0, 0, 0);
+@@ -89,6 +99,7 @@
+ 
+                         context2.writer = &myCopy;
+                         operation = mTagProcessor->CalcRect(&rect, code, &context2);
++                        checkPosition(context2.str);
+ 
+                         if ((rect.GetWidth() > 0.0f) && (myCopy.GetCursorX() - context.xOrigin > mWidthLimit)) {
+                             bOverLimit = true;
+@@ -99,6 +110,7 @@
+                     }
+ 
+                     operation = mTagProcessor->CalcRect(&rect, code, &context);
++                    checkPosition(context.str);
+                     reader.Set(context.str);
+ 
+                     pRect->left = Min(pRect->left, rect.left);
+@@ -149,6 +161,7 @@
+                     prevStreamPos = reinterpret_cast< StreamType >(reader.GetCurrentPos());
+                 }
+ 
++                if (reinterpret_cast< StreamType >(reader.GetCurrentPos()) >= end) break;
+                 code = reader.Next();
+             }
+ 
+@@ -165,6 +178,7 @@
+ 
+         template < typename CharType >
+         void TextWriterBase< CharType >::CalcStringRectImpl(Rect* pRect, StreamType str, int length) {
++            if (length < 0) throw std::runtime_error("negative text length");
+             const StreamType end = str + length;
+             int remain = length;
+             StreamType pos = str;

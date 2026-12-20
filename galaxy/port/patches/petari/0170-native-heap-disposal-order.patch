@@ -1,0 +1,33 @@
+--- a/src/JSystem/JKernel/JKRHeap.cpp
++++ b/src/JSystem/JKernel/JKRHeap.cpp
+@@ -115,10 +115,10 @@
+ 
+ void JKRHeap::callAllDisposer() {
+     lock();
+-    while (auto* child = mChildTree.getFirstChild()) child->getObject()->destroy();
+     while (mDisposerList.mHead != nullptr) {
+         reinterpret_cast< JKRDisposer* >(mDisposerList.mHead->mData)->~JKRDisposer();
+     }
++    while (auto* child = mChildTree.getFirstChild()) child->getObject()->destroy();
+     unlock();
+ }
+ 
+@@ -223,14 +223,17 @@
+ 
+ void JKRHeap::dispose() {
+     lock();
+-    while (auto* child = mChildTree.getFirstChild()) child->getObject()->destroy();
+     const JSUList< JKRDisposer >& list = mDisposerList;
+     JSUListIterator< JKRDisposer > iterator;
+ 
++    // Creation order, as on the console: an owner such as MoviePlayerSimple destroys
++    // the child heap it created after itself. Children that are not disposers here
++    // (external storage) go last.
+     while (list.getFirst() != list.getEnd()) {
+         iterator = list.getFirst();
+         iterator->~JKRDisposer();
+     }
++    while (auto* child = mChildTree.getFirstChild()) child->getObject()->destroy();
+     unlock();
+ }
+ 

@@ -1,0 +1,101 @@
+--- a/src/JSystem/JAudio2/JASAiCtrl.cpp
++++ b/src/JSystem/JAudio2/JASAiCtrl.cpp
+@@ -1,3 +1,4 @@
++#include "platform/native_dsp.hpp"
+ #include "JSystem/JAudio2/JASAiCtrl.hpp"
+ #include "JSystem/JAudio2/JASAudioThread.hpp"
+ #include "JSystem/JAudio2/JASCalc.hpp"
+@@ -200,7 +201,8 @@
+     JASAudioThread::setDSPSyncCount(getSubFrames());
+     JASProbe::start(7, "DSP-MAIN");
+     u32 r27 = getFrameSamples();
+-    JASDsp::syncFrame(getSubFrames(), u32(sDspDacBuffer[sDspDacWriteBuffer]), u32(sDspDacBuffer[sDspDacWriteBuffer] + r27));
++    JASDsp::syncFrame(getSubFrames(), galaxy::platform::dsp_address(sDspDacBuffer[sDspDacWriteBuffer]),
++                      galaxy::platform::dsp_address(sDspDacBuffer[sDspDacWriteBuffer] + r27));
+     sDspStatus = 1;
+     updateDSP();
+     if (sDspDacCallback) {
+--- a/src/JSystem/JAudio2/JASDSPInterface.cpp
++++ b/src/JSystem/JAudio2/JASDSPInterface.cpp
+@@ -1,3 +1,4 @@
++#include "platform/native_dsp.hpp"
+ #include "JSystem/JAudio2/JASDSPInterface.hpp"
+ #include "JSystem/JAudio2/JASCalc.hpp"
+ #include "JSystem/JAudio2/JASCriticalSection.hpp"
+@@ -25,7 +26,7 @@
+     static bool sDspInit = true;
+     if (sDspInit) {
+         DspBoot(param_0);
+-        DsetVARAM(JKRHeap::getAltAramStartAdr());
++        DsetVARAM(galaxy::platform::dsp_address(JKRHeap::getAltAramStartAdr()));
+         sDspInit = false;
+     }
+ }
+@@ -63,12 +64,12 @@
+ }
+ 
+ void JASDsp::flushBuffer() {
+-    DCFlushRange(CH_BUF, sizeof(TChannel) * 64);
+-    DCFlushRange(FX_BUF, sizeof(FxBuf) * 4);
++    galaxy::platform::dsp_memory_fence(CH_BUF, sizeof(TChannel) * 64);
++    galaxy::platform::dsp_memory_fence(FX_BUF, sizeof(FxBuf) * 4);
+ }
+ 
+ void JASDsp::invalChannelAll() {
+-    DCInvalidateRange(CH_BUF, sizeof(TChannel) * 64);
++    galaxy::platform::dsp_memory_fence(CH_BUF, sizeof(TChannel) * 64);
+ }
+ 
+ u8 const ATTRIBUTE_ALIGN(32) JASDsp::DSPADPCM_FILTER[64] = {
+@@ -115,7 +116,8 @@
+     for (u8 i = 0; i < 4; i++) {
+         setFXLine(i, NULL, NULL);
+     }
+-    DsetupTable(0x40, u32(CH_BUF), u32(&DSPRES_FILTER), u32(&DSPADPCM_FILTER), u32(FX_BUF));
++    DsetupTable(0x40, galaxy::platform::dsp_address(CH_BUF), galaxy::platform::dsp_address(&DSPRES_FILTER),
++                galaxy::platform::dsp_address(&DSPADPCM_FILTER), galaxy::platform::dsp_address(FX_BUF));
+     flushBuffer();
+ }
+ 
+@@ -135,7 +137,7 @@
+         u32 bufsize = param_2->_C * 0xa0;
+         puVar3->_4 = buffer;
+         JASCalc::bzero(buffer, bufsize);
+-        DCFlushRange(buffer, bufsize);
++        galaxy::platform::dsp_memory_fence(buffer, bufsize);
+     } else if (param_2 == NULL || buffer != NULL) {
+         puVar3->_4 = buffer;
+     }
+@@ -145,7 +147,7 @@
+     } else {
+         puVar3->_0 = 0;
+     }
+-    DCFlushRange(puVar3, sizeof(FxBuf));
++    galaxy::platform::dsp_memory_fence(puVar3, sizeof(FxBuf));
+     return 1;
+ }
+ 
+@@ -289,7 +291,7 @@
+ }
+ 
+ void JASDsp::TChannel::flush() {
+-    DCFlushRange(this, sizeof(*this));
++    galaxy::platform::dsp_memory_fence(this, sizeof(*this));
+ }
+ 
+ void JASDsp::TChannel::initFilter() {
+--- a/src/JSystem/JAudio2/dsptask.cpp
++++ b/src/JSystem/JAudio2/dsptask.cpp
+@@ -251,10 +251,10 @@
+     DspInitWork();
+     OSReport("Dsp をブートします\n");
+     audiotask.priority = 0xf0;
+-    audiotask.iram_mmem_addr = (u16*)((u8*)jdsp + 0x80000000);
++    audiotask.iram_mmem_addr = jdsp;
+     audiotask.iram_length = sizeof(jdsp);
+     audiotask.iram_addr = 0;
+-    audiotask.dram_mem_addr = (u16*)((u8*)AUDIO_YIELD_BUFFER + 0x80000000);
++    audiotask.dram_mem_addr = AUDIO_YIELD_BUFFER;
+     audiotask.dram_len = sizeof(AUDIO_YIELD_BUFFER);
+     audiotask.dram_addr = 0;
+     audiotask.dsp_vector = 0;

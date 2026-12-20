@@ -1,0 +1,10 @@
+--- a/src/JSystem/JKernel/JKRHeap.cpp
++++ b/src/JSystem/JKernel/JKRHeap.cpp
+@@ -23,6 +23,7 @@
+     mSize = size;
+     mStart = (u8*)data;
+     mEnd = (u8*)data + size;
++    galaxy::compat::register_heap_bounds(this, data, size);
+ 
+     if (parent == nullptr) {
+         JKRHeap::sSystemHeap = this;

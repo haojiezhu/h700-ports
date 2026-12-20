@@ -1,0 +1,21 @@
+--- a/libs/RVL_SDK/include/revolution/ai.h
++++ b/libs/RVL_SDK/include/revolution/ai.h
+@@ -14,10 +14,18 @@
+ #define GET_FLAG(reg, mask, shift) ((reg & mask) >> shift)
+ 
+ AIDCallback AIRegisterDMACallback(AIDCallback);
++#ifdef __MWERKS__
+ void AIInitDMA(u32, u32);
++#else
++void AIInitDMA(uintptr_t, u32);
++#endif
+ void AIStartDMA(void);
+ void AIStopDMA(void);
++#ifdef __MWERKS__
+ u32 AIGetDMAStartAddr(void);
++#else
++uintptr_t AIGetDMAStartAddr(void);
++#endif
+ u32 AIGetDMALength(void);
+ void AISetDSPSampleRate(u32);
+ void AIInit(u8*);

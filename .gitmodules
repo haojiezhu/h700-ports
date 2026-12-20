@@ -1,0 +1,9 @@
+[submodule "engine/starlet/third_party/zstd"]
+	path = engine/starlet/third_party/zstd
+	url = https://github.com/facebook/zstd
+[submodule "galaxy/port/third_party/petari"]
+	path = galaxy/port/third_party/petari
+	url = https://github.com/SMGCommunity/Petari.git
+[submodule "galaxy/port/third_party/sbc-port-overlay"]
+	path = galaxy/port/third_party/sbc-port-overlay
+	url = https://github.com/Producdevity/sbc-port-overlay

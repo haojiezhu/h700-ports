@@ -1,0 +1,144 @@
+diff --git a/libs/JSystem/include/JSystem/JGeometry/TUtil.hpp b/libs/JSystem/include/JSystem/JGeometry/TUtil.hpp
+--- a/libs/JSystem/include/JSystem/JGeometry/TUtil.hpp
++++ b/libs/JSystem/include/JSystem/JGeometry/TUtil.hpp
+@@ -2,6 +2,7 @@
+ 
+ #include "JSystem/JMath/JMATrigonometric.hpp"
+ #include <cmath>
++#include <cfloat>
+ #include <revolution/types.h>
+ 
+ namespace JGeometry {
+diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
+--- a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
++++ b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
+@@ -1127,7 +1127,7 @@
+             f32 crossPart = dir.length();
+ 
+             if (crossPart <= JGeometry::TUtil< f32 >::epsilon()) {
+-                set< f32 >(0.0f, 0.0f, 0.0f, 1.0f);
++                this->template set< f32 >(0.0f, 0.0f, 0.0f, 1.0f);
+             } else {
+                 f32 dotPart = rA.dot(rB);
+                 f32 halfAngle = ratio * (JMAATan2(crossPart, dotPart) * 0.5f);
+diff --git a/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp b/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
+--- a/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
+ #include "Inline.hpp"
++#include <cstddef>
++#include <new>
+ #include "JSystem/JKernel/JKRDisposer.hpp"
+ #include "JSystem/JSupport/JSUList.hpp"
+ #include <revolution.h>
+@@ -227,12 +229,11 @@
+     /* 0x69 */ u8 _69;
+ };
+ 
+-void* operator new(u32, int);
+-void* operator new(u32, JKRHeap*);
+-void* operator new(u32, JKRHeap*, int);
+-void* operator new[](u32, int);
+-
+-void* operator new[](u32, JKRHeap*, int);
++void* operator new(std::size_t, int);
++void* operator new(std::size_t, JKRHeap*);
++void* operator new(std::size_t, JKRHeap*, int);
++void* operator new[](std::size_t, int);
++void* operator new[](std::size_t, JKRHeap*, int);
+ 
+ inline void* JKRAllocFromHeap(JKRHeap* pHeap, u32 size, int alignment) {
+     return JKRHeap::alloc(size, alignment, pHeap);
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXVert.h b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXVert.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+@@ -10,7 +10,7 @@
+ #ifdef __MWERKS__
+ volatile PPCWGPipe GXWGFifo : 0xCC008000;
+ #else
+-volatile PPCWGPipe GXWGFifo;
++extern volatile PPCWGPipe GXWGFifo;
+ #endif
+ 
+ #define __GXCDEF(prfx, n, t) __GXCDEF##n(prfx##n##t, t, t)
+diff --git a/libs/RVL_SDK/include/revolution/mem/heapCommon.h b/libs/RVL_SDK/include/revolution/mem/heapCommon.h
+--- a/libs/RVL_SDK/include/revolution/mem/heapCommon.h
++++ b/libs/RVL_SDK/include/revolution/mem/heapCommon.h
+@@ -5,7 +5,7 @@
+ extern "C" {
+ #endif
+ 
+-#include <mem.h>
++#include <string.h>
+ #include "revolution/mem/list.h"
+ #include "revolution/os.h"
+ 
+@@ -31,7 +31,7 @@
+ 
+ typedef MEMiHeapHead* MEMHeapHandle;
+ 
+-typedef u32 UIntPtr;
++typedef uintptr_t UIntPtr;
+ 
+ static inline UIntPtr GetUIntPtr(const void* ptr) {
+     return (UIntPtr)(ptr);
+@@ -64,19 +64,16 @@
+ }
+ 
+ static inline int ComparePtr(const void* a, const void* b) {
+-    const u8* wa = (const u8*)a;
+-    const u8* wb = (const u8*)b;
+-
+-    return wa - wb;
++    return (GetUIntPtr(a) > GetUIntPtr(b)) - (GetUIntPtr(a) < GetUIntPtr(b));
+ }
+ 
+ #define RoundUp(value, alignment) (((value) + ((alignment) - 1)) & ~((alignment) - 1))
+ 
+-#define RoundUpPtr(ptr, alignment) ((void*)RoundUp(GetUIntPtr(ptr), (alignment)))
++#define RoundUpPtr(ptr, alignment) ((void*)RoundUp(GetUIntPtr(ptr), (UIntPtr)(alignment)))
+ 
+ #define RoundDown(value, alignment) ((value) & ~((alignment) - 1))
+ 
+-#define RoundDownPtr(ptr, alignment) ((void*)RoundDown(GetUIntPtr(ptr), (alignment)))
++#define RoundDownPtr(ptr, alignment) ((void*)RoundDown(GetUIntPtr(ptr), (UIntPtr)(alignment)))
+ 
+ static inline void LockHeap(MEMiHeapHead* pHeapHd) {
+     if (GetOptForHeap(pHeapHd) & 4) {
+diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolution/os.h
+--- a/libs/RVL_SDK/include/revolution/os.h
++++ b/libs/RVL_SDK/include/revolution/os.h
+@@ -1,7 +1,7 @@
+ #ifndef OS_H
+ #define OS_H
+ 
+-#include <cstdarg>
++#include <stdarg.h>
+ #include "revolution/types.h"
+ 
+ #ifdef __cplusplus
+@@ -14,8 +14,8 @@
+ u32 __OSBusClock : (0x8000 << 16 | 0x00F8);
+ u32 __MEM2End : (0x8000 << 16 | 0x3128);
+ #else
+-u32 __OSBusClock = 0x800000F8;
+-u32 __MEM2End = 0x80003128;
++extern u32 __OSBusClock;
++extern u32 __MEM2End;
+ #endif
+ 
+ #define OS_BUS_CLOCK __OSBusClock
+diff --git a/libs/RVL_SDK/include/revolution/os/OSTime.h b/libs/RVL_SDK/include/revolution/os/OSTime.h
+--- a/libs/RVL_SDK/include/revolution/os/OSTime.h
++++ b/libs/RVL_SDK/include/revolution/os/OSTime.h
+@@ -32,7 +32,7 @@
+ #ifdef __MWERKS__
+ vu32 OS_BUS_CLOCK_SPEED : 0x800000F8;
+ #else
+-vu32 OS_BUS_CLOCK_SPEED;
++extern vu32 OS_BUS_CLOCK_SPEED;
+ #endif
+ 
+ #define OS_TIME_SPEED (OS_BUS_CLOCK_SPEED / 4)

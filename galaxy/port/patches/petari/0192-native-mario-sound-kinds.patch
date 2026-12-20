@@ -1,0 +1,40 @@
+--- a/src/Game/Player/MarioSound.cpp
++++ b/src/Game/Player/MarioSound.cpp
+@@ -14,6 +14,10 @@
+     union SoundFlags {
+         u32 _0;
+         u8 _4[4];
++        // Native: the console reads _4[0], the most significant byte of the big-endian word.
++        u8 kind() const {
++            return static_cast< u8 >(_0 >> 24);
++        }
+     };
+ 
+     const char* name;
+@@ -1742,7 +1746,7 @@
+ void Mario::playSoundJ(const char* pSoundName, s32 timing) {
+     u32 index;
+     if (_96C->search(pSoundName, &index)) {
+-        switch (soundlist[index]._8._4[0] & 0x3) {
++        switch (soundlist[index]._8.kind() & 0x3) {
+         case 0:
+             MR::startSound(mActor, soundlist[index]._14, timing);
+             break;
+@@ -1760,7 +1764,7 @@
+             break;
+         }
+ 
+-        switch (soundlist[index]._8._4[0] & ~0x3) {
++        switch (soundlist[index]._8.kind() & ~0x3) {
+         case 0x4:
+         case 0x8:
+             if (mDrawStates.mIsUnderwater || mDrawStates._13) {
+@@ -1779,7 +1783,7 @@
+ void Mario::stopSoundJ(const char* pSoundName, u32 delay) {
+     u32 index;
+     if (_96C->search(pSoundName, &index)) {
+-        switch (soundlist[index]._8._4[0] & 0x3) {
++        switch (soundlist[index]._8.kind() & 0x3) {
+         case 0:
+             MR::stopSound(mActor, soundlist[index]._14, delay);
+             break;

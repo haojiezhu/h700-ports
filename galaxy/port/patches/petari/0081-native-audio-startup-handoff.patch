@@ -1,0 +1,35 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JASAudioThread.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASAudioThread.hpp
+@@ -31,5 +31,8 @@
+     /* 0x7C */ OSThreadQueue sThreadQueue;
+     /* 0x84 */ bool sbPauseFlag;  // type unsure
+ 
++    OSMessageQueue mNativeStartupQueue;
++    OSMessage mNativeStartupStorage;
++
+     static volatile int snIntCount;  // type unsure
+ };
+--- a/src/JSystem/JAudio2/JASAudioThread.cpp
++++ b/src/JSystem/JAudio2/JASAudioThread.cpp
+@@ -20,9 +20,13 @@
+ void JASAudioThread::create(s32 threadPriority) {
+     const int size = 0x2000;
+     JASAudioThread* pAudioThread = new (JASDram, 0) JASAudioThread(threadPriority, 0x10, size);
++    // Overwrite.cpp supplies the game's alternate constructor.
++    OSInitMessageQueue(&pAudioThread->mNativeStartupQueue, &pAudioThread->mNativeStartupStorage, 1);
+     JKRHeap* pCurrentHeap = JKRGetSystemHeap();
+     pAudioThread->setCurrentHeap(pCurrentHeap);
+     pAudioThread->resume();
++    // Native threads do not inherit the console's priority-based startup ordering.
++    OSReceiveMessage(&pAudioThread->mNativeStartupQueue, nullptr, OS_MESSAGE_BLOCK);
+ }
+ 
+ void JASAudioThread::stop() {
+@@ -40,6 +44,7 @@
+ 
+     JASPoolAllocObject_MultiThreaded< JASChannel >::newMemPool(0x48);
+     JASDriver::startDMA();
++    OSSendMessage(&mNativeStartupQueue, nullptr, OS_MESSAGE_NOBLOCK);
+ 
+     OSMessage msg;
+     while (true) {

@@ -1,0 +1,43 @@
+--- a/src/JSystem/JAudio2/JASHeapCtrl.cpp
++++ b/src/JSystem/JAudio2/JASHeapCtrl.cpp
+@@ -12,9 +12,9 @@
+ 
+ void JASHeap::initRootHeap(void* pBase, u32 size) {
+     OSLockMutex(&mMutex);
+-    mBase = (u8*)OSRoundUp32B(pBase);
++    mBase = reinterpret_cast<u8*>((reinterpret_cast<uintptr_t>(pBase) + 31) & ~uintptr_t{31});
+     mHeap = nullptr;
+-    mSize = size - (u32(mBase) - u32(pBase));
++    mSize = size - static_cast<u32>(reinterpret_cast<uintptr_t>(mBase) - reinterpret_cast<uintptr_t>(pBase));
+     OSUnlockMutex(&mMutex);
+ }
+ 
+@@ -47,7 +47,7 @@
+             break;
+         }
+ 
+-        u32 gapSize = u32(it->mBase) - u32(pCurrent);
++        u32 gapSize = static_cast<u32>(reinterpret_cast<uintptr_t>(it->mBase) - reinterpret_cast<uintptr_t>(pCurrent));
+         if (gapSize >= size && gapSize < smallestGap) {
+             pNext = &*it;
+             pAddress = pCurrent;
+@@ -155,7 +155,7 @@
+     pHeap->mBase = (u8*)pBase;
+     pHeap->mSize = size;
+     pHeap->mHeap = nullptr;
+-    mTree.insertChild(&pNext->mTree, &pHeap->mTree);
++    mTree.insertChild(pNext ? &pNext->mTree : nullptr, &pHeap->mTree);
+ }
+ 
+ JASHeap* JASHeap::getTailHeap() {
+--- a/libs/JSystem/include/JSystem/JAudio2/JAUStreamDataMgr.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAUStreamDataMgr.hpp
+@@ -62,7 +62,7 @@
+ 
+     virtual bool deleteStreamAram(u32 addr) {
+         for (s32 i = 0; i < Base::mSize; i++) {
+-            if (Base::mBits.test(i) && addr == (u32)Base::mHeaps[i].mBase) {
++            if (Base::mBits.test(i) && addr == reinterpret_cast<uintptr_t>(Base::mHeaps[i].mBase)) {
+                 Base::mBits.reset(i);
+                 return true;
+             }

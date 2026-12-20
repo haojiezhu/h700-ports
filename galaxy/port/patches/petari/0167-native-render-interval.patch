@@ -1,0 +1,36 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -71,7 +71,7 @@
+     GXInitTexObj(&clear_z_tobj, canonicalClearDepth, 4, 4, GX_TF_Z24X8, GX_REPEAT, GX_REPEAT, GX_FALSE);
+ #endif
+     GXInitTexObjLOD(&clear_z_tobj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+-    mRenderInterval = 1;
++    mRenderInterval = GALAXY_RENDER_INTERVAL;
+     mRenderCounter = 0;
+     mDoRenderFrame = false;
+     mPreRenderCallback = nullptr;
+--- a/src/Game/System/GameSystem.cpp
++++ b/src/Game/System/GameSystem.cpp
+@@ -196,7 +196,9 @@
+ 
+ void GameSystem::frameLoop() {
+     MainLoopFramework::sManager->beginRender();
+-    draw();
++    if (MainLoopFramework::sManager->mDoRenderFrame) {
++        draw();
++    }
+     MainLoopFramework::sManager->endRender();
+     update();
+     calcAnim();
+--- a/src/Game/Scene/ScenarioSelectScene.cpp
++++ b/src/Game/Scene/ScenarioSelectScene.cpp
+@@ -108,6 +108,9 @@
+         mScenarioLayout->calcAnim();
+         mCinemaFrame->calcAnim();
+         MR::Effect::movementEffectNormal(mEffectSystem);
++        // Only draw() clears these buffers; a frame that was not drawn would enter its packets twice.
++        _20->frameInit();
++        _24->frameInit();
+         calcViewAndEntry();
+     }
+ }

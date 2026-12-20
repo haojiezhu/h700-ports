@@ -1,0 +1,26 @@
+--- a/src/RVLFaceLib/RFL_Model.c
++++ b/src/RVLFaceLib/RFL_Model.c
+@@ -184,2 +184,3 @@
+ 
++    galaxy_rfl_register_model(work, res, exprFlags);
+     imodel = (RFLiCharModel*)model;
+--- a/src/RVLFaceLib/RFL_System.c
++++ b/src/RVLFaceLib/RFL_System.c
+@@ -129,2 +129,3 @@
+     RFLiExitAccessInfo();
++    galaxy_rfl_release_sources();
+ 
+@@ -171,2 +172,3 @@
+ void RFLiFree(void* block) {
++    galaxy_rfl_release_source(block);
+     MEMFreeToExpHeap(RFLiGetManager()->tmpHeap, block);
+--- a/src/Game/NPC/MiiFaceIcon.cpp
++++ b/src/Game/NPC/MiiFaceIcon.cpp
+@@ -33,5 +33,5 @@
+     if (mIsFavoriteColorBG) {
+-        mMakeIconResult = mRecipe->makeIconWithFavoriteColor(mImageBuffer, mWidth, mHeight);
++        mMakeIconResult = mRecipe->makeIconWithFavoriteColor(mImageBuffer + sizeof(ResTIMG), mWidth, mHeight);
+     } else {
+-        mMakeIconResult = mRecipe->makeIcon(mImageBuffer, mWidth, mHeight, Color8(0, 0, 0, 255));
++        mMakeIconResult = mRecipe->makeIcon(mImageBuffer + sizeof(ResTIMG), mWidth, mHeight, Color8(0, 0, 0, 255));
+     }

@@ -1,0 +1,59 @@
+diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
+--- a/src/Game/Screen/BloomEffect.cpp
++++ b/src/Game/Screen/BloomEffect.cpp
+@@ -1,4 +1,11 @@
++#include "graphics/native_gx_sdk.hpp"
+ #include "Game/Screen/BloomEffect.hpp"
++#include <JSystem/JKernel/JKRDisposer.hpp>
++#include <JSystem/JKernel/JKRHeap.hpp>
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include <memory>
++#include <stdexcept>
+ #include "Game/Screen/CopyFilterNegater.hpp"
+ #include "Game/Screen/ImageEffectLocalUtil.hpp"
+ #include "Game/Screen/ImageEffectResource.hpp"
+@@ -14,6 +21,8 @@
+ #include <revolution/gx/GXStruct.h>
+ #include <revolution/gx/GXTev.h>
+ 
++#undef gx
++
+ namespace {
+     struct RadAndOfs {
+         /* 0x00 */ f32 _0;
+@@ -66,6 +75,34 @@
+     }
+ 
+     PPCSync();
++    struct Creation {
++        BloomEffect* effect;
++        JKRHeap* heap;
++        void run() {
++            struct Sources : JKRDisposer {
++                galaxy::gx::NativeSource matrices[2];
++                explicit Sources(BloomEffect& effect)
++                    : matrices{
++                          galaxy::gx::register_bound_source(effect._48,
++                              ::sL1RoundPoints * ARRAY_SIZE(::sL1RadAndOfs) * sizeof(Mtx),
++                              galaxy::gx::SourceEncoding::native_f32),
++                          galaxy::gx::register_bound_source(effect._4C,
++                              ::sL2RoundPoints * ARRAY_SIZE(::sL2RadAndOfs) * sizeof(Mtx),
++                              galaxy::gx::SourceEncoding::native_f32)} {
++                    if (!matrices[0] || !matrices[1])
++                        throw std::runtime_error("cannot register bloom matrix arrays");
++                }
++            };
++            auto sources = std::unique_ptr<Sources>(new (heap, 0) Sources(*effect));
++            if (!sources) throw std::bad_alloc();
++            sources.release();
++        }
++    } creation{this, JKRHeap::findFromRoot(this)};
++    if (!creation.heap) throw std::logic_error("bloom requires an owning game heap");
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(&creation, &Creation::run), "initializeBloomMatrices")) {
++        MR::waitForEndFunctionAsyncExecute("initializeBloomMatrices");
++    }
+ }
+ 
+ void BloomEffect::preDraw() const {

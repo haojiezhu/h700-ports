@@ -1,0 +1,10 @@
+# <section> <file> <address>: box art and logos, fetched from the libretro-thumbnails project by menu/install.py (not kept in this repository)
+wii "Super Mario Galaxy.png" Nintendo_-_Wii/master/Named_Boxarts/Super Mario Galaxy (USA) (En,Fr,Es).png
+wii "Super Mario Galaxy-logo.png" Nintendo_-_Wii/master/Named_Logos/Super Mario Galaxy (USA) (En,Fr,Es).png
+wii "New Super Mario Bros. Wii.png" Nintendo_-_Wii/master/Named_Boxarts/New Super Mario Bros. Wii (USA) (En,Fr,Es) (Rev 2).png
+wii "New Super Mario Bros. Wii-logo.png" Nintendo_-_Wii/master/Named_Logos/New Super Mario Bros. Wii (USA) (En,Fr,Es) (Rev 2).png
+wii "Super Smash Bros. Brawl.png" Nintendo_-_Wii/master/Named_Boxarts/Super Smash Bros. Brawl (USA) (Rev 1).png
+wii "Super Smash Bros. Brawl-logo.png" Nintendo_-_Wii/master/Named_Logos/Super Smash Bros. Brawl (USA) (Rev 1).png
+3ds "Mario Kart 7.png" Nintendo_-_Nintendo_3DS/master/Named_Boxarts/Mario Kart 7 (USA) (En,Fr,Es).png
+3ds "Super Mario 3D Land.png" Nintendo_-_Nintendo_3DS/master/Named_Boxarts/Super Mario 3D Land (USA) (En,Fr,Es).png
+xbox "Halo.png" Microsoft_-_Xbox/master/Named_Boxarts/Halo - Combat Evolved (USA).png

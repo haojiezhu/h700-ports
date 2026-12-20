@@ -1,0 +1,11 @@
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DMaterial.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DMaterial.hpp
+@@ -53,7 +53,7 @@
+     s32 newSingleSharedDisplayList(u32);
+ 
+     inline J3DMaterialAnm* getMaterialAnm() {
+-        return reinterpret_cast< uintptr_t >(mMaterialAnm) < 0xC0000000 ? mMaterialAnm : nullptr;
++        return mMaterialAnm;
+     }
+ 
+     bool isDrawModeOpaTexEdge() {

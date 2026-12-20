@@ -1,0 +1,15 @@
+--- a/src/JSystem/JAudio2/JASTrack.cpp
++++ b/src/JSystem/JAudio2/JASTrack.cpp
+@@ -561,8 +561,11 @@
+ }
+ 
+ void JASTrack::setIIR(const s16* IIRFilter) {
+-    for (u32 i = 0; i < 8; i++) {
++    for (u32 i = 0; i < 4; i++) {
+         mIIR[i] = IIRFilter[i];
++    }
++    for (u32 i = 4; i < 8; i++) {
++        mIIR[i] = 0;
+     }
+ 
+     mFilterMode |= 0x20;

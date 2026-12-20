@@ -1,0 +1,142 @@
+--- a/include/Game/RhythmLib/AudChordInfo.hpp
++++ b/include/Game/RhythmLib/AudChordInfo.hpp
+@@ -2,6 +2,8 @@
+ 
+ #include <JSystem/JAudio2/JASGlobal.hpp>
+ #include <revolution.h>
++#include <array>
++#include <vector>
+ 
+ class JKRArchive;
+ 
+@@ -21,6 +23,8 @@
+ class AudChordTable {
+ public:
+     AudChordTable();
++    AudChordTable(const AudChordTable&) = delete;
++    AudChordTable& operator=(const AudChordTable&) = delete;
+ 
+     bool setChordTable(s32 id, JKRArchive* pArchive);
+     bool setChordTableResource(void* pRes);
+@@ -30,6 +34,11 @@
+     /* 0x08 */ int mScaleCount;
+     /* 0x0C */ AudChordData** mChordPtr;
+     /* 0x10 */ AudScaleData** mScalePtr;
++    std::vector<AudChordData> mNativeChords;
++    std::vector<AudChordData*> mNativeChordPointers;
++    std::vector<std::array<u8, 12>> mNativeScaleUp, mNativeScaleDown;
++    std::vector<AudScaleData> mNativeScales;
++    std::vector<AudScaleData*> mNativeScalePointers;
+ };
+ 
+ class AudChordInfo : public JASGlobalInstance< AudChordInfo > {
+--- a/include/Game/RhythmLib/AudMePlayer.hpp
++++ b/include/Game/RhythmLib/AudMePlayer.hpp
+@@ -4,6 +4,8 @@
+ #include <JSystem/JAudio2/JASHeapCtrl.hpp>
+ #include <JSystem/JGeometry/TVec.hpp>
+ #include <JSystem/JSupport/JSUList.hpp>
++#include <string>
++#include <vector>
+ 
+ class AudMeHandle;
+ class AudMeTrack;
+@@ -23,11 +25,16 @@
+     AudMePlayingParamsHolder() : mNumEntries(), mParams(), mNames() {
+     }
+ 
++    AudMePlayingParamsHolder(const AudMePlayingParamsHolder&) = delete;
++    AudMePlayingParamsHolder& operator=(const AudMePlayingParamsHolder&) = delete;
+     void setResource(void*);
+ 
+     /* 0x0 */ u32 mNumEntries;
+     /* 0x4 */ AudMePlayingParams* mParams;
+     /* 0x8 */ const char** mNames;
++    std::vector<AudMePlayingParams> mNativeParams;
++    std::vector<std::string> mNativeNameStorage;
++    std::vector<const char*> mNativeNames;
+ };
+ 
+ class AudMe : public JSULink< AudMe >, public JASPoolAllocObject< AudMe > {
+@@ -121,6 +128,7 @@
+         return mParams.mParams[index].mPriority;
+     }
+ 
++    std::vector<s32> mNativeSequenceOffsets;
+     /* 0x00 */ AudMeTable* mMeSeq;
+     /* 0x04 */ JSUList< AudMe > mMeList;
+     /* 0x10 */ u8 _10[64];  // mNotes?
+--- a/src/Game/RhythmLib/AudChordInfo.cpp
++++ b/src/Game/RhythmLib/AudChordInfo.cpp
+@@ -2,10 +2,12 @@
+ #include <JSystem/JAudio2/JASCriticalSection.hpp>
+ #include <JSystem/JKernel/JKRArchive.hpp>
+ 
++#ifdef __MWERKS__
+ void AudScaleData::initScaleData(u32 base) {
+     up += base;
+     down += base;
+ }
++#endif
+ 
+ AudChordTable::AudChordTable() : mLoaded(false), mChordCount(0), mScaleCount(0), mChordPtr(nullptr), mScalePtr(nullptr) {
+ }
+@@ -22,6 +24,7 @@
+     return loaded;
+ }
+ 
++#ifdef __MWERKS__
+ bool AudChordTable::setChordTableResource(void* pRes) {
+     s32* cursor = (s32*)pRes;
+ 
+@@ -63,6 +66,7 @@
+ 
+     return true;
+ }
++#endif
+ 
+ AudChordInfo::AudChordInfo()
+     : JASGlobalInstance< AudChordInfo >(true), mArchive(nullptr), mCurChord(nullptr), mCurScale(nullptr), mFlags(0), _2C(0), mCurChordIndex(0),
+--- a/src/Game/RhythmLib/AudMePlayer.cpp
++++ b/src/Game/RhythmLib/AudMePlayer.cpp
+@@ -236,9 +236,11 @@
+     }
+ }
+ 
++#ifdef __MWERKS__
+ void AudMeMgr::setMeSeq(void* pData) {
+     mMeSeq = (AudMeTable*)pData;
+ }
++#endif
+ 
+ void AudMeMgr::setMeTable(void* pData) {
+     mParams.setResource(pData);
+@@ -336,6 +338,7 @@
+     freeDeadMe();
+ }
+ 
++#ifdef __MWERKS__
+ s32 AudMeMgr::getSeqStartPos(u32 meId) {
+     if (mMeSeq == nullptr) {
+         return -1;
+@@ -348,6 +351,7 @@
+ 
+     return pStartPos[meId];
+ }
++#endif
+ 
+ bool AudMeMgr::isRequestedMe(u32 meId) {
+     AudMeTrack* track;
+@@ -376,6 +380,7 @@
+     pMe->setOuterPlayingParams(vol, f2, f3, params->mPriority, params->_4);
+ }
+ 
++#ifdef __MWERKS__
+ void AudMePlayingParamsHolder::setResource(void* pRes) {
+     s32* cursor = (s32*)pRes;
+ 
+@@ -394,3 +399,4 @@
+ 
+     mNames = (const char**)offsets;
+ }
++#endif

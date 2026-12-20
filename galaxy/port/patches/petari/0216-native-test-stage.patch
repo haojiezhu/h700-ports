@@ -1,0 +1,37 @@
+diff --git a/src/Game/System/GameSequenceProgress.cpp b/src/Game/System/GameSequenceProgress.cpp
+index a442df3..70f18dd 100644
+--- a/src/Game/System/GameSequenceProgress.cpp
++++ b/src/Game/System/GameSequenceProgress.cpp
+@@ -24,6 +24,10 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
++#ifdef GALAXY_TEST_STAGE
++#include <cstdio>
++#include <cstdlib>
++#endif
+ 
+ namespace {
+     static const s32 sTimingPlayingTicoSE = 180;
+@@ -61,6 +65,21 @@ void GameSequenceProgress::initAfterResourceLoaded() {
+ 
+ void GameSequenceProgress::update() {
+     updateNerve();
++#ifdef GALAXY_TEST_STAGE
++    // Test builds: a level named in this file, as <stage>:<scenario>, starts at once.
++    static const char* pTestFile = std::getenv("GALAXY_TEST_STAGE");
++    static int testFrames = 0;
++    if (pTestFile != nullptr && ++testFrames % 60 == 0) {
++        if (std::FILE* pFile = std::fopen(pTestFile, "r")) {
++            static char stage[32];
++            int scenario = 1;
++            const int fields = std::fscanf(pFile, "%31[^:]:%d", stage, &scenario);
++            std::fclose(pFile);
++            std::remove(pTestFile);
++            if (fields >= 1) requestGalaxyMove(GalaxyMoveArgument(GALAXY_MOVE_SYNC_GAME_DATA, stage, scenario, nullptr));
++        }
++    }
++#endif
+     mStarPointerOnOffController->update();
+     mStorySequenceExecutor->update();
+ 

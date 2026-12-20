@@ -1,0 +1,45 @@
+--- a/include/Game/Player/MarioActor.hpp
++++ b/include/Game/Player/MarioActor.hpp
+@@ -22,6 +22,7 @@
+ class J3DModelX;
+ class JAIAudible;
+ class JUTTexture;
++class JKRHeap;
+ class JetTurtleShadow;
+ class MarioAnimator;
+ class MarioConst;
+@@ -181,6 +182,7 @@
+     void initMember();
+ 
+     void initDrawAndModel();
++    void initDrawAndModelOnMainThread(JKRHeap*);
+     void initBeeMario();
+     void initTeresaMario();
+     void initHopperMario();
+--- a/src/Game/Player/MarioActorDraw.cpp
++++ b/src/Game/Player/MarioActorDraw.cpp
+@@ -16,6 +16,9 @@
+ #include "Game/Util/CameraUtil.hpp"
+ #include "Game/Util/DemoUtil.hpp"
+ #include "Game/Util/FileUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include "compat/native_heap.hpp"
+ #include "Game/Util/FixedPosition.hpp"
+ #include "Game/Util/FootPrint.hpp"
+ #include "Game/Util/JointUtil.hpp"
+@@ -58,6 +61,14 @@
+ };  // namespace
+ 
+ void MarioActor::initDrawAndModel() {
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(this, &MarioActor::initDrawAndModelOnMainThread, JKRHeap::getCurrentHeap()), "initMarioDrawResources")) {
++        MR::waitForEndFunctionAsyncExecute("initMarioDrawResources");
++    }
++}
++
++void MarioActor::initDrawAndModelOnMainThread(JKRHeap* heap) {
++    galaxy::compat::HeapAllocationScope allocation(heap);
+     _218 = new DrawAdaptor(MR::Functor(this, &MarioActor::drawShadow), MR::DrawType_AlphaShadow);
+     _21C = new DrawAdaptor(MR::Functor(this, &MarioActor::drawSilhouette), MR::DrawType_0x28);
+     _220 = new DrawAdaptor(MR::Functor(this, &MarioActor::drawPreWipe), MR::DrawType_CometScreenFilter);

@@ -1,0 +1,124 @@
+diff --git a/libs/RVL_SDK/include/revolution/dvd.h b/libs/RVL_SDK/include/revolution/dvd.h
+--- a/libs/RVL_SDK/include/revolution/dvd.h
++++ b/libs/RVL_SDK/include/revolution/dvd.h
+@@ -52,6 +52,7 @@
+     u32 startAddr;
+     u32 length;
+     DVDCallback callback;
++    u32 nativeEntry;
+ };
+ 
+ typedef struct {
+@@ -212,6 +213,8 @@
+ BOOL DVDOpenDir(const char*, DVDDir*);
+ 
+ s32 DVDCancel(DVDCommandBlock*);
++void DVDPause(void);
++void DVDResume(void);
+ BOOL DVDClose(DVDFileInfo*);
+ 
+ BOOL DVDReadDir(DVDDir*, DVDDirEntry*);
+diff --git a/src/JSystem/JKernel/JKRDvdFile.cpp b/src/JSystem/JKernel/JKRDvdFile.cpp
+--- a/src/JSystem/JKernel/JKRDvdFile.cpp
++++ b/src/JSystem/JKernel/JKRDvdFile.cpp
+@@ -1,6 +1,19 @@
+ #include "JSystem/JKernel/JKRDvdFile.hpp"
+ #include "JSystem/JUtility/JUTException.hpp"
+ #include <stdint.h>
++#include "platform/native_threads.hpp"
++
++namespace {
++class FileLock {
++public:
++    explicit FileLock(OSMutex& mutex) : mMutex(mutex) { OSLockMutex(&mMutex); }
++    ~FileLock() { OSUnlockMutex(&mMutex); }
++private:
++    galaxy::platform::CancellationDeferral mCancellation;
++    OSMutex& mMutex;
++};
++}
++
+ 
+ JKRDvdFile::JKRDvdFile() : mDvdLink(this) {
+     initiate();
+@@ -18,10 +31,13 @@
+ 
+ JKRDvdFile::~JKRDvdFile() {
+     close();
++    OSDestroyMutex(&mMutex2);
++    OSDestroyMutex(&mMutex1);
+ }
+ 
+ void JKRDvdFile::initiate(void) {
+     mDvdFile = this;
++    mFileInfo.cb.userData = this;
+     OSInitMutex(&mMutex1);
+     OSInitMutex(&mMutex2);
+     OSInitMessageQueue(&mMessageQueue2, &mMessage2, 1);
+@@ -32,10 +48,13 @@
+ }
+ 
+ bool JKRDvdFile::open(const char* name) {
++    FileLock lock(mMutex1);
+     if (!mIsAvailable) {
+         mIsAvailable = DVDOpen(name, &mFileInfo);
+         if (mIsAvailable) {
++            const auto interrupts = OSDisableInterrupts();
+             sDvdList.append(&mDvdLink);
++            OSRestoreInterrupts(interrupts);
+             getStatus();
+         }
+     }
+@@ -43,10 +62,13 @@
+ }
+ 
+ bool JKRDvdFile::open(s32 entryNum) {
++    FileLock lock(mMutex1);
+     if (!mIsAvailable) {
+         mIsAvailable = DVDFastOpen(entryNum, &mFileInfo);
+         if (mIsAvailable) {
++            const auto interrupts = OSDisableInterrupts();
+             sDvdList.append(&mDvdLink);
++            OSRestoreInterrupts(interrupts);
+             getStatus();
+         }
+     }
+@@ -54,10 +76,13 @@
+ }
+ 
+ void JKRDvdFile::close() {
++    FileLock lock(mMutex1);
+     if (mIsAvailable) {
+         if (DVDClose(&mFileInfo) != 0) {
+             mIsAvailable = false;
++            const auto interrupts = OSDisableInterrupts();
+             sDvdList.remove(&mDvdLink);
++            OSRestoreInterrupts(interrupts);
+         } else {
+             JUTException::panic(__FILE__, 213, "cannot close DVD file\n");
+         }
+@@ -65,6 +90,7 @@
+ }
+ 
+ s32 JKRDvdFile::readData(void* param_1, s32 length, s32 param_3) {
++    galaxy::platform::CancellationDeferral cancellation;
+     OSLockMutex(&mMutex1);
+     if (mOSThread) {
+         OSUnlockMutex(&mMutex1);
+@@ -89,6 +115,7 @@
+ }
+ 
+ s32 JKRDvdFile::sync(void) {
++    galaxy::platform::CancellationDeferral cancellation;
+     OSMessage message;
+     OSLockMutex(&mMutex1);
+     OSReceiveMessage(&mMessageQueue2, &message, 1);
+@@ -98,7 +125,7 @@
+ }
+ 
+ void JKRDvdFile::doneProcess(s32 id, DVDFileInfo* fileInfo) {
+-    JKRDvdFile* dvdFile = *(JKRDvdFile**)((u8*)fileInfo + 0x3c);
++    JKRDvdFile* dvdFile = static_cast<JKRDvdFile*>(fileInfo->cb.userData);
+     OSSendMessage(&dvdFile->mMessageQueue2, (OSMessage)(intptr_t)id, OS_MESSAGE_NOBLOCK);
+ }
+ 

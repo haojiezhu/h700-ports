@@ -1,0 +1,328 @@
+--- a/src/JSystem/JParticle/JPAResourceLoader.cpp
++++ b/src/JSystem/JParticle/JPAResourceLoader.cpp
+@@ -1,95 +1,8 @@
+ #include "JSystem/JParticle/JPAResourceLoader.hpp"
+-#include "JSystem/JKernel/JKRHeap.hpp"
+-#include "JSystem/JParticle/JPABaseShape.hpp"
+-#include "JSystem/JParticle/JPAChildShape.hpp"
+-#include "JSystem/JParticle/JPADynamicsBlock.hpp"
+-#include "JSystem/JParticle/JPAExTexShape.hpp"
+-#include "JSystem/JParticle/JPAExtraShape.hpp"
+-#include "JSystem/JParticle/JPAFieldBlock.hpp"
+-#include "JSystem/JParticle/JPAKeyBlock.hpp"
+-#include "JSystem/JParticle/JPAResource.hpp"
+-#include "JSystem/JParticle/JPAResourceManager.hpp"
++#include "compat/native_archive.hpp"
++#include "compat/native_particles.hpp"
+ 
+-JPAResourceLoader::JPAResourceLoader(u8 const* data, JPAResourceManager* mgr) {
+-    if (*(u32*)(data + 4) == '2-10') {
+-        load_jpc(data, mgr);
+-    }
++JPAResourceLoader::JPAResourceLoader(const u8* data,JPAResourceManager* manager) { load_jpc(data,manager); }
++void JPAResourceLoader::load_jpc(const u8* data,JPAResourceManager* manager) {
++    galaxy::compat::load_native_jpac(data,galaxy::compat::resolve_native_resource_size(data),*manager);
+ }
+-
+-struct JPAResourceHeader {
+-    /* 0x0 */ u16 mUsrIdx;
+-    /* 0x2 */ u16 mBlockNum;
+-    /* 0x4 */ u8 mFieldBlockNum;
+-    /* 0x5 */ u8 mKeyBlockNum;
+-    /* 0x6 */ u8 mTDB1Num;
+-};
+-
+-void JPAResourceLoader::load_jpc(u8 const* data, JPAResourceManager* mgr) {
+-    JKRHeap* heap = mgr->mpHeap;
+-    mgr->mResMax = *(u16*)(data + 8);
+-    mgr->mTexMax = *(u16*)(data + 0xA);
+-    mgr->mpResArr = new (heap, 0) JPAResource*[mgr->mResMax];
+-    mgr->mpTexArr = new (heap, 0) JPATexture*[mgr->mTexMax];
+-
+-    u32 offset = 0x10;
+-    for (int i = 0; i < *(u16*)(data + 8); i++) {
+-        JPAResourceHeader* header = (JPAResourceHeader*)(data + offset);
+-        JPAResource* res = new (heap, 0) JPAResource();
+-        res->mFieldBlockNum = header->mFieldBlockNum;
+-        res->mpFieldBlocks = res->mFieldBlockNum != 0 ? new (heap, 0) JPAFieldBlock*[res->mFieldBlockNum] : NULL;
+-        res->mKeyBlockNum = header->mKeyBlockNum;
+-        res->mpKeyBlocks = res->mKeyBlockNum != 0 ? new (heap, 0) JPAKeyBlock*[res->mKeyBlockNum] : NULL;
+-        res->mTDB1Num = header->mTDB1Num;
+-        res->mpTDB1 = NULL;
+-        res->mUsrIdx = header->mUsrIdx;
+-
+-        offset += 8;
+-        u32 field_idx = 0;
+-        u32 key_idx = 0;
+-
+-        for (int j = 0; j < header->mBlockNum; j++) {
+-            u32 magic = *(u32*)(data + offset);
+-            u32 size = *(u32*)(data + offset + 4);
+-            switch (magic) {
+-            case 'FLD1':
+-                res->mpFieldBlocks[field_idx] = new (heap, 0) JPAFieldBlock(data + offset, heap);
+-                field_idx++;
+-                break;
+-            case 'KFA1':
+-                res->mpKeyBlocks[key_idx] = new (heap, 0) JPAKeyBlock(data + offset);
+-                key_idx++;
+-                break;
+-            case 'BEM1':
+-                res->mpDynamicsBlock = new (heap, 0) JPADynamicsBlock(data + offset);
+-                break;
+-            case 'BSP1':
+-                res->mpBaseShape = new (heap, 0) JPABaseShape(data + offset, heap);
+-                break;
+-            case 'ESP1':
+-                res->mpExtraShape = new (heap, 0) JPAExtraShape(data + offset);
+-                break;
+-            case 'SSP1':
+-                res->mpChildShape = new (heap, 0) JPAChildShape(data + offset);
+-                break;
+-            case 'ETX1':
+-                res->mpExTexShape = new (heap, 0) JPAExTexShape(data + offset);
+-                break;
+-            case 'TDB1':
+-                res->mpTDB1 = (const u16*)(data + offset + 8);
+-                break;
+-            }
+-            offset += size;
+-        }
+-
+-        res->init(heap);
+-        mgr->registRes(res);
+-    }
+-
+-    offset = *(u32*)(data + 0xC);
+-    for (int i = 0; i < *(u16*)(data + 0xA); i++) {
+-        u32 size = *(u32*)(data + offset + 4);
+-        JPATexture* tex = new (heap, 0) JPATexture(data + offset);
+-        mgr->registTex(tex);
+-        offset += size;
+-    }
+-}
+--- a/libs/JSystem/include/JSystem/JParticle/JPAResourceManager.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPAResourceManager.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "Inline.hpp"
++#include <cstddef>
+ #include "JSystem/JParticle/JPATexture.hpp"
+ #include <revolution.h>
+ 
+@@ -11,6 +12,7 @@
+ class JPAResourceManager {
+ public:
+     JPAResourceManager(void const*, JKRHeap*);
++    JPAResourceManager(const void*, std::size_t, JKRHeap*);
+     JPAResource* getResource(u16) const;
+     bool checkUserIndexDuplication(u16) const;
+     const ResTIMG* swapTexture(ResTIMG const*, char const*);
+--- a/src/JSystem/JParticle/JPAResourceManager.cpp
++++ b/src/JSystem/JParticle/JPAResourceManager.cpp
+@@ -2,20 +2,18 @@
+ #include "JSystem/JParticle/JPADynamicsBlock.hpp"
+ #include "JSystem/JParticle/JPAResource.hpp"
+ #include <cstring>
++#include "compat/native_archive.hpp"
++#include "compat/native_particles.hpp"
+ 
+ struct JPAResourceLoader {
+     JPAResourceLoader(u8 const*, JPAResourceManager*);
+ };
+ 
+-JPAResourceManager::JPAResourceManager(void const* pData, JKRHeap* pHeap) {
+-    mpResArr = NULL;
+-    mpTexArr = NULL;
+-    mResMax = 0;
+-    mResNum = 0;
+-    mTexMax = 0;
+-    mTexNum = 0;
+-    mpHeap = pHeap;
+-    JPAResourceLoader loader((u8 const*)pData, this);
++JPAResourceManager::JPAResourceManager(const void* data,JKRHeap* heap)
++    : JPAResourceManager(data,galaxy::compat::resolve_native_resource_size(data),heap) {}
++JPAResourceManager::JPAResourceManager(const void* data,std::size_t size,JKRHeap* heap)
++    : mpHeap(heap),mpResArr(nullptr),mpTexArr(nullptr),mResMax(0),mResNum(0),mTexMax(0),mTexNum(0) {
++    galaxy::compat::load_native_jpac(data,size,*this);
+ }
+ 
+ JPAResource* JPAResourceManager::getResource(u16 usrIdx) const {
+--- a/libs/JSystem/include/JSystem/JParticle/JPATexture.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPATexture.hpp
+@@ -1,4 +1,6 @@
+ #pragma once
++#include <cstddef>
++class JKRHeap;
+ 
+ #include "JSystem/JUtility/JUTTexture.hpp"
+ 
+@@ -11,6 +13,7 @@
+ class JPATexture {
+ public:
+     JPATexture(u8 const*);
++    JPATexture(const u8*,std::size_t,JKRHeap*);
+     virtual ~JPATexture();
+ 
+     void load(GXTexMapID texMapID) {
+@@ -21,10 +24,11 @@
+         return &mTexture;
+     }
+     const char* getName() const {
+-        return mpData->mName;
++        return mNativeName;
+     }
+ 
+ public:
+     JUTTexture mTexture;
+     const JPATextureData* mpData;
++    char mNativeName[21]{};
+ };
+--- a/src/JSystem/JParticle/JPATexture.cpp
++++ b/src/JSystem/JParticle/JPATexture.cpp
+@@ -1,8 +1,14 @@
+ #include "JSystem/JParticle/JPATexture.hpp"
++#include "compat/native_archive.hpp"
++#include "compat/native_bti.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
++#include <cstring>
+ 
+ JPATexture::~JPATexture() {}
+-
+-JPATexture::JPATexture(u8 const* pData) {
+-    mpData = (const JPATextureData*)pData;
+-    mTexture.storeTIMG(&mpData->mResTIMG, (u8)0);
++JPATexture::JPATexture(const u8* data)
++    : JPATexture(data,galaxy::compat::resolve_native_resource_size(data),JKRHeap::getCurrentHeap()) {}
++JPATexture::JPATexture(const u8* data,std::size_t size,JKRHeap* heap) : mpData(nullptr) {
++    galaxy::assets::ByteView source(data,size);source.check(0,64);
++    std::memcpy(mNativeName,source.data()+12,20);
++    mTexture.storeTIMG(galaxy::compat::load_native_bti(source.subview(32,size-32),heap),u8(0));
+ }
+--- a/src/JSystem/JParticle/JPAResource.cpp
++++ b/src/JSystem/JParticle/JPAResource.cpp
+@@ -1,6 +1,7 @@
+ #define JPA_LIST_DEFER_INLINE
+ #define JPA_FIELD_BLOCK_DEFER_INLINE
+ #include "JSystem/JParticle/JPAResource.hpp"
++#include "compat/native_particles.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JParticle/JPABaseShape.hpp"
+ #include "JSystem/JParticle/JPAChildShape.hpp"
+@@ -102,7 +103,7 @@
+     }
+ 
+     if (mpCalcEmitterFuncListNum != 0) {
+-        mpCalcEmitterFuncList = (EmitterFunc*)JKRAllocFromHeap(heap, mpCalcEmitterFuncListNum * 4, 4);
++        mpCalcEmitterFuncList = (EmitterFunc*)JKRAllocFromHeap(heap, mpCalcEmitterFuncListNum * sizeof(*mpCalcEmitterFuncList), 4);
+     }
+ 
+     int func_no = 0;
+@@ -198,7 +199,7 @@
+     }
+ 
+     if (mpCalcParticleFuncListNum != 0) {
+-        mpCalcParticleFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpCalcParticleFuncListNum * 4, 4);
++        mpCalcParticleFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpCalcParticleFuncListNum * sizeof(*mpCalcParticleFuncList), 4);
+     }
+ 
+     func_no = 0;
+@@ -316,7 +317,7 @@
+     }
+ 
+     if (mpCalcParticleChildFuncListNum != 0) {
+-        mpCalcParticleChildFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpCalcParticleChildFuncListNum * 4, 4);
++        mpCalcParticleChildFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpCalcParticleChildFuncListNum * sizeof(*mpCalcParticleChildFuncList), 4);
+     }
+ 
+     func_no = 0;
+@@ -359,7 +360,7 @@
+     }
+ 
+     if (mpDrawEmitterFuncListNum != 0) {
+-        mpDrawEmitterFuncList = (EmitterFunc*)JKRAllocFromHeap(heap, mpDrawEmitterFuncListNum * 4, 4);
++        mpDrawEmitterFuncList = (EmitterFunc*)JKRAllocFromHeap(heap, mpDrawEmitterFuncListNum * sizeof(*mpDrawEmitterFuncList), 4);
+     }
+ 
+     func_no = 0;
+@@ -455,7 +456,7 @@
+     }
+ 
+     if (mpDrawEmitterChildFuncListNum != 0) {
+-        mpDrawEmitterChildFuncList = (EmitterFunc*)JKRAllocFromHeap(heap, mpDrawEmitterChildFuncListNum * 4, 4);
++        mpDrawEmitterChildFuncList = (EmitterFunc*)JKRAllocFromHeap(heap, mpDrawEmitterChildFuncListNum * sizeof(*mpDrawEmitterChildFuncList), 4);
+     }
+ 
+     func_no = 0;
+@@ -501,7 +502,7 @@
+     }
+ 
+     if (mpDrawParticleFuncListNum != 0) {
+-        mpDrawParticleFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpDrawParticleFuncListNum * 4, 4);
++        mpDrawParticleFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpDrawParticleFuncListNum * sizeof(*mpDrawParticleFuncList), 4);
+     }
+ 
+     func_no = 0;
+@@ -603,7 +604,7 @@
+     }
+ 
+     if (mpDrawParticleChildFuncListNum != 0) {
+-        mpDrawParticleChildFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpDrawParticleChildFuncListNum * 4, 4);
++        mpDrawParticleChildFuncList = (ParticleFunc*)JKRAllocFromHeap(heap, mpDrawParticleChildFuncListNum * sizeof(*mpDrawParticleChildFuncList), 4);
+     }
+ 
+     func_no = 0;
+@@ -1058,3 +1059,9 @@
+ 
+ template JPANode< JPABaseParticle >* JPAList< JPABaseParticle >::erase(JPANode< JPABaseParticle >*);
+ template void JPAList< JPABaseParticle >::push_front(JPANode< JPABaseParticle >*);
++
++namespace galaxy::compat {
++std::array<assets::ByteView,2> native_particle_vertices() {
++    return {assets::ByteView(jpa_pos,sizeof(jpa_pos)),assets::ByteView(jpa_crd,sizeof(jpa_crd))};
++}
++}
+--- a/src/JSystem/JParticle/JPABaseShape.cpp
++++ b/src/JSystem/JParticle/JPABaseShape.cpp
+@@ -1,4 +1,5 @@
+ #include "JSystem/JParticle/JPABaseShape.hpp"
++#include "compat/native_particles.hpp"
+ #include "Inline.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JMath/JMATrigonometric.hpp"
+@@ -953,7 +954,7 @@
+ 
+     int j = 0;
+     for (s16 i = 0; i < i_size + 1; i++) {
+-        if (i == i_data[j].index) {
++        if (j < param_2 && i == i_data[j].index) {
+             color_table[i] = i_data[j].color;
+             r = i_data[j].color.r;
+             g = i_data[j].color.g;
+@@ -1115,3 +1116,9 @@
+     GXSetTevDirect(GX_TEVSTAGE1);
+     GXSetZCompLoc(getZCompLoc());
+ }
++
++namespace galaxy::compat {
++std::array<assets::ByteView,2> native_particle_lists() {
++    return {assets::ByteView(jpa_dl,sizeof(jpa_dl)),assets::ByteView(jpa_dl_x,sizeof(jpa_dl_x))};
++}
++}
+--- a/libs/RVL_SDK/include/revolution/types.h
++++ b/libs/RVL_SDK/include/revolution/types.h
+@@ -135,7 +135,13 @@
+ /* just some common intrinsics */
+ 
+ #ifndef __MWERKS__
++#ifdef __cplusplus
++extern "C" {
++#endif
+ f32 __frsqrte(f32);
++#ifdef __cplusplus
++}
++#endif
+ #ifdef __cplusplus
+ extern "C" {
+ #endif

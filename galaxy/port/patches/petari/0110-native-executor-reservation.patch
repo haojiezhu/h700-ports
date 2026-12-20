@@ -1,0 +1,21 @@
+--- a/src/Game/System/FunctionAsyncExecutor.cpp
++++ b/src/Game/System/FunctionAsyncExecutor.cpp
+@@ -74,8 +74,8 @@
+ }
+ 
+ FunctionAsyncExecutor::FunctionAsyncExecutor()
+-    : mThreads{}, mMainThreadExec(nullptr), mHolders(), mTasks{}, mHeap(MR::getCurrentHeap()), mStopping(false) {
+-    if (!mHeap) fail("executor requires a live parent heap");
++    : mThreads{}, mMainThreadExec(nullptr), mHolders(), mTasks{}, mHeap(JKRExpHeap::create(0x8000, MR::getCurrentHeap(), false)), mStopping(false) {
++    if (!mHeap) fail("executor functor heap allocation failed");
+     for (auto& thread : mThreads) {
+         thread = new (mHeap, 0) FunctionAsyncExecutorThread(MR::getStationedHeapNapa());
+         if (!thread) fail("worker allocation failed");
+@@ -97,6 +97,7 @@
+     for (auto& task : mTasks) task.reset();
+     for (auto* thread : mThreads) delete thread;
+     delete mMainThreadExec;
++    mHeap->destroy();
+ }
+ 
+ void FunctionAsyncExecutor::update() { mMainThreadExec->update(); }

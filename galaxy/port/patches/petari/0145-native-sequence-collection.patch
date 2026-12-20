@@ -1,0 +1,79 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JAUSeqCollection.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAUSeqCollection.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "JSystem/JAudio2/JAISeqDataMgr.hpp"
++#include <cstddef>
+ 
+ struct JAISeqData;
+ struct JAISeqDataRegion;
+@@ -22,6 +23,7 @@
+     JAUSeqCollection();
+ 
+     void init(void const*);
++    void init(const void*, std::size_t);
+     bool getSeqData(int, int, JAISeqData*);
+     bool getSeqDataRegion(JAISeqDataRegion*);
+ 
+--- a/src/JSystem/JAudio2/JAUSeqCollection.cpp
++++ b/src/JSystem/JAudio2/JAUSeqCollection.cpp
+@@ -1,36 +1,19 @@
+ #include "JSystem/JAudio2/JAUSeqCollection.hpp"
++#include "compat/native_audio_resource.hpp"
++#include "compat/native_sequence_collection.hpp"
+ 
+-JAUSeqCollection::JAUSeqCollection() {
+-    mCollectionData = nullptr;
++JAUSeqCollection::JAUSeqCollection() : mGroupNum(0), mSoundTableOffsets(nullptr), mCollectionData(nullptr), mFileSize(0) {}
++
++void JAUSeqCollection::init(const void* data) {
++    galaxy::compat::initialize_sequence_collection(*this, galaxy::compat::audio_resource_view(data));
+ }
+ 
+-void JAUSeqCollection::init(void const* param_0) {
+-    mCollectionData = (const JAUSeqCollectionData*)param_0;
+-
+-    if (mCollectionData->magic[0] != 'S' || mCollectionData->magic[1] != 'C') {
+-        mCollectionData = nullptr;
+-        return;
+-    }
+-
+-    mGroupNum = mCollectionData->mGroupNum;
+-    mFileSize = mCollectionData->mFileSize;
+-    mSoundTableOffsets = &mCollectionData->mSoundTableOffsets;
++void JAUSeqCollection::init(const void* data, std::size_t size) {
++    galaxy::compat::initialize_sequence_collection(*this, galaxy::assets::ByteView(data,size));
+ }
+ 
+-bool JAUSeqCollection::getSeqData(int groupId, int waveId, JAISeqData* pSeqData) {
+-    if (groupId >= mGroupNum) {
+-        return false;
+-    }
+-
+-    u32 offset = mSoundTableOffsets[groupId];
+-    JAUSeqCollectionSoundTable* pSoundTable = (JAUSeqCollectionSoundTable*)((u8*)mCollectionData + offset);
+-
+-    if (waveId >= pSoundTable->mWaveNum) {
+-        return false;
+-    }
+-
+-    pSeqData->set((void*)mCollectionData, pSoundTable->mWaveSeqOffsets[waveId]);
+-    return true;
++bool JAUSeqCollection::getSeqData(int group, int wave, JAISeqData* output) {
++    return galaxy::compat::collection_sequence(*this, group, wave, output);
+ }
+ 
+ bool JAUSeqCollection::getSeqDataRegion(JAISeqDataRegion* pSeqDataRegion) {
+--- a/src/JSystem/JAudio2/JAUSectionHeap.cpp
++++ b/src/JSystem/JAudio2/JAUSectionHeap.cpp
+@@ -208,7 +208,8 @@
+     {
+         TPushCurrentHeap push(getHeap_());
+         JAUSeqDataMgr_SeqCollection* seSeqDataMgr = new JAUSeqDataMgr_SeqCollection();
+-        seSeqDataMgr->init(bsc);
++        if (param_1) seSeqDataMgr->JAUSeqCollection::init(bsc, param_1);
++        else seSeqDataMgr->init(bsc);
+         sectionHeap_->sectionHeapData_.seSeqDataMgr_ = seSeqDataMgr;
+         data_.field_0x80 = seSeqDataMgr;
+     }

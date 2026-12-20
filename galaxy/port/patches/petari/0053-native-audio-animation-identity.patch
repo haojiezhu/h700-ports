@@ -1,0 +1,46 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JAISoundHandles.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAISoundHandles.hpp
+@@ -30,7 +30,7 @@
+ 
+     JAISoundHandle* getHandleSoundID(JAISoundID);
+     JAISoundHandle* getFreeHandle();
+-    JAISoundHandle* getHandleUserData(u32);
++    JAISoundHandle* getHandleUserData(uintptr_t);
+ 
+     void setPos(const TVec3f&);
+ 
+--- a/src/JSystem/JAudio2/JAISoundHandles.cpp
++++ b/src/JSystem/JAudio2/JAISoundHandles.cpp
+@@ -24,10 +24,10 @@
+     return nullptr;
+ }
+ 
+-JAISoundHandle* JAISoundHandles::getHandleUserData(u32 addr) {
++JAISoundHandle* JAISoundHandles::getHandleUserData(uintptr_t addr) {
+     for (int i = 0; i < mNumHandles; i++) {
+         if (mHandles[i].isSoundAttached()) {
+-            if ((u32)mHandles[i]->getUserData() == addr) {
++            if (mHandles[i]->getUserData() == addr) {
+                 return &mHandles[i];
+             }
+         }
+--- a/src/Game/AudioLib/AudAnmSoundObject.cpp
++++ b/src/Game/AudioLib/AudAnmSoundObject.cpp
+@@ -230,7 +230,7 @@
+         mLoopSoundIndex++;
+     }
+ 
+-    JAISoundHandle* handle = getAnimatorHandles()->getHandleUserData((u32)sound);
++    JAISoundHandle* handle = getAnimatorHandles()->getHandleUserData(reinterpret_cast<uintptr_t>(sound));
+     if (handle == nullptr) {
+         handle = getFreeHandle(sound);
+     }
+@@ -257,7 +257,7 @@
+     }
+ 
+     handle->getSound()->setAnimationState(1);
+-    handle->getSound()->setUserData((u32)sound);
++    handle->getSound()->setUserData(reinterpret_cast<uintptr_t>(sound));
+ 
+     setMapCodeToPort(handle, soundID);
+     setCutoffToPort(handle, soundID);

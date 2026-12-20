@@ -1,0 +1,22 @@
+--- a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
+@@ -18,6 +18,8 @@
+ 
+     void initialize();
+     void bindNativeSources(Mtx33* normal);
++    // Registers storage that models with fewer draw matrices also bind as theirs.
++    void reserveNativeMatrices(const void* data, std::size_t bytes);
+     std::shared_ptr<galaxy::compat::NativeMatrixSources> mNativeSources;
+     u32 mNativeMatrixCount = 0, mNativeViewCount = 0;
+     s32 create(J3DModelData*, u32);
+--- a/src/Game/Player/MarioActorDraw.cpp
++++ b/src/Game/Player/MarioActorDraw.cpp
+@@ -57,6 +57,8 @@
+     inline void initExtraMtxBuffer(J3DModelX* pModel) {
+         for (u32 i = 0; i < pModel->_DD; i++) {
+             pModel->mExtraMtxBuffer[i] = new (0x20) Mtx[0xC00 / sizeof(Mtx)];
++            // Mario's other models draw from these buffers with their own, smaller matrix counts.
++            pModel->getMtxBuffer()->reserveNativeMatrices(pModel->mExtraMtxBuffer[i], 0xC00);
+         }
+     }
+ };  // namespace

@@ -1,0 +1,8 @@
+option(GALAXY_SDL_AUDIO "Build the firmware SDL audio output backend" OFF)
+if(GALAXY_SDL_AUDIO)
+    if(NOT TARGET starlet::host)
+        message(FATAL_ERROR "GALAXY_SDL_AUDIO needs starlet::host (Starlet's STARLET_HOST, which finds SDL2)")
+    endif()
+    add_library(galaxy_sdl_audio STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/sdl_audio_output.cpp")
+    target_link_libraries(galaxy_sdl_audio PUBLIC petari_native_ai starlet::host)
+endif()

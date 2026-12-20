@@ -1,0 +1,70 @@
+--- a/include/Game/Util/FurDrawer.hpp
++++ b/include/Game/Util/FurDrawer.hpp
+@@ -2,7 +2,10 @@
+ 
+ #include <JSystem/JGeometry/TVec.hpp>
+ #include <revolution.h>
++#include <memory>
+ 
++namespace galaxy::compat { struct NativeTextureStorage; }
++
+ class DynamicFurParam;
+ class JUTTexture;
+ struct ResTIMG;
+@@ -57,4 +60,5 @@
+     /* 0xE8 */ TVec3f mFogPosition;
+     /* 0xF4 */ f32 mFogWidth;
+     /* 0xF8 */ u8 mUseDensityMap;
++    std::shared_ptr< galaxy::compat::NativeTextureStorage > mNativeFurImage;
+ };
+--- a/src/Game/Util/FurDrawer.cpp
++++ b/src/Game/Util/FurDrawer.cpp
+@@ -6,6 +6,7 @@
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <cmath>
++#include "compat/native_texture_storage.hpp"
+ 
+ FurDrawer::FurDrawer(u32 numLayers, ResTIMG* pBody, ResTIMG* pIndirect)
+     : mBodyTexture(), mFurTexture(), mIndirectTexture(), mNumLayers(numLayers), mLength(3.0f, 1.0f), mIndirect(0.2f, 1.5f), mBrightness(40.0f, 4.5f),
+@@ -21,7 +22,9 @@
+     }
+ 
+     u32 size = GXGetTexBufferSize(32, 32, GX_TF_IA8, GX_FALSE, 1);
+-    ResTIMG* pImage = reinterpret_cast< ResTIMG* >(new (32) u8[size + sizeof(ResTIMG)]);
++    // GX reads the generated fur map, so its image is registered texture storage.
++    mNativeFurImage = galaxy::compat::create_native_texture_storage(size, this);
++    ResTIMG* pImage = galaxy::compat::native_texture_header(mNativeFurImage);
+     pImage->mFormat = GX_TF_IA8;
+     pImage->mWidth = 32;
+     pImage->mHeight = 32;
+@@ -265,14 +268,16 @@
+ 
+ void FurDrawer::createFurMap() {
+     u32 count;
+-    u16* pPixels;
++    u8* pPixels;
+     u32 width = mFurTexture->getTexInfo()->mWidth;
+     u32 height = mFurTexture->getTexInfo()->mHeight;
+-    pPixels = reinterpret_cast< u16* >(mFurTexture->mImage);
++    pPixels = mFurTexture->mImage;
+     count = height * width;
+ 
++    // IA8 texels are big-endian: alpha, then intensity.
+     for (u32 i = 0; i < count; i++) {
+-        pPixels[i] = 255;
++        pPixels[i * 2] = 0;
++        pPixels[i * 2 + 1] = 255;
+     }
+ 
+     for (u32 type = 0; type < 4; type++) {
+@@ -290,7 +295,8 @@
+                 x = s32(width) - 1;
+             }
+ 
+-            pPixels[x + width * y] = (u16(255.0f * mThickness[type]) << 8) | u16(255 - mLengthMap[type]);
++            pPixels[(x + width * y) * 2] = u8(255.0f * mThickness[type]);
++            pPixels[(x + width * y) * 2 + 1] = u8(255 - mLengthMap[type]);
+         }
+     }
+ 

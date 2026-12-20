@@ -1,0 +1,55 @@
+--- a/include/Game/System/ResourceHolderManager.hpp
++++ b/include/Game/System/ResourceHolderManager.hpp
+@@ -10,7 +10,7 @@
+ class ResourceHolderManager;
+ 
+ typedef bool (*MakeArchiveFileNameFuncPtr)(char*, u32, const char*);
+-typedef void (*FuncPtrB)(const char*, CreateResourceHolderArgs*);
++typedef bool (*FuncPtrB)(const char*, CreateResourceHolderArgs*);
+ typedef void (ResourceHolderManager::*FuncPtrC)(const char*, CreateResourceHolderArgs*);
+ 
+ class CreateResourceHolderArgs {
+@@ -50,8 +50,8 @@
+     LayoutHolder* createAndAddLayoutHolderStationed(const char*);
+     LayoutHolder* createAndAddLayoutHolderRawData(const char*);
+     void removeIfIsEqualHeap(JKRHeap*);
+-    static void startCreateResourceHolderOnMainThread(const char*, CreateResourceHolderArgs*);
+-    static void startCreateLayoutHolderOnMainThread(const char*, CreateResourceHolderArgs*);
++    static bool startCreateResourceHolderOnMainThread(const char*, CreateResourceHolderArgs*);
++    static bool startCreateLayoutHolderOnMainThread(const char*, CreateResourceHolderArgs*);
+ 
+ private:
+     ResourceHolderManagerName2Resource* createAndAddInner(const char*, MakeArchiveFileNameFuncPtr, FuncPtrB);
+--- a/src/Game/System/ResourceHolderManager.cpp
++++ b/src/Game/System/ResourceHolderManager.cpp
+@@ -85,13 +85,13 @@
+     }
+ }
+ 
+-void ResourceHolderManager::startCreateResourceHolderOnMainThread(const char* pParam1, CreateResourceHolderArgs* pArgs) {
+-    MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(SingletonHolder< ResourceHolderManager >::get(), &ResourceHolderManager::createResourceHolder, pParam1, pArgs),
++bool ResourceHolderManager::startCreateResourceHolderOnMainThread(const char* pParam1, CreateResourceHolderArgs* pArgs) {
++    return MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(SingletonHolder< ResourceHolderManager >::get(), &ResourceHolderManager::createResourceHolder, pParam1, pArgs),
+                                               pParam1);
+ }
+ 
+-void ResourceHolderManager::startCreateLayoutHolderOnMainThread(const char* pParam1, CreateResourceHolderArgs* pArgs) {
+-    MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(SingletonHolder< ResourceHolderManager >::get(), &ResourceHolderManager::createLayoutHolder, pParam1, pArgs),
++bool ResourceHolderManager::startCreateLayoutHolderOnMainThread(const char* pParam1, CreateResourceHolderArgs* pArgs) {
++    return MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(SingletonHolder< ResourceHolderManager >::get(), &ResourceHolderManager::createLayoutHolder, pParam1, pArgs),
+                                               pParam1);
+ }
+ 
+@@ -112,8 +112,10 @@
+ 
+     CreateResourceHolderArgs args = CreateResourceHolderArgs();
+ 
+-    (*pParam3)(archivePath, &args);
+-    MR::waitForEndFunctionAsyncExecute(archivePath);
++    // On the main thread the creation runs inline and leaves nothing to wait for.
++    if ((*pParam3)(archivePath, &args)) {
++        MR::waitForEndFunctionAsyncExecute(archivePath);
++    }
+ 
+     return add(archivePath, args);
+ }

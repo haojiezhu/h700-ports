@@ -1,0 +1,118 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp b/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp
+@@ -1,6 +1,6 @@
+ #pragma once
+ 
+-#include <mem.h>
++#include <string.h>
+ #include <revolution/types.h>
+ 
+ template < typename T >
+diff --git a/libs/nw4r/include/nw4r/lyt/types.h b/libs/nw4r/include/nw4r/lyt/types.h
+--- a/libs/nw4r/include/nw4r/lyt/types.h
++++ b/libs/nw4r/include/nw4r/lyt/types.h
+@@ -3,7 +3,7 @@
+ #include "nw4r/math/types.h"
+ #include "nw4r/ut/LinkList.h"
+ #include <cstddef>
+-#include <mem.h>
++#include <string.h>
+ #include <revolution.h>
+ 
+ namespace nw4r {
+diff --git a/src/Game/Camera/GameCameraCreator.cpp b/src/Game/Camera/GameCameraCreator.cpp
+--- a/src/Game/Camera/GameCameraCreator.cpp
++++ b/src/Game/Camera/GameCameraCreator.cpp
+@@ -7,7 +7,7 @@
+ #include "Game/Util/JMapIdInfo.hpp"
+ #include "Game/Util/SceneUtil.hpp"
+ #include <cstring>
+-#include <mem.h>
++#include <string.h>
+ 
+ GameCameraCreator::GameCameraCreator(CameraParamChunkHolder* pChunkHolder) {
+     mChunkHolder = pChunkHolder;
+diff --git a/src/Game/Speaker/SpkSpeakerCtrl.cpp b/src/Game/Speaker/SpkSpeakerCtrl.cpp
+--- a/src/Game/Speaker/SpkSpeakerCtrl.cpp
++++ b/src/Game/Speaker/SpkSpeakerCtrl.cpp
+@@ -2,7 +2,7 @@
+ #include "Game/Speaker/SpkMixingBuffer.hpp"
+ #include "Game/Speaker/SpkSound.hpp"
+ #include <JSystem/JAudio2/JASCriticalSection.hpp>
+-#include <mem.h>
++#include <string.h>
+ #include <revolution/os/OSAlarm.h>
+ #include <revolution/wenc.h>
+ #include <revolution/wpad.h>
+diff --git a/src/Game/Util/MemoryUtil.cpp b/src/Game/Util/MemoryUtil.cpp
+--- a/src/Game/Util/MemoryUtil.cpp
++++ b/src/Game/Util/MemoryUtil.cpp
+@@ -5,7 +5,7 @@
+ #include <JSystem/JAudio2/JASMutex.hpp>
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+ #include <JSystem/JKernel/JKRSolidHeap.hpp>
+-#include <mem.h>
++#include <string.h>
+ 
+ MEMAllocatorFunc MR::NewDeleteAllocator::sAllocatorFunc = {
+     NewDeleteAllocator::alloc,
+diff --git a/src/JSystem/J3DGraphBase/J3DPacket.cpp b/src/JSystem/J3DGraphBase/J3DPacket.cpp
+--- a/src/JSystem/J3DGraphBase/J3DPacket.cpp
++++ b/src/JSystem/J3DGraphBase/J3DPacket.cpp
+@@ -7,7 +7,7 @@
+ #include "JSystem/J3DGraphBase/J3DShapeMtx.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include <cstdio>
+-#include <mem.h>
++#include <string.h>
+ 
+ J3DError J3DDisplayListObj::newDisplayList(u32 maxSize) {
+     mMaxSize = ALIGN_NEXT(maxSize, 0x20);
+diff --git a/src/JSystem/JKernel/JKRAramArchive.cpp b/src/JSystem/JKernel/JKRAramArchive.cpp
+--- a/src/JSystem/JKernel/JKRAramArchive.cpp
++++ b/src/JSystem/JKernel/JKRAramArchive.cpp
+@@ -5,7 +5,7 @@
+ #include "JSystem/JKernel/JKRDvdAramRipper.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JUtility/JUTException.hpp"
+-#include <mem.h>
++#include <string.h>
+ 
+ extern "C" int abs(int);
+ 
+diff --git a/src/JSystem/JKernel/JKRCompArchive.cpp b/src/JSystem/JKernel/JKRCompArchive.cpp
+--- a/src/JSystem/JKernel/JKRCompArchive.cpp
++++ b/src/JSystem/JKernel/JKRCompArchive.cpp
+@@ -11,7 +11,7 @@
+ #include "JSystem/JKernel/JKRMemArchive.hpp"
+ #include "JSystem/JUtility/JUTException.hpp"
+ 
+-#include <mem.h>
++#include <string.h>
+ #include <stdint.h>
+ 
+ extern "C" int abs(int);
+diff --git a/src/JSystem/JKernel/JKRDvdArchive.cpp b/src/JSystem/JKernel/JKRDvdArchive.cpp
+--- a/src/JSystem/JKernel/JKRDvdArchive.cpp
++++ b/src/JSystem/JKernel/JKRDvdArchive.cpp
+@@ -10,7 +10,7 @@
+ #include <revolution/types.h>
+ #include <cstdlib>
+ #include <cstring>
+-#include <mem.h>
++#include <string.h>
+ 
+ JKRDvdArchive::JKRDvdArchive(s32 entryNum, EMountDirection mountDir) : JKRArchive(entryNum, MOUNT_MODE_DVD) {
+     mMountDir = mountDir;
+diff --git a/src/nw4r/lyt/lyt_drawInfo.cpp b/src/nw4r/lyt/lyt_drawInfo.cpp
+--- a/src/nw4r/lyt/lyt_drawInfo.cpp
++++ b/src/nw4r/lyt/lyt_drawInfo.cpp
+@@ -1,6 +1,6 @@
+ #include "nw4r/lyt/drawInfo.h"
+ #include "nw4r/math/types.h"
+-#include <mem.h>
++#include <string.h>
+ 
+ namespace nw4r {
+     namespace lyt {

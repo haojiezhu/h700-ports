@@ -1,0 +1,11 @@
+--- a/src/JSystem/J3DGraphAnimator/J3DAnimation.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DAnimation.cpp
+@@ -548,6 +548,8 @@
+     }
+ 
+     return value;
++#else
++    return JMAHermiteInterpolation(pp1, *pp2, *pp3, *pp4, *pp5, *pp6, *pp7);
+ #endif
+ }
+ 

@@ -1,0 +1,46 @@
+--- a/include/Game/LiveActor/DisplayListMaker.hpp
++++ b/include/Game/LiveActor/DisplayListMaker.hpp
+@@ -4,6 +4,7 @@
+ #include <revolution/types.h>
+ 
+ class FogCtrl;
++class JKRHeap;
+ class J3DAnmBase;
+ class J3DGXColor;
+ class J3DModel;
+@@ -24,6 +25,7 @@
+     void update();
+     void diff();
+     void newDifferedDisplayList();
++    void newDifferedDisplayListOnMainThread(JKRHeap*);
+     bool isValidDiff();
+     void onPrgFlag(u16, u32);
+     void onCurFlag(u16, u32);
+--- a/src/Game/LiveActor/DisplayListMaker.cpp
++++ b/src/Game/LiveActor/DisplayListMaker.cpp
+@@ -4,6 +4,10 @@
+ #include "Game/LiveActor/MaterialCtrl.hpp"
+ #include "Game/System/ResourceHolder.hpp"
+ #include "Game/Util.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
++#include "compat/native_heap.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/J3DGraphAnimator/J3DAnimation.hpp>
+ #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
+ #include <JSystem/J3DGraphBase/J3DMaterial.hpp>
+@@ -38,6 +42,14 @@
+ }
+ 
+ void DisplayListMaker::newDifferedDisplayList() {
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(this, &DisplayListMaker::newDifferedDisplayListOnMainThread, JKRHeap::getCurrentHeap()), "prepareMaterialDisplayLists")) {
++        MR::waitForEndFunctionAsyncExecute("prepareMaterialDisplayLists");
++    }
++}
++
++void DisplayListMaker::newDifferedDisplayListOnMainThread(JKRHeap* heap) {
++    galaxy::compat::HeapAllocationScope allocation(heap);
+     checkMaterial();
+ 
+     for (u16 i = 0; i < mModel->getModelData()->getMaterialNum(); i++) {

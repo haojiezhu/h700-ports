@@ -1,0 +1,226 @@
+diff --git a/src/JSystem/JKernel/JKRSolidHeap.cpp b/src/JSystem/JKernel/JKRSolidHeap.cpp
+--- a/src/JSystem/JKernel/JKRSolidHeap.cpp
++++ b/src/JSystem/JKernel/JKRSolidHeap.cpp
+@@ -1,28 +1,19 @@
+ #include "JSystem/JKernel/JKRSolidHeap.hpp"
+-#include "JSystem/JUtility/JUTConsole.hpp"
++#include "compat/native_heap.hpp"
++#include <climits>
+ #include <new>
+ #include <stdint.h>
+ 
+-JKRSolidHeap* JKRSolidHeap::create(u32 size, JKRHeap* heap, bool useErrorHandler) {
+-    if (!heap) {
+-        heap = sRootHeap;
+-    }
+-    u32 solidHeapSize = ALIGN_NEXT(sizeof(JKRSolidHeap), 0x10);
+-
+-    if (size == -1) {
+-        size = heap->getMaxAllocatableSize(0x10);
+-    }
+-
+-    u32 alignedSize = ALIGN_PREV(size, 0x10);
+-    if (alignedSize < solidHeapSize)
+-        return NULL;
+-
+-    u8* mem = (u8*)JKRAllocFromHeap(heap, alignedSize, 0x10);
+-    void* dataPtr = mem + solidHeapSize;
+-    if (!mem)
+-        return NULL;
+-
+-    return new (mem) JKRSolidHeap(dataPtr, alignedSize - solidHeapSize, heap, useErrorHandler);
++JKRSolidHeap* JKRSolidHeap::create(u32 size, JKRHeap* parent, bool error) {
++    if (!parent) parent = sRootHeap;
++    if (!parent) return nullptr;
++    constexpr u32 reservation = (sizeof(JKRSolidHeap) + 31u) & ~31u;
++    if (size == UINT32_MAX) size = parent->getMaxAllocatableSize(32);
++    const u32 alignedSize = size & ~31u;
++    if (alignedSize < reservation || alignedSize > INT32_MAX) return nullptr;
++    auto* memory = static_cast<u8*>(parent->alloc(alignedSize, 32));
++    if (!memory) return nullptr;
++    return new (memory) JKRSolidHeap(memory + reservation, alignedSize - reservation, parent, error);
+ }
+ 
+ void JKRSolidHeap::do_destroy(void) {
+@@ -45,62 +36,43 @@
+ }
+ 
+ void* JKRSolidHeap::do_alloc(u32 size, int alignment) {
++    if (size > INT32_MAX - sizeof(void*) || alignment == INT_MIN) return nullptr;
++    const unsigned requested = alignment < 0 ? static_cast<unsigned>(-alignment) : static_cast<unsigned>(alignment);
++    if (requested && (requested & (requested - 1))) return nullptr;
++    const unsigned nativeAlignment = requested < alignof(void*) ? alignof(void*) : requested;
++    size = size < sizeof(void*) ? sizeof(void*) : (size + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
+     lock();
+-
+-    if (size < 4) {
+-        size = 4;
+-    }
+-
+-    void* ptr;
+-    if (alignment >= 0) {
+-        ptr = allocFromHead(size, alignment < 4 ? 4 : alignment);
+-    } else {
+-        ptr = allocFromTail(size, -alignment < 4 ? 4 : -alignment);
+-    }
+-
++    void* result = alignment < 0 ? allocFromTail(size, nativeAlignment) : allocFromHead(size, nativeAlignment);
+     unlock();
+-    return ptr;
++    if (!result && mErrorFlag && mErrorHandler && galaxy::compat::heap_error_handler_enabled())
++        (*mErrorHandler)(this, size, alignment);
++    return result;
+ }
+ 
+ void* JKRSolidHeap::allocFromHead(u32 size, int alignment) {
+-    size = ALIGN_NEXT(size, sizeof(void*));
+-    void* ptr = NULL;
+-    uintptr_t alignedStart = (alignment - 1 + (uintptr_t)mSolidHead) & ~(alignment - 1);
+-    u32 totalSize = size + (alignedStart - (uintptr_t)mSolidHead);
+-    if (totalSize <= mFreeSize) {
+-        ptr = (void*)alignedStart;
+-        mSolidHead += totalSize;
+-        mFreeSize -= totalSize;
+-    } else {
+-        JUTWarningConsole_f("allocFromHead: cannot alloc memory (0x%x byte).\n", totalSize);
+-        if (getErrorFlag() == true) {
+-            callErrorHandler(this, size, alignment);
+-        }
+-    }
+-
+-    return ptr;
++    const auto head = reinterpret_cast<uintptr_t>(mSolidHead);
++    const auto padding = (-head) & (static_cast<uintptr_t>(alignment) - 1);
++    if (padding > mFreeSize || size > mFreeSize - padding) return nullptr;
++    auto* result = mSolidHead + padding;
++    const auto used = padding + size;
++    mSolidHead += used;
++    mFreeSize -= static_cast<u32>(used);
++    return result;
+ }
+ 
+ void* JKRSolidHeap::allocFromTail(u32 size, int alignment) {
+-    size = ALIGN_NEXT(size, sizeof(void*));
+-    void* ptr = NULL;
+-    uintptr_t alignedStart = ALIGN_PREV((uintptr_t)mSolidTail - size, alignment);
+-    u32 totalSize = (uintptr_t)mSolidTail - (uintptr_t)alignedStart;
+-    if (totalSize <= mFreeSize) {
+-        ptr = (void*)alignedStart;
+-        mSolidTail -= totalSize;
+-        mFreeSize -= totalSize;
+-    } else {
+-        JUTWarningConsole_f("allocFromTail: cannot alloc memory (0x%x byte).\n", totalSize);
+-        if (getErrorFlag() == true) {
+-            callErrorHandler(this, size, alignment);
+-        }
+-    }
+-    return ptr;
++    if (size > mFreeSize) return nullptr;
++    const auto tail = reinterpret_cast<uintptr_t>(mSolidTail);
++    const auto padding = (tail - size) & (static_cast<uintptr_t>(alignment) - 1);
++    if (padding > mFreeSize - size) return nullptr;
++    const auto used = size + padding;
++    mSolidTail -= used;
++    mFreeSize -= static_cast<u32>(used);
++    return mSolidTail;
+ }
+ 
+-static void reportFreeBlock(void* ptr) {
+-    JUTWarningConsole_f("free: cannot free memory block (%08x)\n", ptr);
++void JKRSolidHeap::do_free(void*) {
++    // The game reclaims solid allocations in groups with freeTail/freeAll.
+ }
+ 
+ void JKRSolidHeap::do_freeAll(void) {
+@@ -135,25 +107,21 @@
+ }
+ 
+ s32 JKRSolidHeap::do_resize(void* ptr, u32 newSize) {
+-    JUTWarningConsole_f("resize: cannot resize memory block (%08x: %d)\n", ptr, newSize);
++    galaxy::compat::heap_report("resize: cannot resize memory block (%p: %u)\n", ptr, newSize);
+     return -1;
+ }
+ 
+ s32 JKRSolidHeap::do_getSize(void* ptr) {
+-    JUTWarningConsole_f("getSize: cannot get memory block size (%08x)\n", ptr);
++    galaxy::compat::heap_report("getSize: cannot get memory block size (%p)\n", ptr);
+     return -1;
+ }
+ 
+-bool JKRSolidHeap::check(void) {
++bool JKRSolidHeap::check() {
+     lock();
+-
+-    bool result = true;
+-    u32 calculatedSize = (mSolidHead - mStart) + mFreeSize + (mEnd - mSolidTail);
+-    if (calculatedSize != mSize) {
+-        result = false;
+-        JUTWarningConsole_f("check: bad total memory block size (%08X, %08X)\n", mSize, calculatedSize);
+-    }
+-
++    const auto start = reinterpret_cast<uintptr_t>(mStart), end = reinterpret_cast<uintptr_t>(mEnd);
++    const auto head = reinterpret_cast<uintptr_t>(mSolidHead), tail = reinterpret_cast<uintptr_t>(mSolidTail);
++    const bool result = start <= head && head <= tail && tail <= end &&
++                        end - start == mSize && tail - head == mFreeSize;
+     unlock();
+     return result;
+ }
+@@ -163,21 +131,23 @@
+ 
+     lock();
+     s32 htSize = (mSolidHead - mStart) + (mEnd - mSolidTail);
+-    JUTReportConsole_f("head %08x: %08x\n", mStart, (mSolidHead - mStart));
+-    JUTReportConsole_f("tail %08x: %08x\n", mSolidTail, (mEnd - mSolidTail));
+-    JUTReportConsole_f("%d / %d bytes (%6.2f%%) used\n", htSize, mSize, f32(htSize) / f32(mSize) * 100.0f);
++    galaxy::compat::heap_report("head %p: %td\n", static_cast<void*>(mStart), (mSolidHead - mStart));
++    galaxy::compat::heap_report("tail %p: %td\n", static_cast<void*>(mSolidTail), (mEnd - mSolidTail));
++    galaxy::compat::heap_report("%d / %d bytes (%6.2f%%) used\n", htSize, mSize, f32(htSize) / f32(mSize) * 100.0f);
+     unlock();
+ 
+     return result;
+ }
+ 
+-void JKRSolidHeap::state_register(JKRHeap::TState* p, u32 id) const {
+-    void* r28 = getState_(p);
+-    setState_u32ID_(p, id);
+-    setState_uUsedSize_(p, getUsedSize((JKRSolidHeap*)this));
+-    u32 r29 = (uintptr_t)mSolidHead;
+-    r29 += (uintptr_t)mSolidTail * 3;
+-    setState_u32CheckCode_(p, r29);
++void JKRSolidHeap::state_register(JKRHeap::TState* state, u32 id) const {
++    lock();
++    setState_u32ID_(state, id);
++    setState_uUsedSize_(state, mSize - mFreeSize);
++    const auto head = reinterpret_cast<uintptr_t>(mSolidHead), tail = reinterpret_cast<uintptr_t>(mSolidTail);
++    const auto foldedHead = static_cast<u32>(head ^ (head >> 32));
++    const auto foldedTail = static_cast<u32>(tail ^ (tail >> 32));
++    setState_u32CheckCode_(state, foldedHead + foldedTail * 3u);
++    unlock();
+ }
+ 
+ bool JKRSolidHeap::state_compare(JKRHeap::TState const& r1, JKRHeap::TState const& r2) const {
+@@ -202,7 +172,10 @@
+ }
+ 
+ s32 JKRSolidHeap::do_getFreeSize(void) {
+-    return mFreeSize;
++    lock();
++    const auto size = mFreeSize;
++    unlock();
++    return static_cast<s32>(size);
+ }
+ 
+ u32 JKRSolidHeap::getHeapType(void) {
+diff --git a/src/Game/System/Overwrite.cpp b/src/Game/System/Overwrite.cpp
+--- a/src/Game/System/Overwrite.cpp
++++ b/src/Game/System/Overwrite.cpp
+@@ -103,9 +103,6 @@
+     }
+ 
+     unlock();
+-}
+-
+-void JKRSolidHeap::do_free(void* pMemory) {
+ }
+ 
+ 

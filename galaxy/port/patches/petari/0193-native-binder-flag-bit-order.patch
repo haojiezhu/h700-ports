@@ -1,0 +1,22 @@
+--- a/include/Game/LiveActor/Binder.hpp
++++ b/include/Game/LiveActor/Binder.hpp
+@@ -65,11 +65,14 @@
+     /* 0x15C */ HitInfo mRoofInfo;
+     /* 0x1E8 */ f32 _1E8;
+     /* 0x1EC */ struct {
+-        u8 _0 : 1;
+-        u8 _1 : 1;
+-        u8 _2 : 1;
+-        u8 _3 : 1;
+-        u8 _4 : 1;
++        // Native: declared last to first, so _0 is the top bit as on the console;
++        // LiveActorUtil sets and clears these bits through the raw byte.
++        u8 : 2;
+         u8 _5 : 1;
++        u8 _4 : 1;
++        u8 _3 : 1;
++        u8 _2 : 1;
++        u8 _1 : 1;
++        u8 _0 : 1;
+     } _1EC;
+ };

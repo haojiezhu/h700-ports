@@ -1,0 +1,17 @@
+--- a/src/Game/Screen/StarPointerDirector.cpp
++++ b/src/Game/Screen/StarPointerDirector.cpp
+@@ -138,8 +138,14 @@
+     static f32 mtx_identity[3][4] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}};
+ };  // namespace
+ 
++#ifdef __MWERKS__
+ StarPointerTransformHolder::StarPointerTransformHolder() : mViewMtx(mtx_identity), mProjMtx(mtx_identity) {
+ }
++#else
++StarPointerTransformHolder::StarPointerTransformHolder() : mViewMtx(mtx_identity) {
++    mProjMtx.identity();
++}
++#endif
+ 
+ void StarPointerTransformHolder::movement() {
+     f32 fovyRad = PI_180 * getFovy();

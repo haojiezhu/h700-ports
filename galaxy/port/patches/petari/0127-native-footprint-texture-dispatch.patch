@@ -1,0 +1,35 @@
+--- a/include/Game/Util/FootPrint.hpp
++++ b/include/Game/Util/FootPrint.hpp
+@@ -33,6 +33,7 @@
+     virtual void draw() const;
+ 
+     void setTexture(ResTIMG*);
++    void setTextureOnMainThread(ResTIMG*);
+     bool addPrint(const TVec3f&, const TVec3f&, const TVec3f&, bool);
+     void clear();
+     void initMember(s32, s32);
+--- a/src/Game/Util/FootPrint.cpp
++++ b/src/Game/Util/FootPrint.cpp
+@@ -5,6 +5,8 @@
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <revolution/gx/GXEnum.h>
+ #include <revolution/gx/GXStruct.h>
+@@ -50,6 +52,13 @@
+ }
+ 
+ void FootPrint::setTexture(ResTIMG* img) {
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(this, &FootPrint::setTextureOnMainThread, img), "setFootprintTexture")) {
++        MR::waitForEndFunctionAsyncExecute("setFootprintTexture");
++    }
++}
++
++void FootPrint::setTextureOnMainThread(ResTIMG* img) {
+     MR::CurrentHeapRestorer heapRestorer = MR::CurrentHeapRestorer(reinterpret_cast< JKRHeap* >(MR::getSceneHeapGDDR3()));
+     _C = new JUTTexture(img, 0);
+ }

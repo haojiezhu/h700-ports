@@ -1,0 +1,6 @@
+if(BUILD_TESTING)
+    add_executable(petari_sequence_report_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/sequence_report_tests.cpp")
+    target_link_libraries(petari_sequence_report_test PRIVATE petari_headers)
+    add_test(NAME petari_sequence_report COMMAND petari_sequence_report_test)
+    set_tests_properties(petari_sequence_report PROPERTIES TIMEOUT 10)
+endif()

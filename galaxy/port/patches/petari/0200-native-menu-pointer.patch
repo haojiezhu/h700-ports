@@ -1,0 +1,22 @@
+--- a/src/Game/System/StarPointerOnOffController.cpp
++++ b/src/Game/System/StarPointerOnOffController.cpp
+@@ -3,6 +3,7 @@
+ #include "Game/Screen/StarPointerLayout.hpp"
+ #include "Game/System/NerveExecutor.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
++#include "platform/native_input.hpp"
+ 
+ namespace {
+     // static const f32 hDebugPrintX =
+@@ -39,6 +40,11 @@
+ 
+ void StarPointerOnOffController::update() {
+     updateMode();
++    // These screens stop Mario, so handhelds without a right stick can aim with what moves him.
++    galaxy::platform::set_menu_pointer(mMode == StarPointerMode_SaveLoad ||
++        (mMode >= StarPointerMode_Title && mMode <= StarPointerMode_PictureBook) ||
++        mMode == StarPointerMode_SphereSelectorOnReaction || mMode == StarPointerMode_SphereSelectorFinger ||
++        mMode == StarPointerMode_MarioLauncher);
+     for (s32 idx = 0; idx < StarPointerMode_Count; idx++) {
+         mRequested[idx] = false;
+     }

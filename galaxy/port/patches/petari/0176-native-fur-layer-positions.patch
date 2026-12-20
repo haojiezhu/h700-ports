@@ -1,0 +1,56 @@
+--- a/include/Game/Util/FurCtrl.hpp
++++ b/include/Game/Util/FurCtrl.hpp
+@@ -6,6 +6,9 @@
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <cstring>
+ 
++// Registers a fur layer's rewritten positions with GX for the life of their heap.
++void registerFurLayerPositions(void*, u32, s32);
++
+ class CShader;
+ class FurBank;
+ class FurDrawer;
+@@ -30,6 +33,8 @@
+ 
+                 if (mVertexBuffer.mTransformedVtxPosArray[0] != nullptr) {
+                     mVertexBuffer.mTransformedVtxPosArray[1] = mVertexBuffer.mTransformedVtxPosArray[0];
++                    registerFurLayerPositions(mVertexBuffer.mTransformedVtxPosArray[0],
++                                              componentSize * getVertexBuffer()->getVertexData()->getVtxNum() * 3, componentSize);
+                 }
+             }
+ 
+--- a/src/Game/Util/FurCtrl.cpp
++++ b/src/Game/Util/FurCtrl.cpp
+@@ -1,3 +1,6 @@
++#include "graphics/native_gx_sdk.hpp"
++#include <JSystem/JKernel/JKRDisposer.hpp>
++#include <stdexcept>
+ #include "Game/Util/FurCtrl.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+ #include "Game/Scene/SceneFunction.hpp"
+@@ -331,6 +334,25 @@
+         }
+     }
+ };  // namespace MR
++
++#undef gx
++
++// The fur vertex shader rewrites these positions each frame in the model's native
++// layout. The disposer, allocated in the same heap, ends the registration with it.
++void registerFurLayerPositions(void* pPositions, u32 bytes, s32 componentSize) {
++    struct Positions : JKRDisposer {
++        galaxy::gx::NativeSource mSource;
++        Positions(void* pData, u32 size, s32 component)
++            : mSource(galaxy::gx::register_bound_source(pData, size,
++                                                        component == sizeof(f32) ? galaxy::gx::SourceEncoding::native_f32
++                                                                                 : galaxy::gx::SourceEncoding::native_u16)) {
++            if (!mSource) {
++                throw std::runtime_error("cannot register fur layer positions");
++            }
++        }
++    };
++    new Positions(pPositions, bytes, componentSize);
++}
+ 
+ J3DModel2::J3DModel2(J3DModel* pModel) {
+     mModelData = pModel->mModelData;

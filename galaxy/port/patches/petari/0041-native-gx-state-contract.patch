@@ -1,0 +1,1330 @@
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXStruct.h b/libs/RVL_SDK/include/revolution/gx/GXStruct.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXStruct.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXStruct.h
+@@ -40,7 +40,13 @@
+ } GXTlutObj;
+ 
+ typedef struct _GXLightObj {
++#if defined(__MWERKS__)
+     u32 dummy[16];
++#else
++    u32 reserved[3];
++    u32 Color;
++    f32 a[3], k[3], lpos[3], ldir[3];
++#endif
+ } GXLightObj;
+ 
+ typedef struct _GXVtxAttrFmtList {
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXTypes.h b/libs/RVL_SDK/include/revolution/gx/GXTypes.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXTypes.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXTypes.h
+@@ -114,6 +114,7 @@
+ 
+ extern void __GetImageTileCount(GXTexFmt fmt, u16 wd, u16 ht, u32* rowTiles, u32* colTiles, u32* cmpTiles);
+ 
++#if defined(__MWERKS__)
+ typedef struct __GXLightObjInt_struct {
+     u32 reserved[3];
+     u32 Color;
+@@ -122,6 +123,9 @@
+     f32 lpos[3];
+     f32 ldir[3];
+ } GXLightObjInt;
++#else
++typedef GXLightObj GXLightObjInt;
++#endif
+ 
+ #if defined(__MWERKS__)
+ typedef struct __GXTexObjInt_struct {
+diff --git a/libs/nw4r/include/nw4r/ut/Color.h b/libs/nw4r/include/nw4r/ut/Color.h
+--- a/libs/nw4r/include/nw4r/ut/Color.h
++++ b/libs/nw4r/include/nw4r/ut/Color.h
+@@ -22,6 +22,7 @@
+                 *this = color;
+             }
+ 
++#if defined(__MWERKS__)
+             Color& operator=(u32 color) {
+                 ToU32ref() = color;
+                 return *this;
+@@ -44,6 +45,18 @@
+             const u32& ToU32ref() const {
+                 return *reinterpret_cast< const u32* >(this);
+             }
++#else
++            Color& operator=(u32 color) {
++                r = u8(color >> 24); g = u8(color >> 16); b = u8(color >> 8); a = u8(color);
++                return *this;
++            }
++            Color& operator=(const GXColor& color) {
++                static_cast<GXColor&>(*this) = color;
++                return *this;
++            }
++            ~Color() {}
++            operator u32() const { return (u32(r) << 24) | (u32(g) << 16) | (u32(b) << 8) | a; }
++#endif
+         } ATTRIBUTE_ALIGN(4);
+     };  // namespace ut
+ };  // namespace nw4r
+diff --git a/src/RVL_SDK/gx/GXGeometry.c b/src/RVL_SDK/gx/GXGeometry.c
+--- a/src/RVL_SDK/gx/GXGeometry.c
++++ b/src/RVL_SDK/gx/GXGeometry.c
+@@ -1,8 +1,18 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#else
++#define galaxy_gx_color(value) (*(u32*)&(value))
++#define galaxy_gx_float_bits(value) (*(u32*)&(value))
++#define GALAXY_GX_STATE_DEST ((void*)GX_FIFO_ADDR)
++#endif
+ #include "revolution/gx/GXEnum.h"
+ #include "revolution/gx.h"
+ #include "revolution/gx/GXRegs.h"
+ 
+-inline void __GXSetAmbMat(u32 amState) {
++static inline void __GXSetAmbMat(u32 amState) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     if (amState & 0x100) {
+         GX_WRITE_XF_REG(0x100A, gx->ambColor[0], 0);
+     }
+@@ -20,7 +30,10 @@
+     }
+ }
+ 
+-inline void __GXSetLightChan(u32 chState) {
++static inline void __GXSetLightChan(u32 chState) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 d, i, chIndx = 0x100E;
+ 
+     if (chState & 0x1000000) {
+@@ -42,7 +55,10 @@
+     }
+ }
+ 
+-inline void __GXSetTexGen(u32 tgState) {
++static inline void __GXSetTexGen(u32 tgState) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 d, i, tgIndx = 0x1040;
+     u32 dtgIndx = 0x1050;
+ 
+@@ -67,6 +83,10 @@
+ }
+ 
+ void __GXSetDirtyState() {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_dirty_allowed(gx->dirtyState)) return;
++#endif
+     u32 dState = gx->dirtyState;
+ 
+     if (dState & 0x00000001) {
+@@ -140,7 +160,13 @@
+ 
+ void __GXSendFlushPrim(void);
+ 
++#if defined(GALAXY_NATIVE_GX)
++
++#else
+ void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     if (gx->dirtyState) {
+         __GXSetDirtyState();
+     }
+@@ -152,8 +178,15 @@
+     GX_WRITE_U8((vtxfmt | type));
+     GX_WRITE_U16(nverts);
+ }
+-
++#endif
++
++#if defined(GALAXY_NATIVE_GX)
++
++#else
+ void __GXSendFlushPrim(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 i, numD;
+     numD = (u32)(gx->vNum * gx->vLim);
+     GX_WRITE_U8((GX_VTXFMT0 | GX_TRIANGLESTRIP));
+@@ -165,8 +198,12 @@
+ 
+     gx->bpSentNot = GX_TRUE;
+ }
++#endif
+ 
+ void GXSetLineWidth(u8 width, GXTexOffset texOffsets) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_SU_LPSIZE_SET_LSIZE(gx->lpSize, width);
+     SC_SU_LPSIZE_SET_LTOFF(gx->lpSize, texOffsets);
+     GX_WRITE_RA_REG(gx->lpSize);
+@@ -174,6 +211,9 @@
+ }
+ 
+ void GXSetPointSize(u8 pointSize, GXTexOffset texOffsets) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_SU_LPSIZE_SET_PSIZE(gx->lpSize, pointSize);
+     SC_SU_LPSIZE_SET_PTOFF(gx->lpSize, texOffsets);
+     GX_WRITE_RA_REG(gx->lpSize);
+@@ -181,6 +221,10 @@
+ }
+ 
+ void GXEnableTexOffsets(GXTexCoordID coord, GXBool line_enable, GXBool point_enable) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)coord < 8)) return;
++#endif
+     SC_SU_TS0_SET_LF(gx->suTs0[coord], line_enable);
+     SC_SU_TS0_SET_PF(gx->suTs0[coord], point_enable);
+     GX_WRITE_RA_REG(gx->suTs0[coord]);
+@@ -188,12 +232,18 @@
+ }
+ 
+ void GXSetCullMode(GXCullMode mode) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GXCullMode hwMode = (GXCullMode)(((mode & 0x1)<<1) | ((mode & 0x2)>>1));
+     SC_GEN_MODE_SET_REJECT_EN(gx->genMode, hwMode);
+     gx->dirtyState |= 4;
+ }
+ 
+ void GXSetCoPlanar(GXBool enable) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     SC_GEN_MODE_SET_ZFREEZE(gx->genMode, enable);
+     reg = SU_SSMASK(0x80000, 0xFE);
+@@ -202,6 +252,9 @@
+ }
+ 
+ void __GXSetGenMode(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GX_WRITE_RA_REG(gx->genMode);
+     gx->bpSentNot = GX_FALSE;
+ }
+diff --git a/src/RVL_SDK/gx/GXTransform.c b/src/RVL_SDK/gx/GXTransform.c
+--- a/src/RVL_SDK/gx/GXTransform.c
++++ b/src/RVL_SDK/gx/GXTransform.c
+@@ -1,3 +1,10 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#else
++#define galaxy_gx_color(value) (*(u32*)&(value))
++#define galaxy_gx_float_bits(value) (*(u32*)&(value))
++#define GALAXY_GX_STATE_DEST ((void*)GX_FIFO_ADDR)
++#endif
+ #include "revolution/gx/GXEnum.h"
+ #include "revolution/gx.h"
+ #include "revolution/gx/GXRegs.h"
+@@ -33,6 +40,11 @@
+ 
+ // clang-format off
+ 
++#if defined(GALAXY_NATIVE_GX)
++static void WriteProjPS(const f32 values[6], volatile void* unused) {
++    (void)unused; for (u32 i=0;i<6;++i) galaxy_gx_write_f32(values[i]);
++}
++#else
+ static void WriteProjPS(const register f32 proj[6], register volatile void* dest)
+ {
+     register f32 p01, p23, p45;
+@@ -46,7 +58,11 @@
+         psq_st p45, 0(dest), 0, 0
+     }
+ }
+-
++#endif
++
++#if defined(GALAXY_NATIVE_GX)
++static void Copy6Floats(const f32 src[6], f32 dst[6]) { memcpy(dst,src,6*sizeof(f32)); }
++#else
+ static void Copy6Floats(const register f32 src[6], register f32 dst[6]) {
+     register f32 ps_0, ps_1, ps_2;
+ 
+@@ -59,11 +75,15 @@
+         psq_st ps_2, 16(dst), 0, 0
+     }
+ }
++#endif
+ 
+ // clang-format on
+ 
+ void __GXSetProjection(void) {
+-    volatile void* wgpipe = (volatile void*)0xCC008000;
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
++    volatile void* wgpipe = GALAXY_GX_STATE_DEST;
+     GX_WRITE_U8(0x10);
+     GX_WRITE_U32(0x61020);
+     WriteProjPS(gx->projMtx, wgpipe);
+@@ -71,6 +91,10 @@
+ }
+ 
+ void GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(mtx && (unsigned)type <= GX_ORTHOGRAPHIC) || !galaxy_gx_finite(&mtx[0][0],16)) return;
++#endif
+     gx->projType = type;
+     gx->projMtx[0] = mtx[0][0];
+     gx->projMtx[2] = mtx[1][1];
+@@ -89,18 +113,35 @@
+ }
+ 
+ void GXSetProjectionv(const f32* ptr) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_finite(ptr,7)) return;
++#endif
+     gx->projType = (ptr[0] == 0.0f ? GX_PERSPECTIVE : GX_ORTHOGRAPHIC);
+     Copy6Floats(&ptr[1], gx->projMtx);
+     gx->dirtyState |= 0x8000000;
+ }
+ 
+ void GXGetProjectionv(f32* ptr) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(ptr != 0)) return;
++#endif
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     ptr[0] = gx->projType ? 1.0f : 0.0f;
+     Copy6Floats(gx->projMtx, &ptr[1]);
+ }
+ 
+ // clang-format off
+ 
++#if defined(GALAXY_NATIVE_GX)
++static void WriteMTXPS3x3from3x4(void* matrix, volatile void* unused) {
++    const f32 (*values)[4] = (const f32 (*)[4])matrix; (void)unused;
++    for (u32 row=0;row<3;++row) for(u32 col=0;col<3;++col) galaxy_gx_write_f32(values[row][col]);
++}
++#else
+ static void  WriteMTXPS3x3from3x4(register void* mtx, register volatile void* dest) {
+     register f32 a00_a01, a02_a03, a10_a11;
+     register f32 a12_a13, a20_a21, a22_a23;
+@@ -119,7 +160,13 @@
+         stfs    a22_a23, 0(dest)
+     }
+ }
+-
++#endif
++
++#if defined(GALAXY_NATIVE_GX)
++static void WriteMTXPS4x3(const f32 matrix[3][4], volatile void* unused) {
++    (void)unused; for(u32 row=0;row<3;++row) for(u32 col=0;col<4;++col) galaxy_gx_write_f32(matrix[row][col]);
++}
++#else
+ static void WriteMTXPS4x3(const register f32 src[3][4], register volatile void* dst) {
+     register f32 ps_0, ps_1, ps_2, ps_3, ps_4, ps_5;
+ 
+@@ -141,7 +188,13 @@
+     }
+     // clang-format on
+ }
+-
++#endif
++
++#if defined(GALAXY_NATIVE_GX)
++static void WriteMTXPS4x2(const f32 matrix[3][4], volatile void* unused) {
++    (void)unused; for(u32 row=0;row<2;++row) for(u32 col=0;col<4;++col) galaxy_gx_write_f32(matrix[row][col]);
++}
++#else
+ static void WriteMTXPS4x2(const register f32 mtx[3][4], register volatile void* dest) {
+     register f32 a00_a01, a02_a03;
+     register f32 a10_a11, a12_a13;
+@@ -159,20 +212,29 @@
+         psq_st  a12_a13, 0(dest), 0, 0
+     }
+ }
++#endif
+ 
+ // clang-format on
+ 
+ void GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(mtx && id <= 61) || !galaxy_gx_finite(&mtx[0][0],12)) return;
++#endif
+     u32 reg, addr;
+ 
+     addr = id << 2;
+     reg = CP_XF_LOADREGS(addr, 11);
+     GX_WRITE_U8(CP_OPCODE(0, CP_CMD_XF_LOADREGS));
+     GX_WRITE_U32(reg);
+-    WriteMTXPS4x3(mtx, (volatile void*)GX_FIFO_ADDR);
++    WriteMTXPS4x3(mtx, GALAXY_GX_STATE_DEST);
+ }
+ 
+ void GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(mtx && id <= 29) || !galaxy_gx_finite(&mtx[0][0],12)) return;
++#endif
+     u32 reg, addr;
+ 
+     addr = 0x400 + (id * 3);
+@@ -181,15 +243,25 @@
+     GX_WRITE_U8(CP_OPCODE(0, CP_CMD_XF_LOADREGS));
+     GX_WRITE_U32(reg);
+ 
+-    WriteMTXPS3x3from3x4((void*)mtx, (volatile void*)0xCC008000);
++    WriteMTXPS3x3from3x4((void*)mtx, GALAXY_GX_STATE_DEST);
+ }
+ 
+ void GXSetCurrentMtx(u32 id) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(id <= 61)) return;
++#endif
+     SC_CP_MATIDX_REG_A_SET_POSIDX(gx->matIdxA, id);
+     gx->dirtyState |= 0x04000000;
+ }
+ 
+ void GXLoadTexMtxImm(const f32 mtx[3][4], u32 id, GXTexMtxType type) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(mtx && (unsigned)type <= GX_MTX2x4 &&
++        (id < GX_PTTEXMTX0 ? id <= (type == GX_MTX2x4 ? 62u : 61u) : id - GX_PTTEXMTX0 <= (type == GX_MTX2x4 ? 62u : 61u))) ||
++        !galaxy_gx_finite(&mtx[0][0],type == GX_MTX2x4 ? 8 : 12)) return;
++#endif
+     u32 reg;
+     u32 addr;
+     u32 count;
+@@ -206,13 +278,18 @@
+     GX_WRITE_U32(reg);
+ 
+     if (type == GX_MTX3x4) {
+-        WriteMTXPS4x3(mtx, (volatile void*)GX_FIFO_ADDR);
+-    } else {
+-        WriteMTXPS4x2(mtx, (volatile void*)GX_FIFO_ADDR);
++        WriteMTXPS4x3(mtx, GALAXY_GX_STATE_DEST);
++    } else {
++        WriteMTXPS4x2(mtx, GALAXY_GX_STATE_DEST);
+     }
+ }
+ 
+ void GXLoadTexMtxIndx(u16 mtx_indx, u32 id, GXTexMtxType type) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)type <= GX_MTX2x4 &&
++        (id < GX_PTTEXMTX0 ? id <= (type == GX_MTX2x4 ? 62u : 61u) : id - GX_PTTEXMTX0 <= (type == GX_MTX2x4 ? 62u : 61u)))) return;
++#endif
+     u32 offset;
+     u32 count;
+     u32 reg;
+@@ -233,6 +310,9 @@
+ }
+ 
+ void __GXSetViewport(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     f32 sx, sy, sz, ox, oy, oz, zmin, zmax;
+     u32 reg;
+ 
+@@ -259,6 +339,10 @@
+ }
+ 
+ void GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(isfinite(left) && isfinite(top) && isfinite(wd) && isfinite(ht) && isfinite(nearz) && isfinite(farz) && field <= 1)) return;
++#endif
+     if (field == 0) {
+         top -= 0.5f;
+     }
+@@ -274,14 +358,28 @@
+ }
+ 
+ void GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GXSetViewportJitter(left, top, wd, ht, nearz, farz, 1);
+ }
+ 
+ void GXGetViewportv(f32* vp) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(vp != 0)) return;
++#endif
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     Copy6Floats(&(gx->vpLeft), vp);
+ }
+ 
+ void GXSetZScaleOffset(f32 scale, f32 offset) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(isfinite(scale) && isfinite(offset))) return;
++#endif
+     f32 sz, oz;
+ 
+     oz = offset * (f32)0x00FFFFFF;
+@@ -293,6 +391,9 @@
+ }
+ 
+ void GXSetScissor(u32 left, u32 top, u32 wd, u32 ht) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 tp, lf, bm, rt;
+     tp = top + (u32)342.0f;
+     lf = left + (u32)342.0f;
+@@ -311,6 +412,13 @@
+ }
+ 
+ void GXGetScissor(u32* left, u32* top, u32* wd, u32* ht) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(left && top && wd && ht)) return;
++#endif
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 tp, lf, bm, rt;
+ 
+     tp = SU_SCIS0_GET_SY0(gx->suScis0);
+@@ -326,6 +434,9 @@
+ }
+ 
+ void GXSetScissorBoxOffset(s32 x_off, s32 y_off) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg = 0;
+     u32 hx, hy;
+ 
+@@ -341,11 +452,17 @@
+ }
+ 
+ void GXSetClipMode(GXClipMode mode) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GX_WRITE_XF_REG(0x1005, mode, 0);
+     __GXData->bpSentNot = GX_TRUE;
+ }
+ 
+ void __GXSetMatrixIndex(GXAttr matIdxAttr) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     if (matIdxAttr < GX_VA_TEX4MTXIDX) {
+         GX_WRITE_CP_STRM_REG(3, 0, gx->matIdxA);
+         GX_WRITE_XF_REG(0x1018, gx->matIdxA, 0);
+diff --git a/src/RVL_SDK/gx/GXLight.c b/src/RVL_SDK/gx/GXLight.c
+--- a/src/RVL_SDK/gx/GXLight.c
++++ b/src/RVL_SDK/gx/GXLight.c
+@@ -1,4 +1,15 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#else
++#define galaxy_gx_color(value) (*(u32*)&(value))
++#define galaxy_gx_float_bits(value) (*(u32*)&(value))
++#define GALAXY_GX_STATE_DEST ((void*)GX_FIFO_ADDR)
++#endif
++#if defined(GALAXY_NATIVE_GX)
++#include <math.h>
++#else
+ #include <cmath>
++#endif
+ #include "private/xf_mem.h"
+ #include "revolution/gx.h"
+ #include "revolution/gx/GXRegs.h"
+@@ -8,6 +19,10 @@
+ #define BIG_NUMBER 1.0E+18f
+ 
+ void GXInitLightAttn(GXLightObj* lt_obj, f32 a0, f32 a1, f32 a2, f32 k0, f32 k1, f32 k2) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->a[0] = a0;
+     obj->a[1] = a1;
+@@ -18,6 +33,10 @@
+ }
+ 
+ void GXInitLightSpot(GXLightObj* lt_obj, f32 cutoff, GXSpotFn spot_func) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     f32 r, d, cr, a0, a1, a2;
+     GX_SETUP_LIGHT(obj, lt_obj)
+ 
+@@ -76,6 +95,10 @@
+ }
+ 
+ void GXInitLightDistAttn(GXLightObj* lt_obj, f32 ref_dist, f32 ref_br, GXDistAttnFn dist_func) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     f32 k0, k1, k2;
+     GX_SETUP_LIGHT(obj, lt_obj)
+ 
+@@ -117,6 +140,10 @@
+ }
+ 
+ void GXInitLightPos(GXLightObj* lt_obj, f32 x, f32 y, f32 z) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->lpos[0] = x;
+     obj->lpos[1] = y;
+@@ -124,6 +151,10 @@
+ }
+ 
+ void GXInitLightDir(GXLightObj* lt_obj, f32 nx, f32 ny, f32 nz) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->ldir[0] = -nx;
+     obj->ldir[1] = -ny;
+@@ -131,6 +162,10 @@
+ }
+ 
+ void GXInitSpecularDir(GXLightObj* lt_obj, f32 nx, f32 ny, f32 nz) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     f32 mag;
+     f32 vx, vy, vz;
+     GX_SETUP_LIGHT(obj, lt_obj)
+@@ -152,6 +187,10 @@
+ }
+ 
+ void GXInitSpecularDirHA(GXLightObj* lt_obj, f32 nx, f32 ny, f32 nz, f32 hx, f32 hy, f32 hz) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
+     GX_SETUP_LIGHT(obj, lt_obj)
+     obj->ldir[0] = hx;
+     obj->ldir[1] = hy;
+@@ -162,12 +201,20 @@
+ }
+ 
+ void GXInitLightColor(GXLightObj* lt_obj, GXColor color) {
+-    GX_SETUP_LIGHT(obj, lt_obj)
+-    obj->Color = *(u32*)(&color);
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj != 0)) return;
++#endif
++    GX_SETUP_LIGHT(obj, lt_obj)
++    obj->Color = galaxy_gx_color(color);
+ }
+ 
+ static inline u32 ConvLightID2Num(GXLightID id) {
++#if defined(GALAXY_NATIVE_GX)
++    u32 nlz = id ? (u32)__builtin_clz((u32)id) : 32;
++#else
+     u32 nlz = (u32)__cntlzw(id);
++#endif
+     return (u32)(31 - nlz);
+ }
+ 
+@@ -202,10 +249,22 @@
+     }
+ }
+ #else
+-static inline void WriteLightObjPS(const GXLightObjInt* lt_obj, void* dest);
++static inline void WriteLightObjPS(const GXLightObjInt* object, void* unused) {
++    (void)unused;
++    galaxy_gx_write_u32(0); galaxy_gx_write_u32(0); galaxy_gx_write_u32(0);
++    galaxy_gx_write_u32(object->Color);
++    for(u32 i=0;i<3;++i) galaxy_gx_write_f32(object->a[i]);
++    for(u32 i=0;i<3;++i) galaxy_gx_write_f32(object->k[i]);
++    for(u32 i=0;i<3;++i) galaxy_gx_write_f32(object->lpos[i]);
++    for(u32 i=0;i<3;++i) galaxy_gx_write_f32(object->ldir[i]);
++}
+ #endif
+ 
+ void GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(lt_obj && light && !((u32)light & ((u32)light-1)) && (u32)light <= GX_LIGHT7)) return;
++#endif
+     u32 addr, idx;
+     GX_SETUP_LIGHT(obj, lt_obj)
+     idx = ConvLightID2Num(light);
+@@ -213,24 +272,28 @@
+     addr = (0x600 + idx * 0x10);
+     GX_WRITE_U8(CP_OPCODE(0, 2));
+     GX_WRITE_U32(CP_XF_LOADREGS((addr), 0xF));
+-    WriteLightObjPS(obj, (void*)0xCC008000);
++    WriteLightObjPS(obj, GALAXY_GX_STATE_DEST);
+     gx->bpSentNot = GX_TRUE;
+ }
+ 
+ #pragma optimizewithasm reset
+ 
+ void GXSetChanAmbColor(GXChannelID chan, GXColor amb_color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)chan <= GX_COLOR1A1)) return;
++#endif
+     u32 reg = 0, rgb, colIdx;
+     switch (chan) {
+     case GX_COLOR0:
+         reg = gx->ambColor[GX_COLOR0];
+-        rgb = ((*(u32*)(&amb_color)) >> 8);
++        rgb = ((galaxy_gx_color(amb_color)) >> 8);
+         SC_XF_AMBIENT0_F_SET_RGB(reg, rgb);
+         colIdx = 0;
+         break;
+     case GX_COLOR1:
+         reg = gx->ambColor[GX_COLOR1];
+-        rgb = ((*(u32*)(&amb_color)) >> 8);
++        rgb = ((galaxy_gx_color(amb_color)) >> 8);
+         SC_XF_AMBIENT1_F_SET_RGB(reg, rgb);
+         colIdx = 1;
+         break;
+@@ -245,11 +308,11 @@
+         colIdx = 1;
+         break;
+     case GX_COLOR0A0:
+-        SC_XF_AMBIENT0_F_SET_RGBA(reg, *(u32*)(&amb_color));
++        SC_XF_AMBIENT0_F_SET_RGBA(reg, galaxy_gx_color(amb_color));
+         colIdx = 0;
+         break;
+     case GX_COLOR1A1:
+-        SC_XF_AMBIENT1_F_SET_RGBA(reg, *(u32*)(&amb_color));
++        SC_XF_AMBIENT1_F_SET_RGBA(reg, galaxy_gx_color(amb_color));
+         colIdx = 1;
+         break;
+     default:
+@@ -261,19 +324,23 @@
+ }
+ 
+ void GXSetChanMatColor(GXChannelID chan, GXColor mat_color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)chan <= GX_COLOR1A1)) return;
++#endif
+     u32 reg = 0, rgb, colIdx;
+ 
+     switch (chan) {
+     case GX_COLOR0:
+         reg = gx->matColor[GX_COLOR0];
+-        rgb = ((*(u32*)(&mat_color)) >> 8);
++        rgb = ((galaxy_gx_color(mat_color)) >> 8);
+         SC_XF_MATERIAL0_F_SET_RGB(reg, rgb);
+         colIdx = 0;
+         break;
+ 
+     case GX_COLOR1:
+         reg = gx->matColor[GX_COLOR1];
+-        rgb = ((*(u32*)(&mat_color)) >> 8);
++        rgb = ((galaxy_gx_color(mat_color)) >> 8);
+         SC_XF_MATERIAL1_F_SET_RGB(reg, rgb);
+         colIdx = 1;
+         break;
+@@ -291,12 +358,12 @@
+         break;
+ 
+     case GX_COLOR0A0:
+-        SC_XF_MATERIAL0_F_SET_RGBA(reg, *(u32*)(&mat_color));
++        SC_XF_MATERIAL0_F_SET_RGBA(reg, galaxy_gx_color(mat_color));
+         colIdx = 0;
+         break;
+ 
+     case GX_COLOR1A1:
+-        SC_XF_MATERIAL1_F_SET_RGBA(reg, *(u32*)(&mat_color));
++        SC_XF_MATERIAL1_F_SET_RGBA(reg, galaxy_gx_color(mat_color));
+         colIdx = 1;
+         break;
+ 
+@@ -309,11 +376,19 @@
+ }
+ 
+ void GXSetNumChans(u8 nChans) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(nChans <= 2)) return;
++#endif
+     SC_GEN_MODE_SET_NCOL(gx->genMode, nChans);
+     gx->dirtyState |= 0x1000004;
+ }
+ 
+ void GXSetChanCtrl(GXChannelID chan, GXBool enable, GXColorSrc amb_src, GXColorSrc mat_src, u32 light_mask, GXDiffuseFn diff_fn, GXAttnFn attn_fn) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)chan <= GX_COLOR1A1)) return;
++#endif
+     u32 reg, idx;
+     idx = (u32)(chan & 0x0003);
+ 
+diff --git a/src/RVL_SDK/gx/GXTev.c b/src/RVL_SDK/gx/GXTev.c
+--- a/src/RVL_SDK/gx/GXTev.c
++++ b/src/RVL_SDK/gx/GXTev.c
+@@ -1,3 +1,10 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#else
++#define galaxy_gx_color(value) (*(u32*)&(value))
++#define galaxy_gx_float_bits(value) (*(u32*)&(value))
++#define GALAXY_GX_STATE_DEST ((void*)GX_FIFO_ADDR)
++#endif
+ #include "revolution/gx/GXTev.h"
+ #include "revolution/gx/GXEnum.h"
+ #include "revolution/gx/GXRegs.h"
+@@ -279,7 +286,21 @@
+ };
+ 
+ void GXSetTevOp(GXTevStageID id, GXTevMode mode) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)mode < 5)) return;
++    if (!galaxy_gx_state_check((unsigned)id < 16)) return;
++#endif
+     u32 *ctmp, *atmp, tevReg;
++#if defined(GALAXY_NATIVE_GX)
++    const tev_color_env_t* c = id == GX_TEVSTAGE0 ? &TEVCOpTableST0[mode] : &TEVCOpTableST1[mode];
++    const tev_alpha_env_t* a = id == GX_TEVSTAGE0 ? &TEVAOpTableST0[mode] : &TEVAOpTableST1[mode];
++    u32 color_word = (c->dest<<22)|(c->shift<<20)|(c->clamp<<19)|(c->sub<<18)|(c->bias<<16)|
++        (c->sela<<12)|(c->selb<<8)|(c->selc<<4)|c->seld;
++    u32 alpha_word = (a->dest<<22)|(a->shift<<20)|(a->clamp<<19)|(a->sub<<18)|(a->bias<<16)|
++        (a->sela<<13)|(a->selb<<10)|(a->selc<<7)|(a->seld<<4)|(a->swap<<2)|a->mode;
++    ctmp = &color_word; atmp = &alpha_word;
++#else
+ 
+     if (id == GX_TEVSTAGE0) {
+         ctmp = (u32*)&TEVCOpTableST0[mode];
+@@ -290,6 +311,7 @@
+         atmp = (u32*)&TEVAOpTableST1[mode];
+     }
+ 
++#endif
+     tevReg = gx->tevc[id];
+     tevReg = ((*ctmp & ~0xFF000000) | (tevReg & 0xFF000000));
+     GX_WRITE_RA_REG(tevReg);
+@@ -303,6 +325,10 @@
+ }
+ 
+ void GXSetTevColorIn( GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d ) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32 tevReg = gx->tevc[stage];
+     SC_TEV_COLOR_ENV_SET_SELA(tevReg, a);
+     SC_TEV_COLOR_ENV_SET_SELB(tevReg, b);
+@@ -314,6 +340,10 @@
+ }
+ 
+ void GXSetTevAlphaIn(GXTevStageID stage, GXTevAlphaArg a, GXTevAlphaArg b, GXTevAlphaArg c, GXTevAlphaArg d) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32 tevReg = gx->teva[stage];
+     SC_TEV_ALPHA_ENV_SET_SELA(tevReg, a);
+     SC_TEV_ALPHA_ENV_SET_SELB(tevReg, b);
+@@ -325,6 +355,10 @@
+ }
+ 
+ void GXSetTevColorOp(GXTevStageID stage, GXTevOp op, GXTevBias bias, GXTevScale scale, GXBool clamp, GXTevRegID out_reg ) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32 tevReg = gx->tevc[stage];
+     SC_TEV_COLOR_ENV_SET_SUB(tevReg, (op & 1));
+ 
+@@ -344,6 +378,10 @@
+ }
+ 
+ void GXSetTevAlphaOp(GXTevStageID stage, GXTevOp op, GXTevBias bias, GXTevScale scale, GXBool clamp, GXTevRegID out_reg) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32 tevReg = gx->teva[stage];
+     SC_TEV_ALPHA_ENV_SET_SUB(tevReg, (op & 1));
+     if (op <= GX_TEV_SUB) {
+@@ -362,8 +400,12 @@
+ }
+ 
+ void GXSetTevColor(GXTevRegID id, GXColor color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)id < 4)) return;
++#endif
+     u32 rgba, regRA, regBG;
+-    rgba = *(u32*)(&color);
++    rgba = galaxy_gx_color(color);
+     regRA = TEV_REGISTERL(0, 0, (0xE0 + id * 2));
+     SC_TEV_REGISTERL_SET_R8(regRA, (rgba >> 24) & 0xFF);
+     SC_TEV_REGISTERL_SET_A8(regRA, rgba & 0xFF);
+@@ -380,9 +422,13 @@
+ }
+ 
+ void GXSetTevColorS10(GXTevRegID id, GXColorS10 color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)id < 4)) return;
++#endif
+     u32 sRG, sBA, regRA, regBG;
+-    sRG = *(u32*)(&color);
+-    sBA = *((u32*)(&color) + 1);
++    sRG = ((u32)(u16)color.r << 16) | (u16)color.g;
++    sBA = ((u32)(u16)color.b << 16) | (u16)color.a;
+     regRA = TEV_REGISTERL(0, 0, (0xE0 + id * 2));
+     SC_TEV_REGISTERL_SET_R(regRA, (sRG >> 16) & ((1 << TEV_REGISTERL_R_SIZE) - 1));
+     SC_TEV_REGISTERL_SET_A(regRA, sBA & ((1 << TEV_REGISTERL_A_SIZE) - 1));
+@@ -399,8 +445,12 @@
+ }
+ 
+ void GXSetTevKColor(GXTevKColorID id, GXColor color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)id < 4)) return;
++#endif
+     u32 rgba, regRA, regBG;
+-    rgba = *(u32*)(&color);
++    rgba = galaxy_gx_color(color);
+     regRA = TEV_KREGISTERL(0, 0, (0xE0 + id * 2));
+     SC_TEV_KREGISTERL_SET_R(regRA, (rgba >> 24) & 0xFF);
+     SC_TEV_KREGISTERL_SET_A(regRA, rgba & 0xFF);
+@@ -417,6 +467,10 @@
+ }
+ 
+ void GXSetTevKColorSel(GXTevStageID stage, GXTevKColorSel sel) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32* reg = &gx->tevKsel[stage >> 1];
+     if (stage & 1) {
+         SC_TEV_KSEL_SET_KCSEL1((*reg), sel);
+@@ -430,6 +484,10 @@
+ }
+ 
+ void GXSetTevKAlphaSel(GXTevStageID stage, GXTevKAlphaSel sel) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32* reg = &gx->tevKsel[stage >> 1];
+     if (stage & 1) {
+         SC_TEV_KSEL_SET_KASEL1((*reg), sel);
+@@ -443,6 +501,10 @@
+ }
+ 
+ void GXSetTevSwapMode(GXTevStageID stage, GXTevSwapSel ras_sel, GXTevSwapSel tex_sel) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32* reg = &gx->teva[stage];
+     SC_TEV_ALPHA_ENV_SET_MODE((*reg), ras_sel);
+     SC_TEV_ALPHA_ENV_SET_SWAP((*reg), tex_sel);
+@@ -451,6 +513,10 @@
+ }
+ 
+ void GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTevColorChan green, GXTevColorChan blue, GXTevColorChan alpha) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)table < 4)) return;
++#endif
+     u32* reg = &gx->tevKsel[table << 1];
+     SC_TEV_KSEL_SET_XRB((*reg), red);
+     SC_TEV_KSEL_SET_XGA((*reg), green);
+@@ -464,6 +530,9 @@
+ }
+ 
+ void GXSetAlphaCompare(GXCompare comp0, u8 ref0, GXAlphaOp op, GXCompare comp1, u8 ref1) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg = 0xF3000000;
+     SC_TEV_ALPHAFUNC_SET_A0(reg, ref0);
+     SC_TEV_ALPHAFUNC_SET_A1(reg, ref1);
+@@ -475,6 +544,9 @@
+ }
+ 
+ void GXSetZTexture(GXZTexOp op, GXTexFmt fmt, u32 bias) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 zenv0, zenv1, type;
+     zenv0 = 0;
+     SC_TEV_Z_ENV_0_SET_ZOFF(zenv0, bias);
+@@ -506,6 +578,11 @@
+ }
+ 
+ void GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXChannelID color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((color == GX_COLOR_NULL || (unsigned)color < 9) && ((unsigned)map < 8 || map == GX_TEXMAP_NULL || ((unsigned)map >= GX_TEX_DISABLE && (unsigned)map < GX_TEX_DISABLE+8)))) return;
++    if (!galaxy_gx_state_check((unsigned)stage < 16)) return;
++#endif
+     u32* ptref, tmap, tcoord;
+     static u32 c2r[] = {0,1,0,1,0,1,7,5,6};
+     ptref = &gx->tref[stage / 2];
+@@ -541,6 +618,10 @@
+ }
+ 
+ void GXSetNumTevStages(u8 nStages) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(nStages >= 1 && nStages <= 16)) return;
++#endif
+     SC_GEN_MODE_SET_NTEV(gx->genMode, (nStages - 1));
+     gx->dirtyState |= 4;
+ }
+diff --git a/src/RVL_SDK/gx/GXPixel.c b/src/RVL_SDK/gx/GXPixel.c
+--- a/src/RVL_SDK/gx/GXPixel.c
++++ b/src/RVL_SDK/gx/GXPixel.c
+@@ -1,8 +1,19 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#else
++#define galaxy_gx_color(value) (*(u32*)&(value))
++#define galaxy_gx_float_bits(value) (*(u32*)&(value))
++#define GALAXY_GX_STATE_DEST ((void*)GX_FIFO_ADDR)
++#endif
+ #include "revolution/gx.h"
+ #include "revolution/gx/GXRegs.h"
+ #include "revolution/gx/GXTypes.h"
+ 
+ void GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz, GXColor color) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(isfinite(startz) && isfinite(endz) && isfinite(nearz) && isfinite(farz))) return;
++#endif
+     u32 fogclr = 0, fog0 = 0, fog1 = 0, fog2 = 0, fog3 = 0;
+     f32 A, B, B_mant, C, a, c;
+     u32 B_expn, b_m, b_s, a_hex, c_hex;
+@@ -32,6 +43,9 @@
+             C = startz / (endz - startz);
+         }
+ 
++#if defined(GALAXY_NATIVE_GX)
++        if (!galaxy_gx_state_check(isfinite(A) && isfinite(B) && isfinite(C) && B > 0)) return;
++#endif
+         B_mant = B;
+         B_expn = 0;
+         while (B_mant > 1.0) {
+@@ -43,6 +57,9 @@
+             B_expn--;
+         }
+ 
++#if defined(GALAXY_NATIVE_GX)
++        if (!galaxy_gx_state_check(B_expn <= 29)) return;
++#endif
+         a = A / (1 << (B_expn + 1));
+         b_m = (u32)(B_mant * 8388638);
+         b_s = B_expn + 1;
+@@ -55,8 +72,8 @@
+         SC_TEV_FOG_PARAM_2_SET_RID(fog2, 0xF0);
+     }
+ 
+-    a_hex = (*(u32*)&a);
+-    c_hex = (*(u32*)&c);
++    a_hex = galaxy_gx_float_bits(a);
++    c_hex = galaxy_gx_float_bits(c);
+ 
+     SC_TEV_FOG_PARAM_0_SET_A_MANT(fog0, ((a_hex >> 12) & 0x7ff));
+     SC_TEV_FOG_PARAM_0_SET_A_EXPN(fog0, ((a_hex >> 23) & 0x0ff));
+@@ -70,7 +87,7 @@
+     SC_TEV_FOG_PARAM_3_SET_FSEL(fog3, fsel);
+     SC_TEV_FOG_PARAM_3_SET_RID(fog3, 0xF1);
+ 
+-    rgba = *(u32*)(&color);
++    rgba = galaxy_gx_color(color);
+     SC_TEV_FOG_COLOR_SET_RGB(fogclr, (rgba >> 8));
+     SC_TEV_FOG_COLOR_SET_RID(fogclr, 0xF2);
+ 
+@@ -83,6 +100,10 @@
+ }
+ 
+ void GXSetFogRangeAdj(GXBool enable, u16 center, const GXFogAdjTable* table) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(!enable || table != 0)) return;
++#endif
+     u32 i;
+     u32 range_adj, range_c;
+ 
+@@ -105,6 +126,9 @@
+ }
+ 
+ void GXSetBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlendFactor dst_factor, GXLogicOp op) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     u32 blend_en;
+ 
+@@ -124,6 +148,9 @@
+ }
+ 
+ void GXSetColorUpdate(GXBool update_enable) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = gx->cmode0;
+     SC_PE_CMODE0_SET_COLOR_MASK(reg, update_enable);
+@@ -133,6 +160,9 @@
+ }
+ 
+ void GXSetAlphaUpdate(GXBool update_enable) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = gx->cmode0;
+     SC_PE_CMODE0_SET_ALPHA_MASK(reg, update_enable);
+@@ -142,6 +172,9 @@
+ }
+ 
+ void GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = gx->zmode;
+     SC_PE_ZMODE_SET_ENABLE(reg, compare_enable);
+@@ -153,12 +186,19 @@
+ }
+ 
+ void GXSetZCompLoc(GXBool before_tex) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_PE_CONTROL_SET_ZTOP(gx->peCtrl, before_tex);
+     GX_WRITE_RA_REG(gx->peCtrl);
+     BP_SENT();
+ }
+ 
+ void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)pix_fmt < 8 && (unsigned)z_fmt < 4)) return;
++#endif
+     u32 oldPeCtrl;
+     GXBool aa;
+     static u32 p2f[] = {0, 1, 2, 3, 4,4,4, 5};
+@@ -185,6 +225,9 @@
+ }
+ 
+ void GXSetDither(GXBool dither) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = gx->cmode0;
+     SC_PE_CMODE0_SET_DITHER_ENABLE(reg, dither);
+@@ -194,6 +237,9 @@
+ }
+ 
+ void GXSetDstAlpha(GXBool enable, u8 alpha) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = gx->cmode1;
+ 
+@@ -205,6 +251,9 @@
+ }
+ 
+ void GXSetFieldMask(GXBool odd_mask, GXBool even_mask) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = 0;
+     SC_PE_FIELD_MASK_SET_EVEN(reg, even_mask);
+@@ -215,6 +264,9 @@
+ }
+ 
+ void GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+ 
+     SC_SU_LPSIZE_SET_FIELDMODE(gx->lpSize, half_aspect_ratio);
+diff --git a/src/RVL_SDK/gx/GXBump.c b/src/RVL_SDK/gx/GXBump.c
+--- a/src/RVL_SDK/gx/GXBump.c
++++ b/src/RVL_SDK/gx/GXBump.c
+@@ -1,9 +1,20 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#else
++#define galaxy_gx_color(value) (*(u32*)&(value))
++#define galaxy_gx_float_bits(value) (*(u32*)&(value))
++#define GALAXY_GX_STATE_DEST ((void*)GX_FIFO_ADDR)
++#endif
+ #include "revolution/gx.h"
+ #include "revolution/gx/GXRegs.h"
+ #include "revolution/os.h"
+ 
+ void GXSetTevIndirect(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexFormat format, GXIndTexBiasSel bias_sel, GXIndTexMtxID matrix_sel,
+                       GXIndTexWrap wrap_s, GXIndTexWrap wrap_t, GXBool add_prev, GXBool utc_lod, GXIndTexAlphaSel alpha_sel) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)tev_stage < 16 && (unsigned)ind_stage < 4)) return;
++#endif
+     u32 reg;
+ 
+     CHECK_IN_BGN(GXInitIndTexture);
+@@ -23,6 +34,11 @@
+ }
+ 
+ void GXSetIndTexMtx(GXIndTexMtxID mtx_id, const f32 offset[2][3], s8 scale_exp) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(offset && scale_exp >= -17 && scale_exp <= 46) || !galaxy_gx_finite(&offset[0][0],6)) return;
++    for (u32 row=0;row<2;++row) for (u32 col=0;col<3;++col) if (!galaxy_gx_state_check(offset[row][col]*1024.0f >= -2147483648.0f && offset[row][col]*1024.0f < 2147483648.0f)) return;
++#endif
+     s32 mtx[6];
+     u32 reg, id;
+ 
+@@ -79,6 +95,10 @@
+ }
+ 
+ void GXSetIndTexCoordScale(GXIndTexStageID ind_state, GXIndTexScale scale_s, GXIndTexScale scale_t) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)ind_state < 4)) return;
++#endif
+     switch (ind_state) {
+     case GX_INDTEXSTAGE0:
+         SC_RAS1_SS_SET_SS0(gx->IndTexScale0, scale_s);
+@@ -111,6 +131,10 @@
+ }
+ 
+ void GXSetIndTexOrder(GXIndTexStageID ind_stage, GXTexCoordID tex_coord, GXTexMapID tex_map) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)ind_stage < 4 && ((unsigned)tex_coord < 8 || tex_coord == GX_TEXCOORD_NULL) && ((unsigned)tex_map < 8 || tex_map == GX_TEXMAP_NULL))) return;
++#endif
+     if (tex_map == GX_TEXMAP_NULL) {
+         tex_map = GX_TEXMAP0;
+     }
+@@ -147,16 +171,26 @@
+ }
+ 
+ void GXSetNumIndStages(u8 nIndStages) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(nIndStages <= 4)) return;
++#endif
+     SC_GEN_MODE_SET_NBMP(gx->genMode, nIndStages);
+     gx->dirtyState |= 6;
+ }
+ 
+ void GXSetTevDirect(GXTevStageID tev_stage) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     CHECK_IN_BGN(GXSetTevDirect);
+     GXSetTevIndirect(tev_stage, GX_INDTEXSTAGE0, GX_ITF_8, GX_ITB_NONE, GX_ITM_OFF, GX_ITW_OFF, GX_ITW_OFF, FALSE, FALSE, GX_ITBA_OFF);
+ }
+ 
+ void GXSetTevIndWarp(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXBool signed_offset, GXBool replace_mode, GXIndTexMtxID matrix_sel) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GXIndTexWrap wrap = (replace_mode) ? GX_ITW_0 : GX_ITW_OFF;
+ 
+     CHECK_IN_BGN(GXSetTevIndWarp);
+@@ -164,16 +198,25 @@
+ }
+ 
+ void __GXUpdateBPMask(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     return;
+ }
+ 
+ void __GXSetIndirectMask(u32 mask) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_BP_IMASK_SET_IMASK(gx->bpMask, mask);
+     GX_WRITE_RA_REG(gx->bpMask);
+     BP_SENT();
+ }
+ 
+ void __GXFlushTextureState() {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GX_WRITE_RA_REG(gx->bpMask);
+     BP_SENT();
+ }
+diff --git a/src/RVL_SDK/gx/GXAttr.c b/src/RVL_SDK/gx/GXAttr.c
+--- a/src/RVL_SDK/gx/GXAttr.c
++++ b/src/RVL_SDK/gx/GXAttr.c
+@@ -1,3 +1,6 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#endif
+ #include "revolution/gx/GXEnum.h"
+ #include "revolution/gx/GXGeometry.h"
+ #include "private/xf_mem.h"
+@@ -336,6 +339,7 @@
+ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
+ #if defined(GALAXY_NATIVE_GX)
+     if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check((unsigned)dst_coord < 8 && (unsigned)func <= GX_TG_SRTG && (unsigned)src_param <= GX_TG_COLOR1 && mtx <= 63 && pt_texmtx >= GX_PTTEXMTX0 && pt_texmtx <= GX_PTIDENTITY)) return;
+ #endif
+     u32 reg = 0, row, bumprow, form;
+     GXAttr mtxIdAttr;
+@@ -501,6 +505,7 @@
+ void GXSetNumTexGens(u8 nTexGens) {
+ #if defined(GALAXY_NATIVE_GX)
+     if (!galaxy_gx_sdk_guard()) return;
++    if (!galaxy_gx_state_check(nTexGens <= 8)) return;
+ #endif
+     SC_GEN_MODE_SET_NTEX(gx->genMode, nTexGens);
+     gx->dirtyState |= 0x2000004;
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h b/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h
+@@ -180,7 +180,11 @@
+ 
+ #define TEV_FOG_COLOR_RGB_SIZE ((8) + (8) + (8))
+ #define TEV_FOG_COLOR_RGB_SHIFT 0
++#if defined(GALAXY_NATIVE_GX)
++#define TEV_FOG_COLOR_RGB_MASK 0x00ffffffu
++#else
+ #define TEV_FOG_COLOR_RGB_MASK ((TEV_FOG_COLOR_R_MASK) | (TEV_FOG_COLOR_G_MASK) | (TEV_FOG_COLOR_B_MASK))
++#endif
+ #define SC_TEV_FOG_COLOR_SET_RGB(tev_fog_color, rgb) FAST_GPFLAGSET(tev_fog_color, rgb, TEV_FOG_COLOR_RGB)
+ 
+ #endif  // GXFDLSHORTCUT_H

@@ -1,0 +1,225 @@
+--- a/libs/RVL_SDK/include/revolution/gd/GDBase.h
++++ b/libs/RVL_SDK/include/revolution/gd/GDBase.h
+@@ -2,6 +2,7 @@
+ #define GDBASE_H
+ 
+ #include "revolution/types.h"
++#include <string.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -18,7 +19,10 @@
+ 
+ typedef void (*GDOverflowCallback)(void);
+ 
+-extern GDLObj* __GDCurrentDL;
++GDLObj** galaxy_gd_current(void);
++#define __GDCurrentDL (*galaxy_gd_current())
++void galaxy_gd_check(u32 size);
++void galaxy_gd_set_offset(u32 offset);
+ 
+ void GDInitGDLObj(GDLObj*, void*, u32);
+ 
+@@ -27,12 +34,11 @@
+ void GDOverflowed();
+ 
+ static inline void GDOverflowCheck(u32 size) {
+-    if (__GDCurrentDL->ptr + size > __GDCurrentDL->top) {
+-        GDOverflowed();
+-    }
++    galaxy_gd_check(size);
+ }
+ 
+ static inline void __GDWrite(u8 data) {
++    galaxy_gd_check(1);
+     *__GDCurrentDL->ptr++ = data;
+ }
+ 
+@@ -56,16 +62,9 @@
+ }
+ 
+ static inline void GDWrite_f32(f32 data) {
+-    typedef union {
+-        f32 f;
+-        u32 u;
+-    } _FloatInt;
+-
+-    _FloatInt fid;
+-
+-    fid.f = data;
+-
+-    GDWrite_u32(fid.u);
++    u32 word;
++    memcpy(&word, &data, sizeof(word));
++    GDWrite_u32(word);
+ }
+ 
+ static inline void GDWriteBPCmd(u32 regval) {
+@@ -114,7 +113,7 @@
+ }
+ 
+ static inline void GDSetCurrOffset(u32 offset) {
+-    __GDCurrentDL->ptr = __GDCurrentDL->start + offset;
++    galaxy_gd_set_offset(offset);
+ }
+ 
+ static inline void* GDGetCurrPointer(void) {
+@@ -125,7 +124,7 @@
+     return (u32)(dl->ptr - dl->start);
+ }
+ 
+-inline void GDColor4u8(u8 r, u8 g, u8 b, u8 a) {
++static inline void GDColor4u8(u8 r, u8 g, u8 b, u8 a) {
+     GDWrite_u8(r);
+     GDWrite_u8(g);
+     GDWrite_u8(b);
+--- a/src/RVL_SDK/gd/GDGeometry.c
++++ b/src/RVL_SDK/gd/GDGeometry.c
+@@ -1,3 +1,4 @@
++#include "graphics/native_gx_writer.h"
+ #include "revolution/gd.h"
+ #include "revolution/gx.h"
+ #include "revolution/os.h"
+@@ -125,7 +126,7 @@
+ void GDSetArray(GXAttr attr, const void* base_ptr, u8 stride) {
+     s32 cpAttr;
+     cpAttr = (attr == GX_VA_NBT) ? (GX_VA_NRM - GX_VA_POS) : (attr - GX_VA_POS);
+-    GDWriteCPCmd((u8)(CP_ARRAY_BASE_ID + cpAttr), CP_ARRAY_BASE_REG(OSCachedToPhysical(base_ptr)));
++    GDWriteCPCmd((u8)(CP_ARRAY_BASE_ID + cpAttr), CP_ARRAY_BASE_REG(galaxy_gx_array_address(cpAttr, base_ptr)));
+     GDWriteCPCmd((u8)(CP_ARRAY_STRIDE_ID + cpAttr), CP_ARRAY_STRIDE_REG(stride));
+ }
+ 
+--- a/src/RVL_SDK/gd/GDPixel.c
++++ b/src/RVL_SDK/gd/GDPixel.c
+@@ -1,3 +1,4 @@
++#include <string.h>
+ #include "revolution/gd/GDPixel.h"
+ #include "revolution/gd.h"
+ #include "revolution/gx.h"
+@@ -48,8 +49,8 @@
+         b_m = (u32)(B_mant * 8388638);
+     }
+ 
+-    a_hex = (*(u32*)&A_f);
+-    c_hex = (*(u32*)&C);
++    memcpy(&a_hex, &A_f, sizeof(a_hex));
++    memcpy(&c_hex, &C, sizeof(c_hex));
+ 
+     GDWriteBPCmd(TEV_FOG_PARAM_0_PS((a_hex >> 12), TEV_FOG_PARAM_0_ID));
+     GDWriteBPCmd(TEV_FOG_PARAM_1(b_m, TEV_FOG_PARAM_1_ID));
+--- a/src/RVL_SDK/gd/GDTexture.c
++++ b/src/RVL_SDK/gd/GDTexture.c
+@@ -1,3 +1,4 @@
++#include "graphics/native_gx_texture.h"
+ #include "revolution/gd/GDTexture.h"
+ #include "revolution/gd.h"
+ #include "revolution/os.h"
+@@ -36,5 +37,5 @@
+ }
+ 
+ void GDSetTexImgPtr(GXTexMapID id, void* image_ptr) {
+-    GDWriteBPCmd(TX_SETIMAGE3(OSCachedToPhysical(image_ptr) >> 5, GDTexImage3Ids[id]));
++    GDWriteBPCmd(TX_SETIMAGE3(galaxy_gx_texture_address(image_ptr, 1) >> 5, GDTexImage3Ids[id]));
+ }
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DGD.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DGD.hpp
+@@ -20,12 +20,7 @@
+ }
+ 
+ inline void J3DGDWrite_f32(f32 data) {
+-    union {
+-        f32 f;
+-        u32 u;
+-    } fid;
+-    fid.f = data;
+-    J3DGDWrite_u32(fid.u);
++    GDWrite_f32(data);
+ }
+ 
+ static inline void J3DGDWriteBPCmd(u32 regval) {
+@@ -47,16 +42,15 @@
+ }
+ 
+ inline void J3DGXCmd1f32ptr(f32* data) {
+-    GXCmd1u32(*(u32*)data);
++    u32 word;
++    memcpy(&word, data, sizeof(word));
++    GXCmd1u32(word);
+ }
+ 
+ inline void J3DGXCmd1f32(f32 data) {
+-    union {
+-        f32 f;
+-        u32 u;
+-    } fid;
+-    fid.f = data;
+-    GXCmd1u32(fid.u);
++    u32 word;
++    memcpy(&word, &data, sizeof(word));
++    GXCmd1u32(word);
+ }
+ 
+ inline void J3DGDWriteCPCmd(u8 reg, u32 value) {
+--- a/src/JSystem/J3DGraphBase/J3DGD.cpp
++++ b/src/JSystem/J3DGraphBase/J3DGD.cpp
+@@ -1,3 +1,6 @@
++#include "graphics/native_gx_texture.h"
++#include "compat/native_math.hpp"
++#include <cstring>
+ #include "JSystem/J3DGraphBase/J3DGD.hpp"
+ #include "JSystem/J3DGraphBase/J3DFifo.hpp"
+ #include <revolution/mtx.h>
+@@ -329,7 +332,7 @@
+ 
+ void J3DGDSetTexLookupMode(GXTexMapID id, GXTexWrapMode wrap_s, GXTexWrapMode wrap_t, GXTexFilter min_filt, GXTexFilter mag_filt, f32 min_lod,
+                            f32 max_lod, f32 lod_bias, u8 bias_clamp, u8 do_edge_lod, GXAnisotropy max_aniso) {
+-    J3DGDWriteBPCmd(BP_TEX_MODE0(wrap_s, wrap_t, mag_filt == TRUE, GX2HWFiltConv[min_filt], !do_edge_lod, (u8)(32.0f * lod_bias), max_aniso,
++    J3DGDWriteBPCmd(BP_TEX_MODE0(wrap_s, wrap_t, mag_filt == TRUE, GX2HWFiltConv[min_filt], !do_edge_lod, static_cast<u8>(galaxy::compat::truncate_word(32.0f * lod_bias)), max_aniso,
+                                  bias_clamp, J3DGDTexMode0Ids[id]));
+     J3DGDWriteBPCmd(BP_TEX_MODE1((u8)(16.0f * min_lod), (u8)(16.0f * max_lod), J3DGDTexMode1Ids[id]));
+ }
+@@ -339,7 +342,7 @@
+ }
+ 
+ void J3DGDSetTexImgPtr(GXTexMapID id, void* image_ptr) {
+-    J3DGDWriteBPCmd(BP_IMAGE_PTR(OSCachedToPhysical(image_ptr) >> 5, J3DGDTexImage3Ids[id]));
++    J3DGDWriteBPCmd(BP_IMAGE_PTR(galaxy_gx_texture_address(image_ptr, 1) >> 5, J3DGDTexImage3Ids[id]));
+ }
+ 
+ void J3DGDSetTexImgPtrRaw(GXTexMapID id, u32 image_ptr_raw) {
+@@ -354,7 +357,7 @@
+ void J3DGDLoadTlut(void* tlut_ptr, u32 tmem_addr, GXTlutSize size) {
+     J3DGDWriteBPCmd(0xFEFFFF00);
+     J3DGDWriteBPCmd(0xF000000);
+-    J3DGDWriteBPCmd(BP_LOAD_TLUT0(OSCachedToPhysical(tlut_ptr) >> 5, 0x64));
++    J3DGDWriteBPCmd(BP_LOAD_TLUT0(galaxy_gx_texture_address(tlut_ptr, static_cast<u32>(size) * 32) >> 5, 0x64));
+     J3DGDWriteBPCmd(BP_LOAD_TLUT1((tmem_addr - 0x80000) >> 9, size, 0x65));
+     J3DGDWriteBPCmd(0xFEFFFF00);
+     J3DGDWriteBPCmd(0xF000000);
+@@ -511,8 +514,8 @@
+     A_f = A / (1 << b_expn);
+     b_m = (u32)(8388638.0f * B_mant);
+ 
+-    a_hex = *(u32*)&A_f;
+-    c_hex = *(u32*)&C;
++    std::memcpy(&a_hex, &A_f, sizeof(a_hex));
++    std::memcpy(&c_hex, &C, sizeof(c_hex));
+ 
+     J3DGDWriteBPCmd(BP_FOG_UNK0(a_hex >> 12, 0xEE));
+     J3DGDWriteBPCmd(BP_FOG_UNK1(b_m, 0xEF));
+--- a/libs/RVL_SDK/include/revolution/types.h
++++ b/libs/RVL_SDK/include/revolution/types.h
+@@ -136,7 +136,13 @@
+ 
+ #ifndef __MWERKS__
+ f32 __frsqrte(f32);
++#ifdef __cplusplus
++extern "C" {
++#endif
+ u32 __cntlzw(u32);
++#ifdef __cplusplus
++}
++#endif
+ s32 __abs(s32);
+ void* __memcpy(void*, const void*, int);
+ #endif

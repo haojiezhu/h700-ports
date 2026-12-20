@@ -1,0 +1,102 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -5,6 +5,7 @@
+ #include "platform/native_alarm.hpp"
+ #include "graphics/native_gx_writer.h"
+ #include "platform/native_video.hpp"
++#include "platform/render_pacing.hpp"
+ #include "Game/System/MainLoopFramework.hpp"
+ #include "Game/System/DrawSyncManager.hpp"
+ #include "Game/Util/BothDirList.hpp"
+@@ -34,6 +35,10 @@
+ 
+     void waitForTick(u32, u16);
+ 
++    bool frameOnTime();
++
++    galaxy::platform::RenderPacer& renderPacer();
++
+     void waitDrawDoneAndSetAlarm();
+ 
+     void handleGXAbortAlarm(OSAlarm*, OSContext*);
+@@ -263,9 +268,9 @@
+         }
+     }
+ 
+-    if ((mDoRenderFrame = ++mRenderCounter >= mRenderInterval)) {
+-        mRenderCounter = 0;
+-    }
++    // Logic runs every retrace; frames draw at the cadence the pacer picks from measured
++    // frame costs, and a late frame runs logic only so game speed holds.
++    mDoRenderFrame = ::renderPacer().begin_frame(::frameOnTime());
+     if (mDoRenderFrame) {
+         clearEfb(mClearColor);
+         preGX();
+@@ -442,6 +447,8 @@
+ }
+ 
+ namespace {
++    bool sFrameOnTime = true;
++
+     void waitForTick(u32 tickDuration, u16 retraceCount) {
+         if (tickDuration) {
+             static s64 nextTime;
+@@ -466,18 +473,50 @@
+             }
+ 
+             u32 count = retraceCount ? retraceCount : 1;
++            // Late frames keep the retrace schedule so game speed holds; the frames that
++            // follow start at once and skip drawing. Beyond the limit (loading stalls)
++            // the schedule restarts instead of fast-forwarding.
++            const s32 catchUpLimit = 4;
++            static OSTime frameStart;
++            OSMessageQueue* queue = JUTVideo::getManager()->getMessageQueue();
+             OSMessage message;
+-            u32 retrace;
+-            do {
+-                while (!OSReceiveMessage(JUTVideo::getManager()->getMessageQueue(), &message, OS_MESSAGE_NOBLOCK)) {
+-                    VIWaitForRetrace();
+-                }
+-                retrace = static_cast< u32 >(reinterpret_cast< std::uintptr_t >(message));
+-            } while ((s32)(retrace - nextCount) < 0);
+-            nextCount = retrace + count;
++            galaxy::platform::pump_native_video();
++            while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
++            }
++            if (frameStart) {
++                renderPacer().end_frame(static_cast< u64 >(OSTicksToMicroseconds(OSGetTime() - frameStart)) * 1000);
++            }
++            while ((s32)(VIGetRetraceCount() - nextCount) < 0) {
++                VIWaitForRetrace();
++                while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
++                }
++            }
++            frameStart = OSGetTime();
++            const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
++            // Less than a retrace behind still counts as on time, so one slow frame borrows
++            // from the next frames' slack instead of costing a drawn frame.
++            sFrameOnTime = late == 0;
++            if (late > catchUpLimit) {
++                nextCount = VIGetRetraceCount() + count;
++            } else {
++                nextCount += count;
++            }
+         }
+     }
+ 
++    bool frameOnTime() {
++        return sFrameOnTime;
++    }
++
++    galaxy::platform::RenderPacer& renderPacer() {
++        static galaxy::platform::RenderPacer& pacer = []() -> galaxy::platform::RenderPacer& {
++            galaxy::platform::RenderPacer& shared = galaxy::platform::main_render_pacer();
++            shared.set_min_interval(GALAXY_RENDER_INTERVAL);
++            return shared;
++        }();
++        return pacer;
++    }
++
+ #ifdef __MWERKS__
+     void waitDrawDoneAndSetAlarm() {
+         MainLoopFrameworkAlarm alarm;

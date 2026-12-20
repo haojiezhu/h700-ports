@@ -1,0 +1,11 @@
+--- a/src/Game/AudioLib/AudSystem.cpp
++++ b/src/Game/AudioLib/AudSystem.cpp
+@@ -112,7 +112,7 @@
+     u32 maxSeqDataSize;
+     if (pSeqArchive == nullptr) {
+         if (DVDConvertPathToEntrynum(sJaiSeqArc) >= 0) {
+-            JKRArchive* seqArc = JKRArchive::mount(sJaiSeqArc, JKRArchive::MOUNT_MODE_DVD, newHeap->getHeap(), JKRArchive::MOUNT_DIRECTION_1);
++            JKRArchive* seqArc = JKRArchive::mount(sJaiSeqArc, JKRArchive::MOUNT_MODE_MEM, newHeap->getHeap(), JKRArchive::MOUNT_DIRECTION_1);
+             newHeap->setSeqDataArchive(seqArc);
+             maxSeqDataSize = AudParams::maxSeqDataSize;
+         } else {

@@ -1,0 +1,17 @@
+--- a/libs/RVL_SDK/include/revolution/nand.h
++++ b/libs/RVL_SDK/include/revolution/nand.h
+@@ -111,6 +111,14 @@
+ 
+ s32 NANDInit(void);
+ 
++s32 NANDSeek(NANDFileInfo*, s32, s32);
++s32 NANDGetLengthAsync(NANDFileInfo*, u32*, NANDCallback, NANDCommandBlock*);
++s32 NANDPrivateSafeOpenAsync(const char*, NANDFileInfo*, u8, void*, u32, NANDCallback, NANDCommandBlock*);
++s32 NANDSafeCloseAsync(NANDFileInfo*, NANDCallback, NANDCommandBlock*);
++void NANDSetUserData(NANDCommandBlock*, void*);
++void* NANDGetUserData(const NANDCommandBlock*);
++
++
+ s32 NANDCreate(const char*, u8, u8);
+ s32 NANDPrivateCreate(const char*, u8, u8);
+ 

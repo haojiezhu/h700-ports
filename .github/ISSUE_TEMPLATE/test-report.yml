@@ -1,0 +1,33 @@
+name: Test report
+description: How a game runs on your handheld
+labels: [test report]
+body:
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options: [Super Mario Galaxy, New Super Mario Bros. Wii, Super Smash Bros. Brawl, Mario Kart 7, Super Mario 3D Land]
+    validations: { required: true }
+  - type: dropdown
+    id: handheld
+    attributes:
+      label: Handheld
+      options: [RG CubeXX, RG40XX H, RG40XX V, RG35XX H, RG35XX Pro, RG35XX Plus, RG35XX 2024, RG35XX SP, RG34XX, RG34XX SP, RG SP, RG28XX, Other]
+    validations: { required: true }
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and version
+      placeholder: Knulli Gladiator II
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Runs well, Runs with problems, Does not start]
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you see?
+      description: Speed, picture, sound, controls. For problems, attach the log (CONTRIBUTING.md says where it is). Reports are public, so take out anything personal first. No game files, please.

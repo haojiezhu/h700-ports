@@ -1,0 +1,81 @@
+--- a/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
+@@ -200,8 +200,8 @@
+         sCurrentHeap = pHeap;
+     }
+ 
+-    static void setAltAramStartAdr(u32);
+-    static u32 getAltAramStartAdr();
++    static void setAltAramStartAdr(void*);
++    static void* getAltAramStartAdr();
+ 
+     /* 0x806B70A8 */ static JKRHeap* sGameHeap;
+     /* 0x806B70AC */ static thread_local JKRHeap* sCurrentHeap;
+--- a/libs/RVL_SDK/include/revolution/aralt.h
++++ b/libs/RVL_SDK/include/revolution/aralt.h
+@@ -21,7 +21,7 @@
+     ARQCallback callback;
+ } ARQRequest;
+ 
+-void ARStartDMA(u32, u32, u32, u32) NO_INLINE;
++void ARStartDMA(u32, uintptr_t, uintptr_t, u32) NO_INLINE;
+ u32 ARAlloc(u32);
+ u32 ARInit(u32*, u32);
+ u32 ARGetBaseAddress(void);
+--- a/src/Game/System/HeapMemoryWatcher.cpp
++++ b/src/Game/System/HeapMemoryWatcher.cpp
+@@ -1,3 +1,4 @@
++#include "platform/native_game_memory.hpp"
+ #include "Game/System/HeapMemoryWatcher.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+@@ -117,23 +118,7 @@
+ }
+ 
+ void HeapMemoryWatcher::createRootHeap() {
+-    JKRExpHeap* pHeap;
+-    void* newHi;
+-    u32 arenaHi, arenaLo;
+-
+-    JKRExpHeap::createRoot(1, true);
+-    arenaLo = reinterpret_cast< u32 >(OSGetMEM2ArenaLo());
+-    arenaHi = reinterpret_cast< u32 >(OSGetMEM2ArenaHi());
+-    newHi = reinterpret_cast< void* >(arenaLo + 0xE00000);
+-    OSSetMEM2ArenaHi(newHi);
+-    JKRHeap::setAltAramStartAdr(arenaLo);
+-    pHeap = JKRExpHeap::create(newHi, arenaHi - reinterpret_cast< u32 >(newHi), JKRHeap::sRootHeap, true);
+-
+-    if (MR::isEqualCurrentHeap(pHeap)) {
+-        JKRHeap::sRootHeap->becomeCurrentHeap();
+-    }
+-
+-    HeapMemoryWatcher::sRootHeapGDDR3 = pHeap;
++    HeapMemoryWatcher::sRootHeapGDDR3 = galaxy::platform::create_game_root_heaps();
+ }
+ 
+ void HeapMemoryWatcher::createHeaps() {
+--- a/src/JSystem/JKernel/JKRHeap.cpp
++++ b/src/JSystem/JKernel/JKRHeap.cpp
+@@ -16,7 +16,7 @@
+ u32 JKRHeap::mMemorySize;
+ 
+ static bool byte_806B26D8 = true;
+-u32 ARALT_AramStartAdr = 0x90000000;
++void* ARALT_AramStartAdr = nullptr;
+ 
+ JKRHeap::JKRHeap(void* data, u32 size, JKRHeap* parent, bool error) : JKRDisposer(), mChildTree(this), mDisposerList() {
+     OSInitMutex(&mMutex);
+@@ -264,11 +264,11 @@
+     return;
+ }
+ 
+-void JKRHeap::setAltAramStartAdr(u32 addr) {
++void JKRHeap::setAltAramStartAdr(void* addr) {
+     ARALT_AramStartAdr = addr;
+ }
+ 
+-u32 JKRHeap::getAltAramStartAdr() {
++void* JKRHeap::getAltAramStartAdr() {
+     return ARALT_AramStartAdr;
+ }
+ 

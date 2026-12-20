@@ -1,0 +1,4 @@
+#!/bin/sh
+# Boot service (/userdata/system/services/h700_sticks): see stick_fix.sh. Looked at a few times, as a stick may be held just then.
+[ "$1" = stop ] && exit 0
+for wait in 1 5 10; do sleep $wait; sh /userdata/h700-ports/common/stick_fix.sh; done > /var/run/stick_fix.log 2>&1

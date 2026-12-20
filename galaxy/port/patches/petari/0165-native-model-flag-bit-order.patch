@@ -1,0 +1,74 @@
+--- a/include/Game/Player/J3DModelX.hpp
++++ b/include/Game/Player/J3DModelX.hpp
+@@ -38,38 +38,40 @@
+             *(u32*)this = 0;
+         }
+ 
+-        unsigned _0 : 1;
+-        unsigned _1 : 1;
+-        unsigned _2 : 1;
+-        unsigned _3 : 1;
+-        unsigned _4 : 1;
+-        unsigned _5 : 1;
+-        unsigned _6 : 1;
+-        unsigned _7 : 1;
+-        unsigned _8 : 1;
+-        unsigned _9 : 1;
+-        unsigned _A : 1;
+-        unsigned _B : 1;
+-        unsigned _C : 1;
+-        unsigned _D : 1;
+-        unsigned _E : 1;
+-        unsigned _F : 1;
+-        unsigned _10 : 1;
+-        unsigned _11 : 1;
+-        unsigned _12 : 1;
+-        unsigned _13 : 1;
+-        unsigned _14 : 1;
+-        unsigned _15 : 1;
+-        unsigned _16 : 1;
+-        unsigned _17 : 1;
+-        unsigned _18 : 1;
+-        unsigned _19 : 1;
+-        unsigned _1A : 1;
+-        unsigned _1B : 1;
+-        unsigned _1C : 1;
+-        unsigned _1D : 1;
+-        unsigned _1E : 1;
++        // Declared last to first: the original big-endian compiler allocated _0 at the
++        // most significant bit, and draws test the word's low bits as display-list flags.
+         unsigned _1F : 1;
++        unsigned _1E : 1;
++        unsigned _1D : 1;
++        unsigned _1C : 1;
++        unsigned _1B : 1;
++        unsigned _1A : 1;
++        unsigned _19 : 1;
++        unsigned _18 : 1;
++        unsigned _17 : 1;
++        unsigned _16 : 1;
++        unsigned _15 : 1;
++        unsigned _14 : 1;
++        unsigned _13 : 1;
++        unsigned _12 : 1;
++        unsigned _11 : 1;
++        unsigned _10 : 1;
++        unsigned _F : 1;
++        unsigned _E : 1;
++        unsigned _D : 1;
++        unsigned _C : 1;
++        unsigned _B : 1;
++        unsigned _A : 1;
++        unsigned _9 : 1;
++        unsigned _8 : 1;
++        unsigned _7 : 1;
++        unsigned _6 : 1;
++        unsigned _5 : 1;
++        unsigned _4 : 1;
++        unsigned _3 : 1;
++        unsigned _2 : 1;
++        unsigned _1 : 1;
++        unsigned _0 : 1;
+     };
+ 
+     /* 0xDC */ u8 _DC;

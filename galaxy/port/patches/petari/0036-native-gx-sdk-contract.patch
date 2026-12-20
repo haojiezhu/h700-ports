@@ -1,0 +1,263 @@
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXVert.h b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXVert.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXVert.h
+@@ -7,10 +7,18 @@
+ 
+ #include "revolution/base/PPCWGPipe.h"
+ 
+-#ifdef __MWERKS__
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_writer.h"
++#elif defined(__MWERKS__)
+ volatile PPCWGPipe GXWGFifo : 0xCC008000;
+ #else
+ extern volatile PPCWGPipe GXWGFifo;
++#endif
++
++#if defined(GALAXY_NATIVE_GX)
++#define GX_NATIVE_VERTEX_WRITE(td, value) galaxy_gx_write_##td((td)(value))
++#else
++#define GX_NATIVE_VERTEX_WRITE(td, value) (GXWGFifo.td = (td)(value))
+ #endif
+ 
+ #define __GXCDEF(prfx, n, t) __GXCDEF##n(prfx##n##t, t, t)
+@@ -18,31 +26,31 @@
+ 
+ #define __GXCDEF1(func, ts, td)                                                                                                                      \
+     static void func(const ts x) {                                                                                                                   \
+-        GXWGFifo.td = (td)x;                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, x);                                                                                                                         \
+         return;                                                                                                                                      \
+     }
+ 
+ #define __GXCDEF2(func, ts, td)                                                                                                                      \
+     static void func(const ts x, const ts y) {                                                                                                       \
+-        GXWGFifo.td = (td)x;                                                                                                                         \
+-        GXWGFifo.td = (td)y;                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, x);                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, y);                                                                                                                         \
+         return;                                                                                                                                      \
+     }
+ 
+ #define __GXCDEF3(func, ts, td)                                                                                                                      \
+     static void func(const ts x, const ts y, const ts z) {                                                                                           \
+-        GXWGFifo.td = (td)x;                                                                                                                         \
+-        GXWGFifo.td = (td)y;                                                                                                                         \
+-        GXWGFifo.td = (td)z;                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, x);                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, y);                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, z);                                                                                                                         \
+         return;                                                                                                                                      \
+     }
+ 
+ #define __GXCDEF4(func, ts, td)                                                                                                                      \
+     static void func(const ts x, const ts y, const ts z, const ts w) {                                                                               \
+-        GXWGFifo.td = (td)x;                                                                                                                         \
+-        GXWGFifo.td = (td)y;                                                                                                                         \
+-        GXWGFifo.td = (td)z;                                                                                                                         \
+-        GXWGFifo.td = (td)w;                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, x);                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, y);                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, z);                                                                                                                         \
++        GX_NATIVE_VERTEX_WRITE(td, w);                                                                                                                         \
+         return;                                                                                                                                      \
+     }
+ 
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXRegs.h b/libs/RVL_SDK/include/revolution/gx/GXRegs.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXRegs.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXRegs.h
+@@ -39,6 +39,14 @@
+ 
+ /* GX fifo write helpers */
+ 
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_writer.h"
++#define GX_WRITE_U8(value) galaxy_gx_write_u8((u8)(value))
++#define GX_WRITE_U16(value) galaxy_gx_write_u16((u16)(value))
++#define GX_WRITE_S16(value) galaxy_gx_write_s16((s16)(value))
++#define GX_WRITE_U32(value) galaxy_gx_write_u32((u32)(value))
++#define GX_WRITE_F32(value) galaxy_gx_write_f32((f32)(value))
++#else
+ #define GX_WRITE_U8(ub) gxfifo.u8 = (u8)(ub)
+ 
+ #define GX_WRITE_U16(us) gxfifo.u16 = (u16)(us)
+@@ -48,6 +56,8 @@
+ #define GX_WRITE_U32(ui) gxfifo.u32 = (u32)(ui)
+ 
+ #define GX_WRITE_F32(f) gxfifo.f32 = (f32)(f);
++
++#endif
+ 
+ #define GX_PI_REG_WRITE_U32(a, d) *(vu32*)((vu8*)__piReg + (a)) = (u32)(d)
+ 
+@@ -151,7 +161,13 @@
+ #define GX_CP_COUNTER_READ_U32(name)
+ #define GX_PE_COUNTER_READ_U32(name)
+ #define GX_MEM_COUNTER_READ_U32(name)
++#if defined(GALAXY_NATIVE_GX)
++#define FAST_FLAG_SET(regOrg, newFlag, shift, size) \
++    ((regOrg) = ((u32)(regOrg) & ~((u32)(0xffffffffu >> (32 - (size))) << (shift))) | \
++        (((u32)(newFlag) & (u32)(0xffffffffu >> (32 - (size)))) << (shift)))
++#else
+ #define FAST_FLAG_SET(regOrg, newFlag, shift, size)
++#endif
+ #endif
+ 
+ #ifdef __cplusplus
+diff --git a/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h b/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h
+--- a/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h
++++ b/libs/RVL_SDK/include/revolution/gx/GXFDLShortcut.h
+@@ -1,4 +1,4 @@
+-#ifndef GXFDLSHORTCUT_h
++#ifndef GXFDLSHORTCUT_H
+ #define GXFDLSHORTCUT_H
+ 
+ #if __MWERKS__
+@@ -7,6 +7,10 @@
+         (regOrg) =                                                                                                                                   \
+             (u32)__rlwimi((int)(regOrg), (int)(newFlag), (regName##_SHIFT), (32 - (regName##_SHIFT) - (regName##_SIZE)), (31 - (regName##_SHIFT)));  \
+     } while (0)
++#elif defined(GALAXY_NATIVE_GX)
++#define FAST_GPFLAGSET(regOrg, newFlag, regName) \
++    ((regOrg) = ((u32)(regOrg) & ~(u32)(regName##_MASK)) | \
++        (((u32)(newFlag) << (regName##_SHIFT)) & (u32)(regName##_MASK)))
+ #else
+ #define FAST_GPFLAGSET(regOrg, newFlag, regName)
+ #endif
+diff --git a/src/RVL_SDK/gx/GXAttr.c b/src/RVL_SDK/gx/GXAttr.c
+--- a/src/RVL_SDK/gx/GXAttr.c
++++ b/src/RVL_SDK/gx/GXAttr.c
+@@ -5,13 +5,18 @@
+ #include "revolution/gx/GXRegs.h"
+ #include "revolution/gx/shortcut_xf_mem.h"
+ 
++#if defined(GALAXY_NATIVE_GX)
++static u32 GXCountLeadingZeros(u32 value) { return value ? (u32)__builtin_clz(value) : 32; }
++#else
++#define GXCountLeadingZeros __cntlzw
++#endif
+ 
+ static inline void __GXXfVtxSpecs(void) {
+     u32 nCols, nNrm, nTex, reg;
+     nNrm = (gx->hasBiNrms) ? 2 : ((gx->hasNrms) ? 1 : 0);
+-    nCols = (u32)__cntlzw((gx->vcdLo & CP_VCD_REG_LO_COLALL_MASK) >> CP_VCD_REG_LO_COLALL_SHIFT);
++    nCols = (u32)GXCountLeadingZeros((gx->vcdLo & CP_VCD_REG_LO_COLALL_MASK) >> CP_VCD_REG_LO_COLALL_SHIFT);
+     nCols = (33 - nCols) >> 1;
+-    nTex = (u32)__cntlzw((gx->vcdHi & CP_VCD_REG_HI_TEXALL_MASK) >> CP_VCD_REG_HI_TEXALL_SHIFT);
++    nTex = (u32)GXCountLeadingZeros((gx->vcdHi & CP_VCD_REG_HI_TEXALL_MASK) >> CP_VCD_REG_HI_TEXALL_SHIFT);
+     nTex = (33 - nTex) >> 1;
+     reg = XF_INVERTEXSPEC_F(nCols, nNrm, nTex);
+     GX_WRITE_XF_REG(0x1008, reg, 0);
+@@ -104,6 +109,9 @@
+ }
+ 
+ void GXSetVtxDesc(GXAttr attr, GXAttrType type) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SETVCDATTR(attr, type);
+     if (gx->hasNrms || gx->hasBiNrms) {
+         SC_CP_VCD_REG_LO_SET_NRM(gx->vcdLo, gx->nrmType);
+@@ -115,12 +123,18 @@
+ }
+ 
+ void __GXSetVCD(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GX_WRITE_CP_STRM_REG(CP_VCD_LO, 0, gx->vcdLo);
+     GX_WRITE_CP_STRM_REG(CP_VCD_HI, 0, gx->vcdHi);
+     __GXXfVtxSpecs();
+ }
+ 
+ void __GXCalculateVLim(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     if (gx->vNum) {
+         static u8 tbl1[4] = {0, 4, 1, 2};
+         static u8 tbl2[4] = {0, 8, 1, 2};
+@@ -159,6 +173,9 @@
+ }
+ 
+ void GXClearVtxDesc(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     gx->vcdLo = 0;
+     SC_CP_VCD_REG_LO_SET_POS(gx->vcdLo, GX_DIRECT);
+     gx->vcdHi = 0;
+@@ -239,6 +256,9 @@
+ }
+ 
+ void GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 *va, *vb, *vc;
+     va = &gx->vatA[vtxfmt];
+     vb = &gx->vatB[vtxfmt];
+@@ -249,6 +269,9 @@
+ }
+ 
+ void GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 *va, *vb, *vc;
+     va = &gx->vatA[vtxfmt];
+     vb = &gx->vatB[vtxfmt];
+@@ -264,6 +287,9 @@
+ }
+ 
+ void __GXSetVAT(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     s32 i;
+     u32 dirty = gx->dirtyVAT;
+     i = 0;
+@@ -284,20 +310,33 @@
+ }
+ 
+ void GXSetArray(GXAttr attr, const void* base_ptr, u8 stride) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GXAttr cpAttr;
+     u32 phyAddr;
+     attr = (attr == GX_VA_NBT) ? GX_VA_NRM : attr;
+     cpAttr = (GXAttr)(attr - GX_VA_POS);
++#if defined(GALAXY_NATIVE_GX)
++    phyAddr = galaxy_gx_array_address((unsigned)cpAttr, base_ptr);
++#else
+     phyAddr = GX_PHY_ADDR(base_ptr);
++#endif
+     GX_WRITE_CP_STRM_REG(CP_ARRAY_BASE, cpAttr, phyAddr);
+     GX_WRITE_CP_STRM_REG(CP_ARRAY_STRIDE, cpAttr, (u32)stride);
+ }
+ 
+ void GXInvalidateVtxCache(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GX_WRITE_U8(0x48);
+ }
+ 
+ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg = 0, row, bumprow, form;
+     GXAttr mtxIdAttr;
+     form = 0;
+@@ -460,6 +499,9 @@
+ }
+ 
+ void GXSetNumTexGens(u8 nTexGens) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_GEN_MODE_SET_NTEX(gx->genMode, nTexGens);
+     gx->dirtyState |= 0x2000004;
+ }

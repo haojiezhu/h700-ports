@@ -1,0 +1,140 @@
+--- a/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "Inline.hpp"
++#include "platform/native_threads.hpp"
+ #include <cstddef>
+ #include <new>
+ #include "JSystem/JKernel/JKRDisposer.hpp"
+@@ -105,11 +106,18 @@
+     }
+ 
+     void lock() const {
+-        OSLockMutex(const_cast< OSMutex* >(&mMutex));
++        galaxy::platform::begin_cancellation_deferral();
++        try {
++            OSLockMutex(const_cast< OSMutex* >(&mMutex));
++        } catch (...) {
++            galaxy::platform::end_cancellation_deferral();
++            throw;
++        }
+     }
+ 
+     void unlock() const {
+         OSUnlockMutex(const_cast< OSMutex* >(&mMutex));
++        galaxy::platform::end_cancellation_deferral();
+     }
+ 
+     bool getErrorFlag() const {
+--- a/libs/JSystem/include/JSystem/JAudio2/JASHeapCtrl.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASHeapCtrl.hpp
+@@ -133,7 +133,8 @@
+                 OSUnlockMutex(mMutex);
+             }
+ 
+-            /* 0x00 */ T* mMutex;
++            galaxy::platform::CancellationDeferral mCancellationDeferral;
++            T* mMutex;
+         };
+     };
+ 
+--- a/src/JSystem/JKernel/JKRThread.cpp
++++ b/src/JSystem/JKernel/JKRThread.cpp
+@@ -1,5 +1,6 @@
+ #include "JSystem/JKernel/JKRThread.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
++#include "compat/native_heap.hpp"
+ #include "JSystem/JUtility/TColor.hpp"
+ 
+ JKRThread::JKRThread(u32 stack_size, int message_count, int param_3) : mThreadListLink(this) {
+@@ -42,7 +43,7 @@
+     mMesgBuffer = new (pHeap, 0) OSMessage[mMessageCount];
+     OSInitMessageQueue(&mMessageQueue, mMesgBuffer, mMessageCount);
+     sThreadList.append(&mThreadListLink);
+-    mCurrentHeap = nullptr;
++    mCurrentHeap = JKRHeap::getCurrentHeap();
+     mCurrentHeapError = 0;
+ }
+ 
+@@ -55,7 +56,9 @@
+ }
+ 
+ void* JKRThread::start(void* pThread) {
+-    return static_cast< JKRThread* >(pThread)->run();
++    auto* thread = static_cast< JKRThread* >(pThread);
++    galaxy::compat::HeapAllocationScope heapScope(thread->mCurrentHeap);
++    return thread->run();
+ }
+ 
+ JKRThread* JKRThread::searchThread(OSThread* pThread) {
+--- a/src/Game/System/OSThreadWrapper.cpp
++++ b/src/Game/System/OSThreadWrapper.cpp
+@@ -1,5 +1,6 @@
+ #include "Game/System/OSThreadWrapper.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
++#include "compat/native_heap.hpp"
+ 
+ OSThreadWrapper::OSThreadWrapper(u32 stackSize, int messageCount, int priority, JKRHeap* pHeap) {
+     if (pHeap == nullptr) {
+@@ -41,7 +42,9 @@
+ }
+ 
+ void* OSThreadWrapper::start(void* pArg) {
+-    return static_cast< OSThreadWrapper* >(pArg)->run();
++    auto* thread = static_cast< OSThreadWrapper* >(pArg);
++    galaxy::compat::HeapAllocationScope heapScope(thread->mHeap);
++    return thread->run();
+ }
+ 
+ void* OSThreadWrapper::run() {
+--- a/src/JSystem/JAudio2/JASTaskThread.cpp
++++ b/src/JSystem/JAudio2/JASTaskThread.cpp
+@@ -2,6 +2,7 @@
+ #include "JSystem/JAudio2/JASCalc.hpp"
+ #include "JSystem/JAudio2/JASCriticalSection.hpp"
+ #include "JSystem/JKernel/JKRSolidHeap.hpp"
++#include "platform/native_threads.hpp"
+ 
+ JASTaskThread::JASTaskThread(int priority, int msgCount, u32 stackSize) : JKRThread(JASDram, stackSize, msgCount, priority) {
+     _84 = false;
+@@ -9,6 +10,7 @@
+ }
+ 
+ JASTaskThread::~JASTaskThread() {
++    OSCancelThread(mThread);
+     OSMessage msg;
+     BOOL received;
+     while (true) {
+@@ -83,16 +85,21 @@
+     OSInitFastCast();
+     do {
+         callstack = static_cast< JASThreadCallStack* >(waitMessageBlock());
+-        if (_84) {
+-            OSSleepThread(&threadQueue_);
++        try {
++            galaxy::platform::thread_checkpoint();
++            {
++                JASCriticalSection critical;
++                while (_84) OSSleepThread(&threadQueue_);
++            }
++            if (callstack->msgType_) {
++                callstack->callback_(callstack->msg.buffer);
++            } else {
++                callstack->callback_(callstack->msg.bufferPtr);
++            }
++        } catch (...) {
++            JASKernel::getCommandHeap()->free(callstack);
++            throw;
+         }
+-
+-        if (callstack->msgType_) {
+-            callstack->callback_(callstack->msg.buffer);
+-        } else {
+-            callstack->callback_(callstack->msg.bufferPtr);
+-        }
+-
+         JASKernel::getCommandHeap()->free(callstack);
+     } while (true);
+ }

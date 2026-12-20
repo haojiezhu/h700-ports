@@ -1,0 +1,567 @@
+diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.hpp
+--- a/include/Game/Screen/PauseMenu.hpp
++++ b/include/Game/Screen/PauseMenu.hpp
+@@ -4,6 +4,7 @@
+ 
+ class ButtonPaneController;
+ class LuigiLetter;
++class PauseMenuOptions;
+ class SysInfoWindow;
+ 
+ class PauseMenu : public LayoutActor {
+@@ -32,6 +33,7 @@
+     void exeConfirm();
+     void exeGameDataSave();
+     void exeLuigiLetter();
++    void exeOptions();
+ 
+     /* 0x20 */ ButtonPaneController* _20;
+     /* 0x24 */ ButtonPaneController* _24;
+@@ -43,4 +45,34 @@
+     /* 0x44 */ TVec2f mCoinNumPos;
+     /* 0x4C */ TVec2f mStarPieceNumPos;
+     /* 0x54 */ bool _54;
++    PauseMenuOptions* mOptions;
++    TVec2f mBackUpPos;
++    TVec2f mBackDownPos;
++};
++
++// Native: the port's options screen, opened from a third pause menu button. It is a second instance
++// of the pause menu's layout: its lower button is the Options button, and the open screen shows the
++// setting in the title band with the star icons as a five-step slider.
++class PauseMenuOptions : public LayoutActor {
++public:
++    PauseMenuOptions();
++
++    virtual void init(const JMapInfoIter& rIter);
++    virtual void appear();
++    virtual void control();
++
++    void open();
++    bool isClosed() const;
++    void updateLevel();
++    s32 findPointedStar() const;
++    void exeClosed();
++    void exeSelecting();
++    void exeClose();
++
++    ButtonPaneController* mOpenButton;
++    ButtonPaneController* mBackButton;
++    TVec2f mOpenButtonPos;
++    TVec2f mBackButtonPos;
++    TVec2f mStarsPos;
++    s32 mLevel;
+ };
+diff --git a/include/Game/Screen/StarPointerTarget.hpp b/include/Game/Screen/StarPointerTarget.hpp
+--- a/include/Game/Screen/StarPointerTarget.hpp
++++ b/include/Game/Screen/StarPointerTarget.hpp
+@@ -10,6 +10,8 @@
+ 
+     bool calcScreenPosition(TVec2f*) const;
+     bool isPointing(const TVec2f&, f32, f32) const;
++    bool isPointingScaled(const TVec2f&, f32, f32) const;
++    bool isOnScreen() const;
+     void calcPosition(TVec3f*) const;
+     f32 calcRadius2d(f32, f32, f32) const;
+     bool calcScreenPositionFromView(TVec2f*, const TVec3f&) const;
+diff --git a/include/Game/Util/StarPointerUtil.hpp b/include/Game/Util/StarPointerUtil.hpp
+--- a/include/Game/Util/StarPointerUtil.hpp
++++ b/include/Game/Util/StarPointerUtil.hpp
+@@ -32,6 +32,7 @@
+     bool isStarPointerPointing2POnTriggerButton(const LiveActor*, const char*, bool, bool);
+     bool isStarPointerPointingFileSelect(const LiveActor*);
+     bool isStarPointerPointing1Por2P(const LiveActor*, const char*, bool, bool);
++    bool isStarPointerPointingStarPieceAssist(const LiveActor*);
+     bool requestTicoSeedGuidanceForce();
+     bool requestPointerGuidanceNoInformation();
+     bool isExistStarPointerGuidance();
+diff --git a/src/Game/MapObj/StarPiece.cpp b/src/Game/MapObj/StarPiece.cpp
+--- a/src/Game/MapObj/StarPiece.cpp
++++ b/src/Game/MapObj/StarPiece.cpp
+@@ -1075,7 +1075,7 @@
+     }
+ 
+     if (mGettableDelayCounter < 0) {
+-        bool isPointing = MR::isStarPointerPointing1Por2P(this, "弱", false, false);
++        bool isPointing = MR::isStarPointerPointing1Por2P(this, "弱", false, false) || MR::isStarPointerPointingStarPieceAssist(this);
+         MR::getStarPointerLastPointedPort(this);
+ 
+         if (isPointing == true) {
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
+--- a/src/Game/Screen/PauseMenu.cpp
++++ b/src/Game/Screen/PauseMenu.cpp
+@@ -15,6 +15,10 @@
+ #include "Game/Util/ScreenUtil.hpp"
+ #include "Game/Util/SequenceUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
++#include "Game/Util/StarPointerUtil.hpp"
++#include "Game/Screen/LayoutCoreUtil.hpp"
++#include "Game/Util/MathUtil.hpp"
++#include "platform/native_system.hpp"
+ 
+ namespace {
+     const s32 cBackSequenceFadeFrame = 90;
+@@ -26,6 +30,18 @@
+     bool isStageHideScenarioTitle() {
+         return MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
+     }
++
++    const char* cOptionStarNames[] = {"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE"};
++    const char* cOptionStarPicNames[] = {"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE"};
++    const PetariChar16* cOptionLevelTexts[] = {
++        u"Point at Star Bits to collect them",
++        u"Collects Star Bits near the pointer",
++        u"Collects Star Bits farther away",
++        u"Collects Star Bits much farther away",
++        u"Collects every Star Bit on screen",
++    };
++    const f32 cOptionStarPointRadius = 24.0f;
++    const u8 cOptionStarOffAlpha = 70;
+ };  // namespace
+ 
+ namespace NrvPauseMenu {
+@@ -35,11 +51,18 @@
+     NEW_NERVE(PauseMenuNrvConfirm, PauseMenu, Confirm);
+     NEW_NERVE(PauseMenuNrvGameDataSave, PauseMenu, GameDataSave);
+     NEW_NERVE(PauseMenuNrvLuigiLetter, PauseMenu, LuigiLetter);
++    NEW_NERVE(PauseMenuNrvOptions, PauseMenu, Options);
+ };  // namespace NrvPauseMenu
+ 
++namespace NrvPauseMenuOptions {
++    NEW_NERVE(PauseMenuOptionsNrvClosed, PauseMenuOptions, Closed);
++    NEW_NERVE(PauseMenuOptionsNrvSelecting, PauseMenuOptions, Selecting);
++    NEW_NERVE(PauseMenuOptionsNrvClose, PauseMenuOptions, Close);
++};  // namespace NrvPauseMenuOptions
++
+ PauseMenu::PauseMenu()
+     : LayoutActor("ポーズメニュー"), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
+-      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true) {
++      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true), mOptions(), mBackUpPos(0.0f, -28.0f), mBackDownPos(0.0f, -50.0f) {
+ }
+ 
+ void PauseMenu::init(const JMapInfoIter& rIter) {
+@@ -72,6 +95,16 @@
+     _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
+     _24->_22 = false;
+ 
++    // Native: the two buttons move up to make room for the Options button below them.
++    MR::createAndAddPaneCtrl(this, "BackUp", 1);
++    MR::setFollowPos(&mBackUpPos, this, "BackUp");
++    MR::setFollowTypeAdd(this, "BackUp");
++    MR::createAndAddPaneCtrl(this, "BackDown", 1);
++    MR::setFollowPos(&mBackDownPos, this, "BackDown");
++    MR::setFollowTypeAdd(this, "BackDown");
++    mOptions = new PauseMenuOptions();
++    mOptions->initWithoutIter();
++
+     MR::setTextBoxGameMessageRecursive(this, "NBackDown", ::isInvalidBackAstroDome() ? "PauseMenu_ButtonEndGame" : "PauseMenu_ButtonBackAstroDome");
+ 
+     if (MR::isEqualStageName("AstroDome")) {
+@@ -139,6 +172,8 @@
+         _38->appear();
+     }
+ 
++    mOptions->appear();
++    mOptions->mOpenButton->appear();
+     setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+     LayoutActor::appear();
+ 
+@@ -165,6 +200,7 @@
+ 
+ void PauseMenu::draw() const {
+     LayoutActor::draw();
++    mOptions->draw();
+ 
+     if (mLuigiLetter != nullptr) {
+         mLuigiLetter->draw();
+@@ -173,6 +209,7 @@
+ 
+ void PauseMenu::kill() {
+     LayoutActor::kill();
++    mOptions->kill();
+ 
+     if (_54) {
+         MR::activateDefaultGameLayout();
+@@ -193,6 +230,7 @@
+         _38->update();
+     }
+ 
++    mOptions->mOpenButton->update();
+     mStageTitleOffset.y = 39.0f;
+ }
+ 
+@@ -263,11 +301,13 @@
+     if (!b) {
+         _38->forceToWait();
+     }
++
++    mOptions->mOpenButton->forceToWait();
+ }
+ 
+ void PauseMenu::exeSelecting() {
+     bool isPointingTrigger = _20->isPointingTrigger() || (_24 != nullptr && _24->isPointingTrigger()) ||
+-                             (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger());
++                             (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger()) || mOptions->mOpenButton->isPointingTrigger();
+ 
+     if (isPointingTrigger) {
+         MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
+@@ -275,13 +315,14 @@
+ 
+     bool isLetterHidden;
+ 
+-    if (_20->trySelect() || (_24 != nullptr && _24->trySelect()) || (!(isLetterHidden = (_38 == nullptr || _38->isHidden())) && _38->trySelect())) {
++    if (_20->trySelect() || (_24 != nullptr && _24->trySelect()) || (!(isLetterHidden = (_38 == nullptr || _38->isHidden())) && _38->trySelect()) ||
++        mOptions->mOpenButton->trySelect()) {
+         setNerve(GET_NERVE(PauseMenu, PauseMenuNrvDecided));
+         return;
+     }
+ 
+     bool isAnimStopped = isPaneAnimStoppedWithoutButton() && !_20->isAppearing() && (_24 == nullptr || !_24->isAppearing()) &&
+-                         ((_38 == nullptr || _38->isHidden()) || !_38->isAppearing());
++                         ((_38 == nullptr || _38->isHidden()) || !_38->isAppearing()) && !mOptions->mOpenButton->isAppearing();
+ 
+     if (isAnimStopped && (MR::testCorePadTriggerPlus(0) || MR::testCorePadTriggerMinus(0))) {
+         MR::startSystemSE("SE_SY_PAUSE_OFF");
+@@ -313,6 +354,15 @@
+                 setNerve(GET_NERVE(PauseMenu, PauseMenuNrvConfirm));
+             }
+         }
++    } else if (mOptions->mOpenButton->mIsSelected) {
++        if (mOptions->mOpenButton->isTimingForSelectedSe()) {
++            MR::startSystemSE("SE_SY_FILE_SEL_UPPER_DECIDE");
++            MR::startCSSound("CS_CLICK_CLOSE", nullptr, 0);
++        }
++
++        if (mOptions->mOpenButton->isDecidedWait()) {
++            setNerve(GET_NERVE(PauseMenu, PauseMenuNrvOptions));
++        }
+     } else {
+         bool isLetterHidden = _38 == nullptr || _38->isHidden();
+ 
+@@ -343,9 +393,11 @@
+         if (!b) {
+             _38->disappear();
+         }
++
++        mOptions->mOpenButton->disappear();
+     }
+ 
+-    if (isPaneAnimStoppedWithoutButton() && _20->isHidden() && (_24 == nullptr || _24->isHidden())) {
++    if (isPaneAnimStoppedWithoutButton() && _20->isHidden() && (_24 == nullptr || _24->isHidden()) && mOptions->mOpenButton->isHidden()) {
+         bool b = _38 == nullptr || _38->isHidden();
+ 
+         if (b) {
+@@ -404,3 +456,199 @@
+         setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+     }
+ }
++
++void PauseMenu::exeOptions() {
++    if (MR::isFirstStep(this)) {
++        MR::startPaneAnim(this, "PicStagebase", "End", 0);
++        MR::startPaneAnim(this, "Stars", "End", 0);
++        _20->disappear();
++
++        if (_24 != nullptr) {
++            _24->disappear();
++        }
++
++        if (!(_38 == nullptr || _38->isHidden())) {
++            _38->disappear();
++        }
++
++        mOptions->mOpenButton->disappear();
++        mOptions->open();
++    }
++
++    if (mOptions->isClosed()) {
++        MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
++        MR::startPaneAnim(this, "Stars", "Appear", 0);
++        _20->appear();
++
++        if (_24 != nullptr) {
++            _24->appear();
++        }
++
++        if (_38 != nullptr && MR::isOnLuigiHiding()) {
++            _38->appear();
++        }
++
++        mOptions->mOpenButton->appear();
++        setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
++    }
++}
++
++PauseMenuOptions::PauseMenuOptions()
++    : LayoutActor("PauseMenuOptions", true), mOpenButton(), mBackButton(), mOpenButtonPos(0.0f, 25.0f), mBackButtonPos(0.0f, 97.0f),
++      mStarsPos(0.0f, 122.0f), mLevel(1) {
++}
++
++void PauseMenuOptions::init(const JMapInfoIter& rIter) {
++    initLayoutManager("PauseMenu", 1);
++    MR::createAndAddPaneCtrl(this, "PicStagebase", 1);
++    MR::createAndAddPaneCtrl(this, "Stars", 2);
++    MR::setFollowPos(&mStarsPos, this, "Stars");
++    MR::setFollowTypeAdd(this, "Stars");
++    MR::setPaneScale(this, 1.6f, 1.6f, "Stars");
++    MR::createAndAddPaneCtrl(this, "BackUp", 1);
++    MR::setFollowPos(&mBackButtonPos, this, "BackUp");
++    MR::setFollowTypeAdd(this, "BackUp");
++    MR::createAndAddPaneCtrl(this, "BackDown", 1);
++    MR::setFollowPos(&mOpenButtonPos, this, "BackDown");
++    MR::setFollowTypeAdd(this, "BackDown");
++    MR::hidePaneRecursive(this, "BG");
++    MR::hidePaneRecursive(this, "PicStagebase1");
++    MR::hidePaneRecursive(this, "Counter");
++    MR::hidePaneRecursive(this, "LetterButton");
++    MR::hidePaneRecursive(this, "ShaStarF");
++    MR::hidePaneRecursive(this, "ShaStarG");
++    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", u"Star Bit Reach");
++
++    mOpenButton = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
++    mOpenButton->_22 = false;
++    MR::setTextBoxMessageRecursive(this, "NBackDown", u"Options");
++
++    mBackButton = new ButtonPaneController(this, "NBackUp", "BoxButton1", 0, true);
++    mBackButton->_22 = false;
++    MR::setTextBoxMessageRecursive(this, "NBackUp", u"Back");
++
++    MR::startPaneAnim(this, "Stars", "Star", 1);
++    MR::setPaneAnimFrameAndStop(this, "Stars", ARRAY_SIZEU(cOptionStarNames) - 1, 1);
++    MR::connectToSceneLayoutOnPauseMovementCalcAnim(this);
++    initNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
++    kill();
++}
++
++void PauseMenuOptions::appear() {
++    setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
++    LayoutActor::appear();
++}
++
++void PauseMenuOptions::control() {
++    mBackButton->update();
++}
++
++void PauseMenuOptions::open() {
++    mLevel = galaxy::platform::star_bit_reach();
++    updateLevel();
++    MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
++    MR::startPaneAnim(this, "Stars", "Appear", 0);
++    mBackButton->appear();
++    setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvSelecting));
++}
++
++bool PauseMenuOptions::isClosed() const {
++    return isNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
++}
++
++void PauseMenuOptions::updateLevel() {
++    for (s32 i = 0; i < ARRAY_SIZEU(cOptionStarPicNames); i++) {
++        MR::setPaneAlpha(this, cOptionStarPicNames[i], i < mLevel ? 255 : cOptionStarOffAlpha);
++    }
++
++    MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionLevelTexts[mLevel - 1]);
++}
++
++s32 PauseMenuOptions::findPointedStar() const {
++    if (!MR::isStarPointerInScreen(WPAD_CHAN0)) {
++        return -1;
++    }
++
++    TVec2f pointer = MR::getStarPointerScreenPositionOrEdge(WPAD_CHAN0);
++
++    for (s32 i = 0; i < ARRAY_SIZEU(cOptionStarNames); i++) {
++        TVec2f star;
++        MR::convertPaneLocalPosToScreenPos(&star, MR::getPane(this, cOptionStarNames[i]), TVec2f(0.0f, 0.0f));
++
++        if (pointer.squared(star) < cOptionStarPointRadius * cOptionStarPointRadius) {
++            return i;
++        }
++    }
++
++    return -1;
++}
++
++void PauseMenuOptions::exeClosed() {
++}
++
++void PauseMenuOptions::exeSelecting() {
++    if (mBackButton->mIsSelected) {
++        if (mBackButton->isTimingForSelectedSe()) {
++            MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
++        }
++
++        if (mBackButton->isDecidedWait()) {
++            setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClose));
++        }
++
++        return;
++    }
++
++    if (mBackButton->isPointingTrigger()) {
++        MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
++    }
++
++    if (mBackButton->trySelect()) {
++        return;
++    }
++
++    if (mBackButton->isAppearing()) {
++        return;
++    }
++
++    if (MR::testCorePadTriggerB(WPAD_CHAN0) || MR::testCorePadTriggerPlus(WPAD_CHAN0)) {
++        MR::startSystemSE("SE_SY_GALAXY_DECIDE_CANCEL");
++        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClose));
++        return;
++    }
++
++    s32 level = mLevel;
++
++    if (MR::testCorePadTriggerLeft(WPAD_CHAN0) || MR::testSubPadStickTriggerLeft(WPAD_CHAN0)) {
++        level--;
++    } else if (MR::testCorePadTriggerRight(WPAD_CHAN0) || MR::testSubPadStickTriggerRight(WPAD_CHAN0)) {
++        level++;
++    } else if (MR::testDPDMenuPadDecideTrigger()) {
++        s32 star = findPointedStar();
++
++        if (star >= 0) {
++            level = star + 1;
++        }
++    }
++
++    level = MR::clamp(level, 1, galaxy::platform::star_bit_reach_levels);
++
++    if (level != mLevel) {
++        mLevel = level;
++        galaxy::platform::set_star_bit_reach(mLevel);
++        updateLevel();
++        MR::startSystemSE("SE_SY_BUTTON_CURSOR_ON");
++    }
++}
++
++void PauseMenuOptions::exeClose() {
++    if (MR::isFirstStep(this)) {
++        MR::startPaneAnim(this, "PicStagebase", "End", 0);
++        MR::startPaneAnim(this, "Stars", "End", 0);
++        mBackButton->disappear();
++    }
++
++    if (MR::isPaneAnimStopped(this, "PicStagebase", 0) && mBackButton->isHidden()) {
++        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
++    }
++}
+diff --git a/src/Game/Screen/StarPointerTarget.cpp b/src/Game/Screen/StarPointerTarget.cpp
+--- a/src/Game/Screen/StarPointerTarget.cpp
++++ b/src/Game/Screen/StarPointerTarget.cpp
+@@ -58,6 +58,39 @@
+     return false;
+ }
+ 
++// Native: the port's Star Bit assists. Like isPointing, without the depth limit and with the
++// screen radius scaled.
++bool StarPointerTarget::isPointingScaled(const TVec2f& rPointerPos, f32 radiusMargin, f32 scale) const {
++    TVec3f worldPos, viewPos;
++    calcPosition(&worldPos);
++    PSMTXMultVec(MR::getStarPointerViewMtx(), &worldPos, &viewPos);
++
++    if (-viewPos.z <= 0.0f) {
++        return false;
++    }
++
++    TVec2f screenPos;
++    if (!calcScreenPositionFromView(&screenPos, viewPos)) {
++        return false;
++    }
++
++    f32 radius = calcRadius2d(mRadius3d, radiusMargin, -viewPos.z) * scale;
++    return rPointerPos.squared(screenPos) < radius * radius;
++}
++
++bool StarPointerTarget::isOnScreen() const {
++    TVec3f worldPos, viewPos;
++    calcPosition(&worldPos);
++    PSMTXMultVec(MR::getStarPointerViewMtx(), &worldPos, &viewPos);
++
++    if (-viewPos.z <= 0.0f) {
++        return false;
++    }
++
++    TVec2f screenPos;
++    return calcScreenPositionFromView(&screenPos, viewPos);
++}
++
+ void StarPointerTarget::calcPosition(TVec3f* pWorldPos) const {
+     if (mMtx != nullptr) {
+         if (mPosition != nullptr) {
+diff --git a/src/Game/Util/StarPointerUtil.cpp b/src/Game/Util/StarPointerUtil.cpp
+--- a/src/Game/Util/StarPointerUtil.cpp
++++ b/src/Game/Util/StarPointerUtil.cpp
+@@ -22,6 +22,7 @@
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Util/PlayerUtil.hpp"
+ #include "Game/Util/SingletonHolder.hpp"
++#include "platform/native_system.hpp"
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ #include <revolution/wpad.h>
+ 
+@@ -32,12 +33,13 @@
+     class StarPointerTargetInfo {
+     public:
+         StarPointerTargetInfo(StarPointerTarget* pTarget, HitInfo* pHitInfo, CollisionParts* pCollisionParts)
+-            : mTarget(pTarget), mHitInfo(pHitInfo), mCollisionParts(pCollisionParts) {
++            : mTarget(pTarget), mHitInfo(pHitInfo), mCollisionParts(pCollisionParts), mRadiusScale(1.0f) {
+         }
+ 
+         /* 0x00 */ StarPointerTarget* mTarget;
+         /* 0x04 */ HitInfo* mHitInfo;
+         /* 0x08 */ CollisionParts* mCollisionParts;
++        f32 mRadiusScale;
+     };
+ 
+     typedef bool (*StarPointerFunc1)(StarPointerTargetInfo*, const TVec3f&, const TVec2f&, f32, f32);
+@@ -77,6 +79,16 @@
+         return pTargetInfo->mTarget->isPointing(rPointerPos, zMargin, radiusMargin);
+     }
+ 
++    bool checkPointingTargetWide(StarPointerTargetInfo* pTargetInfo, const TVec3f& rOffset, const TVec2f& rPointerPos, f32 zMargin,
++                                 f32 radiusMargin) {
++        return pTargetInfo->mTarget->isPointingScaled(rPointerPos, radiusMargin, pTargetInfo->mRadiusScale);
++    }
++
++    bool checkTargetOnScreen(StarPointerTargetInfo* pTargetInfo, const TVec3f& rOffset, const TVec2f& rPointerPos, f32 zMargin,
++                             f32 radiusMargin) {
++        return pTargetInfo->mTarget->isOnScreen();
++    }
++
+     bool checkPointingWithoutCheckZ(StarPointerTargetInfo* pTargetInfo, const TVec3f& rOffset, const TVec2f& rPointerPos, f32 zMargin,
+                                     f32 radiusMargin) {
+         return checkPointingTarget(pTargetInfo, rOffset, rPointerPos, ::hPointColRayLength, radiusMargin);
+@@ -363,6 +375,27 @@
+         return false;
+     }
+ 
++    // Native: the port's Star Bit reach (platform/native_system.hpp). Levels 2 to 4 widen the
++    // target's screen radius at any depth; level 5 takes any target on screen. All keep the
++    // conditions under which the pointer can point at all.
++    bool isStarPointerPointingStarPieceAssist(const LiveActor* pActor) {
++        static const f32 sRadiusScales[] = {1.5f, 2.0f, 3.0f};
++        s32 level = galaxy::platform::star_bit_reach();
++        if (level <= 1) {
++            return false;
++        }
++
++        StarPointerTargetInfo info(pActor->mStarPointerTarget, nullptr, nullptr);
++        StarPointerFunc1 check = ::checkTargetOnScreen;
++        if (level < galaxy::platform::star_bit_reach_levels) {
++            check = ::checkPointingTargetWide;
++            info.mRadiusScale = sRadiusScales[level - 2];
++        }
++
++        return ::isStarPointerPointingCore(&info, pActor, WPAD_CHAN0, check, ::always, false, false, false) ||
++               ::isStarPointerPointingCore(&info, pActor, WPAD_CHAN1, check, ::always, false, false, false);
++    }
++
+     bool requestBlueStarGuidance() {
+         if (MR::isInAreaObj("BlueStarGuidanceCube", *MR::getPlayerPos()) && !MR::isSystemTalking()) {
+             return ::getStarPointerDirector()->mGuidance->request1PGuidance("PointerGuidance_BlueStar", true);

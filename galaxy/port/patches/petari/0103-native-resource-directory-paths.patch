@@ -1,0 +1,72 @@
+--- a/src/Game/System/ResourceHolder.cpp
++++ b/src/Game/System/ResourceHolder.cpp
+@@ -9,9 +9,18 @@
+ #include <JSystem/J3DGraphLoader/J3DModelLoader.hpp>
+ #include <cstdio>
+ #include <cstring>
++#include <memory>
++#include <stdexcept>
++#include <string>
+ #include <revolution.h>
+ 
+ namespace {
++    std::string archiveChildPath(const char* parent, const char* name) {
++        std::string path = parent ? parent : "";
++        if (path.empty() || path.back() != '/') path += '/';
++        path += name;
++        return path;
++    }
+     static const ArchiveName sModelExt[] = {".bdl", ".bmd", nullptr};
+     static const ArchiveName sMotionExt[] = {".bck", ".bca", nullptr};
+     static const ArchiveName sBtkExt[] = {".btk", nullptr};
+@@ -124,14 +133,14 @@
+ 
+ s32 ResourceHolder::count(JKRArchive* pArchive, const char* pExtName, const char* pPath) {
+     s32 num = 0;
+-    JKRFileFinder* finder = getFileFinder(pArchive, pPath);
++    std::unique_ptr<JKRFileFinder> finder(getFileFinder(pArchive, pPath));
++    if (!finder) throw std::runtime_error("resource archive directory not found");
+ 
+     while (finder->mHasMoreFiles) {
+         if (finder->mFileIsFolder) {
+             if (finder->mName[0] != '.') {
+-                char path[128];
+-                sprintf(path, "%s%s%s", pPath, "/", finder->mName);
+-                num += count(pArchive, pExtName, path);
++                auto path = archiveChildPath(pPath, finder->mName);
++                num += count(pArchive, pExtName, path.c_str());
+             }
+         } else {
+             if (pExtName == nullptr || strstr(finder->mName, pExtName) != nullptr) {
+@@ -141,19 +150,18 @@
+         finder->findNextFile();
+     }
+ 
+-    delete finder;
+     return num;
+ }
+ 
+ void ResourceHolder::mount(JKRArchive* pArchive, char* pPath) {
+-    JKRFileFinder* finder = getFileFinder(pArchive, pPath);
++    std::unique_ptr<JKRFileFinder> finder(getFileFinder(pArchive, pPath));
++    if (!finder) throw std::runtime_error("resource archive directory not found");
+ 
+     while (finder->mHasMoreFiles) {
+         if (finder->mFileIsFolder) {
+             if (finder->mName[0] != '.') {
+-                char path[128];
+-                snprintf(path, 128, "%s/%s", pPath, finder->mName);
+-                mount(pArchive, path);
++                auto path = archiveChildPath(pPath, finder->mName);
++                mount(pArchive, path.data());
+             }
+         } else {
+             u32 fileID = pArchive->getFileAttribute(finder->mFileID);
+@@ -166,7 +174,6 @@
+         finder->findNextFile();
+     }
+ 
+-    delete finder;
+ }
+ 
+ ResFileInfo* ResourceHolder::createAndRegisterObject(const char* pName, void* pData) {

@@ -1,0 +1,19 @@
+--- a/src/Game/Speaker/SpkData.cpp
++++ b/src/Game/Speaker/SpkData.cpp
+@@ -4,6 +4,7 @@
+     mArchive = archive;
+ }
+ 
++#ifdef __MWERKS__
+ void SpkData::loadTable(u16 table) {
+     void* resource = mArchive->getResource(table);
+     mTable.setResource(resource);
+@@ -14,6 +15,8 @@
+     mWave.setResource(resource);
+ }
+ 
++#endif
++
+ bool SpkData::isValid() const {
+     return mTable.mInitialized && mWave.mResource;
+ }

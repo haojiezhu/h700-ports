@@ -1,0 +1,645 @@
+diff --git a/include/Game/System/ArchiveHolder.hpp b/include/Game/System/ArchiveHolder.hpp
+--- a/include/Game/System/ArchiveHolder.hpp
++++ b/include/Game/System/ArchiveHolder.hpp
+@@ -8,6 +8,7 @@
+ public:
+     /// @brief Creates a new `ArchiveHolderArchiveEntry`.
+     ArchiveHolderArchiveEntry(void*, JKRHeap*, const char*);
++    ArchiveHolderArchiveEntry(void*, u32, JKRHeap*, const char*);
+ 
+     /// @brief Destroys the `ArchiveHolderArchiveEntry`.
+     ~ArchiveHolderArchiveEntry();
+diff --git a/src/Game/System/ArchiveHolder.cpp b/src/Game/System/ArchiveHolder.cpp
+--- a/src/Game/System/ArchiveHolder.cpp
++++ b/src/Game/System/ArchiveHolder.cpp
+@@ -1,21 +1,37 @@
+ #include "Game/System/ArchiveHolder.hpp"
+-#include "Game/Util.hpp"
++#include "Game/Util/MemoryUtil.hpp"
++#include "Game/Util/StringUtil.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
+ #include <cstring>
++#include <new>
++#include <stdexcept>
+ 
+-ArchiveHolderArchiveEntry::ArchiveHolderArchiveEntry(void* pData, JKRHeap* pHeap, const char* pArchiveName)
+-    : mHeap(pHeap), mArchive(nullptr), mArchiveName(nullptr) {
+-    JKRMemArchive* archive = new (pHeap, 0) JKRMemArchive();
+-    archive->mountFixed(pData, JKR_MEM_BREAK_FLAG_0);
++ArchiveHolderArchiveEntry::ArchiveHolderArchiveEntry(void* data, JKRHeap* heap, const char* name)
++    : ArchiveHolderArchiveEntry(data, 0, heap, name) {}
++
++ArchiveHolderArchiveEntry::ArchiveHolderArchiveEntry(void* data, u32 size, JKRHeap* heap, const char* name)
++    : mArchive(nullptr), mHeap(heap), mArchiveName(nullptr) {
++    JKRMemArchive* archive = new (heap, 0) JKRMemArchive();
++    if (!archive) throw std::bad_alloc();
++    const bool mounted = size ? archive->mountFixed(data, size, JKR_MEM_BREAK_FLAG_0)
++                              : archive->mountFixed(data, JKR_MEM_BREAK_FLAG_0);
++    if (!mounted) {
++        delete archive;
++        throw std::runtime_error("ArchiveHolder: invalid or unbounded archive");
++    }
++    const auto length = strlen(name) + 1;
++    mArchiveName = new (heap, 0) char[length];
++    if (!mArchiveName) {
++        archive->unmount();
++        throw std::bad_alloc();
++    }
++    memcpy(mArchiveName, name, length);
+     mArchive = archive;
+-
+-    s32 len = strlen(pArchiveName) + 1;
+-    mArchiveName = new (pHeap, 0) char[len];
+-    MR::copyString(mArchiveName, pArchiveName, len);
+ }
+ 
+ ArchiveHolderArchiveEntry::~ArchiveHolderArchiveEntry() {
+     mArchive->unmount();
+-    delete mArchiveName;
++    delete[] mArchiveName;
+ }
+ 
+ ArchiveHolder::ArchiveHolder() {
+diff --git a/src/Game/NPC/KinopioAstro.cpp b/src/Game/NPC/KinopioAstro.cpp
+--- a/src/Game/NPC/KinopioAstro.cpp
++++ b/src/Game/NPC/KinopioAstro.cpp
+@@ -31,10 +31,6 @@
+     const char* sSenderID = "WiiMessageTitle";
+ };  // namespace
+ 
+-u32 JKRArchive::getExpandedResSize(const void* pResource) const {
+-    return getResSize(pResource);
+-}
+-
+ void KinopioAstro::makeArchiveList(NameObjArchiveListCollector* pCollector, const JMapInfoIter& rIter) {
+     NPCActorItem item("Kinopio");
+ 
+diff --git a/libs/JSystem/include/JSystem/JKernel/JKRArchive.hpp b/libs/JSystem/include/JSystem/JKernel/JKRArchive.hpp
+--- a/libs/JSystem/include/JSystem/JKernel/JKRArchive.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRArchive.hpp
+@@ -60,8 +60,8 @@
+     struct SDIFileEntry {
+         /* 0x00 */ u16 mFileID;
+         /* 0x02 */ u16 mHash;
+-        /* 0x04 */ u32 mFlag : 8;
+-        /* 0x05 */ u32 mNameOffset : 24;
++        /* 0x04 */ u8 mFlag;
++        /* 0x05 */ u32 mNameOffset;
+         union {
+             /* 0x08 */ u32 mDataOffset;
+             /* 0x08 */ u32 mDirIndex;
+@@ -160,4 +160,5 @@
+     /* 0x58 */ u32 _58;
+     /* 0x5C */ int _5C;
+     /* 0x60 */ EMountDirection mMountDir;
++    const void* mMemoryIdentity;
+ };
+diff --git a/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp b/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp
+--- a/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp
+@@ -7,23 +7,26 @@
+ class JKRMemArchive : public JKRArchive {
+ public:
+     JKRMemArchive();
+-    JKRMemArchive(long, EMountDirection);
++    JKRMemArchive(s32, EMountDirection);
+     virtual ~JKRMemArchive();
+ 
+     virtual void removeResourceAll();
+     virtual bool removeResource(void*);
++    virtual bool detachResource(void*);
+     virtual u32 getExpandedResSize(const void*) const;
+-    virtual void* fetchResource(SDIFileEntry*, unsigned long*);
+-    virtual void* fetchResource(void*, unsigned long, SDIFileEntry*, unsigned long*);
++    virtual void* fetchResource(SDIFileEntry*, u32*);
++    virtual void* fetchResource(void*, u32, SDIFileEntry*, u32*);
+ 
+-    void fixedInit(long);
++    void fixedInit(s32);
+     bool mountFixed(void*, JKRMemBreakFlag);
+-    bool open(long, EMountDirection);
+-    bool open(void*, unsigned long, JKRMemBreakFlag);
+-    static s32 fetchResource_subroutine(unsigned char*, unsigned long, unsigned char*, unsigned long, int);
++    bool mountFixed(void*, u32, JKRMemBreakFlag);
++    bool open(s32, EMountDirection);
++    bool open(void*, u32, JKRMemBreakFlag);
++    static s32 fetchResource_subroutine(unsigned char*, u32, unsigned char*, u32, int);
+ 
+     /* 0x64 */ RarcHeader* mHeader;
+     /* 0x68 */ u8* mFileDataStart;
+     /* 0x6C */ bool _6C;
+     /* 0x6D */ u8 _6D[3];
++    void* mNativeState;
+ };
+diff --git a/libs/JSystem/include/JSystem/JKernel/JKRFileLoader.hpp b/libs/JSystem/include/JSystem/JKernel/JKRFileLoader.hpp
+--- a/libs/JSystem/include/JSystem/JKernel/JKRFileLoader.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRFileLoader.hpp
+@@ -14,9 +14,9 @@
+ 
+     virtual bool becomeCurrent(const char*) = 0;
+     virtual void* getResource(const char*) = 0;
+-    virtual void* getResource(unsigned long, const char*) = 0;
+-    virtual u32 readResource(void*, unsigned long, const char*) = 0;
+-    virtual u32 readResource(void*, unsigned long, unsigned long, const char*) = 0;
++    virtual void* getResource(u32, const char*) = 0;
++    virtual u32 readResource(void*, u32, const char*) = 0;
++    virtual u32 readResource(void*, u32, u32, const char*) = 0;
+     virtual void removeResourceAll() = 0;
+     virtual bool removeResource(void*) = 0;
+     virtual bool detachResource(void*) = 0;
+diff --git a/libs/JSystem/include/JSystem/JKernel/JKRFileFinder.hpp b/libs/JSystem/include/JSystem/JKernel/JKRFileFinder.hpp
+--- a/libs/JSystem/include/JSystem/JKernel/JKRFileFinder.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRFileFinder.hpp
+@@ -24,7 +24,7 @@
+ 
+ class JKRArcFinder : public JKRFileFinder {
+ public:
+-    JKRArcFinder(JKRArchive*, long, long);
++    JKRArcFinder(JKRArchive*, s32, s32);
+     virtual ~JKRArcFinder();
+ 
+     virtual bool findNextFile();
+diff --git a/src/JSystem/JKernel/JKRArchivePri.cpp b/src/JSystem/JKernel/JKRArchivePri.cpp
+--- a/src/JSystem/JKernel/JKRArchivePri.cpp
++++ b/src/JSystem/JKernel/JKRArchivePri.cpp
+@@ -5,35 +5,31 @@
+ 
+ u32 JKRArchive::sCurrentDirID;
+ 
+-JKRArchive::JKRArchive() {
+-    mIsMounted = false;
+-    mMountDir = MOUNT_DIRECTION_1;
+-}
++JKRArchive::JKRArchive() : JKRArchive(-1, MOUNT_MODE_0) {}
+ 
+ JKRArchive::JKRArchive(s32 entryNum, EMountMode mountMode) {
+     mIsMounted = false;
+     mMountMode = mountMode;
+     _34 = 1;
+     _58 = 1;
++    _5C = 0;
+     mHeap = JKRHeap::findFromRoot(this);
+-
+-    if (mHeap == nullptr) {
+-        mHeap = JKRHeap::sCurrentHeap;
+-    }
+-
++    if (!mHeap) mHeap = JKRHeap::sCurrentHeap;
+     mEntryNum = entryNum;
+-
+-    if (sCurrentVolume == nullptr) {
+-        sCurrentDirID = 0;
+-        sCurrentVolume = this;
+-    }
++    mMountDir = MOUNT_DIRECTION_1;
++    mInfoBlock = nullptr;
++    mDirs = nullptr;
++    mFiles = nullptr;
++    mExpandSizes = nullptr;
++    mStringTable = nullptr;
++    mMemoryIdentity = nullptr;
+ }
+ 
+ JKRArchive::~JKRArchive() {
+ }
+ 
+ bool JKRArchive::isSameName(CArcName& rName, u32 nameOffset, u16 hash) const {
+-    if (rName.mHash != hash) {
++    if (rName.mLength >= sizeof(rName.mName) || rName.mHash != hash) {
+         return false;
+     }
+ 
+@@ -41,6 +37,7 @@
+ }
+ 
+ JKRArchive::SDIDirEntry* JKRArchive::findResType(u32 a1) const {
++    if (!mInfoBlock) return nullptr;
+     SDIDirEntry* current = mDirs;
+     for (u32 i = 0; i < mInfoBlock->mNrDirs; i++) {
+         if (current->mID == a1) {
+@@ -54,29 +51,24 @@
+ }
+ 
+ JKRArchive::SDIDirEntry* JKRArchive::findDirectory(const char* name, u32 directoryId) const {
+-    if (name == NULL) {
+-        return mDirs + directoryId;
+-    }
+-
+-    CArcName arcName(&name, '/');
+-    SDIDirEntry* dirEntry = mDirs + directoryId;
+-    SDIFileEntry* fileEntry = mFiles + dirEntry->mFirstFileIndex;
+-
+-    for (int i = 0; i < dirEntry->mNrFiles; i++) {
+-        if (isSameName(arcName, fileEntry->mNameOffset, fileEntry->mHash)) {
+-            if ((fileEntry->mFlag) & 2) {
+-                return findDirectory(name, fileEntry->mDataOffset);
+-            }
+-            break;
+-        }
+-        fileEntry++;
+-    }
+-
+-    return NULL;
++    if (!mInfoBlock) return nullptr;
++    while (directoryId < mInfoBlock->mNrDirs) {
++        if (!name || !*name) return mDirs + directoryId;
++        CArcName arcName(&name, '/');
++        const auto& directory = mDirs[directoryId];
++        SDIFileEntry* match = nullptr;
++        for (u32 i = 0; i < directory.mNrFiles; ++i) {
++            auto* entry = mFiles + directory.mFirstFileIndex + i;
++            if (isSameName(arcName, entry->mNameOffset, entry->mHash)) { match = entry; break; }
++        }
++        if (!match || !(match->mFlag & FILE_FLAG_FOLDER)) return nullptr;
++        directoryId = match->mDirIndex;
++    }
++    return nullptr;
+ }
+ 
+ JKRArchive::SDIFileEntry* JKRArchive::findTypeResource(u32 a1, const char* pName) const {
+-    if (a1 != 0) {
++    if (a1 != 0 && pName && mInfoBlock) {
+         CArcName name;
+         name.store(pName);
+ 
+@@ -99,32 +91,24 @@
+ }
+ 
+ JKRArchive::SDIFileEntry* JKRArchive::findFsResource(const char* name, u32 directoryId) const {
+-    if (name) {
++    if (!mInfoBlock) return nullptr;
++    while (name && *name && directoryId < mInfoBlock->mNrDirs) {
+         CArcName arcName(&name, '/');
+-        SDIDirEntry* dirEntry = mDirs + directoryId;
+-        SDIFileEntry* fileEntry = mFiles + dirEntry->mFirstFileIndex;
+-
+-        for (int i = 0; i < dirEntry->mNrFiles; i++) {
+-            if (isSameName(arcName, fileEntry->mNameOffset, fileEntry->mHash)) {
+-                if ((fileEntry->mFlag) & 2) {
+-                    return findFsResource(name, fileEntry->mDataOffset);
+-                }
+-
+-                if (name == NULL) {
+-                    return fileEntry;
+-                }
+-
+-                return NULL;
+-            }
+-            fileEntry++;
+-        }
+-    }
+-
+-    return NULL;
++        const auto& directory = mDirs[directoryId];
++        SDIFileEntry* match = nullptr;
++        for (u32 i = 0; i < directory.mNrFiles; ++i) {
++            auto* entry = mFiles + directory.mFirstFileIndex + i;
++            if (isSameName(arcName, entry->mNameOffset, entry->mHash)) { match = entry; break; }
++        }
++        if (!match) return nullptr;
++        if (!(match->mFlag & FILE_FLAG_FOLDER)) return name ? nullptr : match;
++        directoryId = match->mDirIndex;
++    }
++    return nullptr;
+ }
+ 
+ JKRArchive::SDIFileEntry* JKRArchive::findIdxResource(u32 index) const {
+-    if (index < mInfoBlock->mNrFiles) {
++    if (mInfoBlock && index < mInfoBlock->mNrFiles) {
+         return &mFiles[index];
+     }
+ 
+@@ -132,8 +116,10 @@
+ }
+ 
+ JKRArchive::SDIFileEntry* JKRArchive::findNameResource(const char* pName) const {
++    if (!mInfoBlock) return nullptr;
+     SDIFileEntry* current = mFiles;
+ 
++    if (!pName) return nullptr;
+     CArcName name;
+     name.store(pName);
+     for (s32 i = 0; i < mInfoBlock->mNrFiles; i++) {
+@@ -148,6 +134,7 @@
+ }
+ 
+ JKRArchive::SDIFileEntry* JKRArchive::findPtrResource(const void* pResource) const {
++    if (!mInfoBlock || !pResource) return nullptr;
+     SDIFileEntry* current = mFiles;
+     for (s32 i = 0; i < mInfoBlock->mNrFiles; i++) {
+         if (current->mFileData == pResource) {
+@@ -161,13 +148,10 @@
+ }
+ 
+ JKRArchive::SDIFileEntry* JKRArchive::findIdResource(u16 fileID) const {
+-    if (fileID != 0xFFFF) {
++    if (mInfoBlock && fileID != 0xFFFF) {
+         SDIFileEntry* current = mFiles;
+-        SDIFileEntry* indexed = &mFiles[fileID];
+-
+-        if (indexed->mFileID == fileID && (indexed->mFlag & FILE_FLAG_FILE) != 0) {
+-            return indexed;
+-        }
++        if (fileID < mInfoBlock->mNrFiles && mFiles[fileID].mFileID == fileID &&
++            (mFiles[fileID].mFlag & FILE_FLAG_FILE)) return mFiles + fileID;
+ 
+         for (s32 i = 0; i < mInfoBlock->mNrFiles; i++) {
+             if (current->mFileID == fileID && (current->mFlag & FILE_FLAG_FILE) != 0) {
+@@ -184,32 +168,38 @@
+ void JKRArchive::CArcName::store(const char* name) {
+     mHash = 0;
+     s32 length = 0;
++    bool tooLong = false;
+     while (*name) {
+-        s32 ch = tolower(*name);
++        s32 ch = *name >= 'A' && *name <= 'Z' ? *name + ('a' - 'A') : *name;
+         mHash = ch + mHash * 3;
+-        if (length < ARRAY_SIZE(mName)) {
++        if (length < ARRAY_SIZE(mName) - 1) {
+             mName[length++] = ch;
++        } else {
++            tooLong = true;
+         }
+         name++;
+     }
+ 
+-    mLength = static_cast< u16 >(length);
++    mLength = tooLong ? sizeof(mName) : static_cast< u16 >(length);
+     mName[length] = 0;
+ }
+ 
+ const char* JKRArchive::CArcName::store(const char* name, char endChar) {
+     mHash = 0;
+     s32 length = 0;
++    bool tooLong = false;
+     while (*name && *name != endChar) {
+-        s32 lch = tolower(static_cast< int >(*name));
++        s32 lch = *name >= 'A' && *name <= 'Z' ? *name + ('a' - 'A') : *name;
+         mHash = lch + mHash * 3;
+-        if (length < ARRAY_SIZE(mName)) {
++        if (length < ARRAY_SIZE(mName) - 1) {
+             mName[length++] = lch;
++        } else {
++            tooLong = true;
+         }
+         name++;
+     }
+ 
+-    mLength = static_cast< u16 >(length);
++    mLength = tooLong ? sizeof(mName) : static_cast< u16 >(length);
+     mName[length] = 0;
+ 
+     if (*name == 0) {
+@@ -235,3 +225,5 @@
+ 
+     return mExpandSizes[fileIndex];
+ }
++
++u32 JKRArchive::getExpandedResSize(const void* resource) const { return getResSize(resource); }
+diff --git a/src/JSystem/JKernel/JKRArchivePub.cpp b/src/JSystem/JKernel/JKRArchivePub.cpp
+--- a/src/JSystem/JKernel/JKRArchivePub.cpp
++++ b/src/JSystem/JKernel/JKRArchivePub.cpp
+@@ -1,19 +1,24 @@
+-#include "JSystem/JKernel/JKRAramArchive.hpp"
+ #include "JSystem/JKernel/JKRArchive.hpp"
+-#include "JSystem/JKernel/JKRCompArchive.hpp"
+-#include "JSystem/JKernel/JKRDvdArchive.hpp"
+ #include "JSystem/JKernel/JKRFileFinder.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JKernel/JKRMemArchive.hpp"
+ #include <revolution.h>
+ 
+-JKRArchive* JKRArchive::check_mount_already(long entryNum) {
++namespace {
++struct VolumeLock {
++    VolumeLock() { OSLockMutex(&JKRFileLoader::sVolumeListMutex); }
++    ~VolumeLock() { OSUnlockMutex(&JKRFileLoader::sVolumeListMutex); }
++};
++}
++
++JKRArchive* JKRArchive::check_mount_already(s32 entryNum) {
++    VolumeLock lock;
+     JSUPtrLink* current = JKRFileLoader::sVolumeList.mHead;
+ 
+     while (current != nullptr) {
+         JKRArchive* archive = reinterpret_cast< JKRArchive* >(current->mData);
+ 
+-        if (archive->mLoaderType == RARC_MAGIC && archive->mEntryNum == entryNum) {
++        if (archive->mLoaderType == RARC_MAGIC && !archive->mMemoryIdentity && archive->mEntryNum == entryNum) {
+             archive->_34++;
+             return archive;
+         }
+@@ -24,7 +29,8 @@
+     return nullptr;
+ }
+ 
+-JKRArchive* JKRArchive::check_mount_already(long entryNum, JKRHeap* pHeap) {
++JKRArchive* JKRArchive::check_mount_already(s32 entryNum, JKRHeap* pHeap) {
++    VolumeLock lock;
+     if (pHeap == nullptr) {
+         pHeap = JKRHeap::sCurrentHeap;
+     }
+@@ -34,7 +40,7 @@
+     while (current != nullptr) {
+         JKRArchive* archive = reinterpret_cast< JKRArchive* >(current->mData);
+ 
+-        if (archive->mLoaderType == RARC_MAGIC && archive->mEntryNum == entryNum && archive->mHeap == pHeap) {
++        if (archive->mLoaderType == RARC_MAGIC && !archive->mMemoryIdentity && archive->mEntryNum == entryNum && archive->mHeap == pHeap) {
+             archive->_34++;
+             return archive;
+         }
+@@ -46,6 +52,7 @@
+ }
+ 
+ JKRArchive* JKRArchive::mount(const char* pName, EMountMode mountMode, JKRHeap* pHeap, EMountDirection mountDir) {
++    if (!pName) return nullptr;
+     s32 entryNum = DVDConvertPathToEntrynum(pName);
+ 
+     if (entryNum < 0) {
+@@ -55,7 +62,9 @@
+     return mount(entryNum, mountMode, pHeap, mountDir);
+ }
+ 
+-JKRArchive* JKRArchive::mount(long entryNum, EMountMode mountMode, JKRHeap* pHeap, EMountDirection mountDir) {
++JKRArchive* JKRArchive::mount(s32 entryNum, EMountMode mountMode, JKRHeap* pHeap, EMountDirection mountDir) {
++    VolumeLock lock;
++    if (mountMode != MOUNT_MODE_MEM || entryNum < 0) return nullptr;
+     JKRArchive* archive = check_mount_already(entryNum, pHeap);
+ 
+     if (archive != nullptr) {
+@@ -72,15 +81,8 @@
+     case MOUNT_MODE_MEM:
+         archive = new (pHeap, uVar1) JKRMemArchive(entryNum, mountDir);
+         break;
+-    case MOUNT_MODE_ARAM:
+-        archive = new (pHeap, uVar1) JKRAramArchive(entryNum, mountDir);
+-        break;
+-    case MOUNT_MODE_DVD:
+-        archive = new (pHeap, uVar1) JKRDvdArchive(entryNum, mountDir);
+-        break;
+-    case MOUNT_MODE_COMP:
+-        archive = new (pHeap, uVar1) JKRCompArchive(entryNum, mountDir);
+-        break;
++    default:
++        return nullptr;
+     }
+ 
+     if (archive != nullptr && archive->mMountMode == MOUNT_MODE_0) {
+@@ -92,6 +94,7 @@
+ }
+ 
+ bool JKRArchive::becomeCurrent(const char* pName) {
++    if (!pName || !mInfoBlock) return 0;
+     SDIDirEntry* dir;
+ 
+     if (*pName == '/') {
+@@ -116,7 +119,7 @@
+     return validDir;
+ }
+ 
+-bool JKRArchive::getDirEntry(SDirEntry* pDir, unsigned long fileIndex) const {
++bool JKRArchive::getDirEntry(SDirEntry* pDir, u32 fileIndex) const {
+     SDIFileEntry* file = findIdxResource(fileIndex);
+ 
+     if (file == nullptr) {
+@@ -131,6 +134,7 @@
+ }
+ 
+ void* JKRArchive::getResource(const char* pName) {
++    if (!pName || !mInfoBlock) return 0;
+     SDIFileEntry* file;
+ 
+     if (*pName == '/') {
+@@ -146,7 +150,8 @@
+     return nullptr;
+ }
+ 
+-void* JKRArchive::getResource(unsigned long a1, const char* pName) {
++void* JKRArchive::getResource(u32 a1, const char* pName) {
++    if (!pName || !mInfoBlock) return 0;
+     SDIFileEntry* file;
+ 
+     if (a1 == NULL_MAGIC || a1 == QUESTIONMARK_MAGIC) {
+@@ -162,7 +167,7 @@
+     return nullptr;
+ }
+ 
+-void* JKRArchive::getIdxResource(unsigned long fileIndex) {
++void* JKRArchive::getIdxResource(u32 fileIndex) {
+     SDIFileEntry* file = findIdxResource(fileIndex);
+ 
+     if (file != nullptr) {
+@@ -182,7 +187,8 @@
+     return nullptr;
+ }
+ 
+-u32 JKRArchive::readResource(void* a1, unsigned long a2, unsigned long a3, const char* pName) {
++u32 JKRArchive::readResource(void* a1, u32 a2, u32 a3, const char* pName) {
++    if (!pName || !mInfoBlock) return 0;
+     SDIFileEntry* file;
+ 
+     if (a3 == NULL_MAGIC || a3 == QUESTIONMARK_MAGIC) {
+@@ -201,7 +207,8 @@
+     return 0;
+ }
+ 
+-u32 JKRArchive::readResource(void* a1, unsigned long a2, const char* pName) {
++u32 JKRArchive::readResource(void* a1, u32 a2, const char* pName) {
++    if (!pName || !mInfoBlock) return 0;
+     SDIFileEntry* file;
+ 
+     if (*pName == '/') {
+@@ -220,7 +227,7 @@
+     return 0;
+ }
+ 
+-u32 JKRArchive::readResource(void* pResource, unsigned long a2, unsigned short fileID) {
++u32 JKRArchive::readResource(void* pResource, u32 a2, unsigned short fileID) {
+     SDIFileEntry* file = findIdResource(fileID);
+ 
+     if (file != nullptr) {
+@@ -283,6 +290,7 @@
+ }
+ 
+ u32 JKRArchive::countResource() const {
++    if (!mInfoBlock) return 0;
+     u32 count = 0;
+ 
+     for (u32 i = 0; i < mInfoBlock->mNrFiles; i++) {
+@@ -295,6 +303,7 @@
+ }
+ 
+ s32 JKRArchive::countFile(const char* pName) const {
++    if (!pName || !mInfoBlock) return 0;
+     SDIDirEntry* dir;
+ 
+     if (*pName == '/') {
+@@ -317,6 +326,7 @@
+ }
+ 
+ JKRArcFinder* JKRArchive::getFirstFile(const char* pName) const {
++    if (!pName || !mInfoBlock) return 0;
+     SDIDirEntry* dir;
+ 
+     if (*pName == '/') {
+@@ -338,7 +348,7 @@
+     return nullptr;
+ }
+ 
+-u32 JKRArchive::getFileAttribute(unsigned long fileIndex) const {
++u32 JKRArchive::getFileAttribute(u32 fileIndex) const {
+     SDIFileEntry* file = findIdxResource(fileIndex);
+ 
+     if (file != nullptr) {
+diff --git a/src/JSystem/JKernel/JKRFileLoader.cpp b/src/JSystem/JKernel/JKRFileLoader.cpp
+--- a/src/JSystem/JKernel/JKRFileLoader.cpp
++++ b/src/JSystem/JKernel/JKRFileLoader.cpp
+@@ -1,5 +1,12 @@
+ #include "JSystem/JKernel/JKRFileLoader.hpp"
+ #include <revolution.h>
++
++namespace {
++struct VolumeLock {
++    VolumeLock() { OSLockMutex(&JKRFileLoader::sVolumeListMutex); }
++    ~VolumeLock() { OSUnlockMutex(&JKRFileLoader::sVolumeListMutex); }
++};
++}
+ 
+ JKRFileLoader* JKRFileLoader::sCurrentVolume;
+ JSUList< JKRFileLoader > JKRFileLoader::sVolumeList = JSUList< JKRFileLoader >();
+@@ -9,6 +16,7 @@
+     mLoaderName = nullptr;
+     mLoaderType = 0;
+     _34 = 0;
++    mIsMounted = false;
+ }
+ 
+ JKRFileLoader::~JKRFileLoader() {
+@@ -18,6 +26,7 @@
+ }
+ 
+ void JKRFileLoader::unmount() {
++    VolumeLock lock;
+     if (_34 == 0) {
+         return;
+     }
+@@ -30,6 +39,7 @@
+ }
+ 
+ void* JKRFileLoader::getGlbResource(const char* pName, JKRFileLoader* pLoader) {
++    VolumeLock lock;
+     void* resource = nullptr;
+ 
+     if (pLoader != nullptr) {
+diff --git a/src/JSystem/JKernel/JKRFileFinder.cpp b/src/JSystem/JKernel/JKRFileFinder.cpp
+--- a/src/JSystem/JKernel/JKRFileFinder.cpp
++++ b/src/JSystem/JKernel/JKRFileFinder.cpp
+@@ -1,7 +1,7 @@
+ #include "JSystem/JKernel/JKRFileFinder.hpp"
+ #include "JSystem/JKernel/JKRArchive.hpp"
+ 
+-JKRArcFinder::JKRArcFinder(JKRArchive* pArchive, long firstFileIndex, long nrFiles) {
++JKRArcFinder::JKRArcFinder(JKRArchive* pArchive, s32 firstFileIndex, s32 nrFiles) {
+     mArchive = pArchive;
+     mHasMoreFiles = nrFiles > 0;
+     mFirstIndex = firstFileIndex;

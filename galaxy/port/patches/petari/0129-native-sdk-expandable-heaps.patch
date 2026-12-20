@@ -1,0 +1,92 @@
+--- a/src/RVL_SDK/mem/mem_list.c
++++ b/src/RVL_SDK/mem/mem_list.c
+@@ -2,7 +2,7 @@
+ 
+ 
+ // I've tried inlines but only a macro seems to work
+-#define GetLink(parent_list, obj) ((MEMLink*)(((u32)(obj))+(parent_list)->offs))
++#define GetLink(parent_list, obj) ((MEMLink*)((u8*)(obj)+(parent_list)->offs))
+ 
+ void MEMInitList(MEMList *pList, u16 offs) {
+     pList->head = NULL;
+--- a/src/RVL_SDK/mem/mem_expHeap.c
++++ b/src/RVL_SDK/mem/mem_expHeap.c
+@@ -1,4 +1,16 @@
+ #include "revolution/mem/expHeap.h"
++#include <limits.h>
++
++#define NATIVE_HEAP_ALIGNMENT _Alignof(MEMiExpHeapMBlockHead)
++
++static int NativeAlignment_(int alignment) {
++    int magnitude;
++    if (alignment == INT_MIN || alignment == 0) return 0;
++    magnitude = alignment < 0 ? -alignment : alignment;
++    if ((magnitude & (magnitude - 1)) != 0) return 0;
++    if ((unsigned)magnitude < NATIVE_HEAP_ALIGNMENT) magnitude = NATIVE_HEAP_ALIGNMENT;
++    return alignment < 0 ? -magnitude : magnitude;
++}
+ 
+ #define FillFreeMemory(pHeapHd, address, size) ((void)0)
+ #define FillNoUseMemory(pHeapHd, address, size) ((void)0)
+@@ -155,13 +167,13 @@
+ 
+     pMBHeadFreePrev = RemoveMBlock_(&pEHHead->mbFreeList, pMBHeadFree);
+ 
+-    if (GetOffsetFromPtr(freeRgnT.start, freeRgnT.end) < sizeof(MEMiExpHeapMBlockHead) + 4) {
++    if (GetOffsetFromPtr(freeRgnT.start, freeRgnT.end) < sizeof(MEMiExpHeapMBlockHead) + NATIVE_HEAP_ALIGNMENT) {
+         freeRgnT.end = freeRgnT.start;
+     } else {
+         pMBHeadFreePrev = InsertMBlock_(&pEHHead->mbFreeList, InitFreeMBlock_(&freeRgnT), pMBHeadFreePrev);
+     }
+ 
+-    if (GetOffsetFromPtr(freeRgnB.start, freeRgnB.end) < sizeof(MEMiExpHeapMBlockHead) + 4) {
++    if (GetOffsetFromPtr(freeRgnB.start, freeRgnB.end) < sizeof(MEMiExpHeapMBlockHead) + NATIVE_HEAP_ALIGNMENT) {
+         freeRgnB.start = freeRgnB.end;
+     } else {
+         (void)InsertMBlock_(&pEHHead->mbFreeList, InitFreeMBlock_(&freeRgnB), pMBHeadFreePrev);
+@@ -291,11 +303,12 @@
+ MEMHeapHandle MEMCreateExpHeapEx(void* startAddress, u32 size, u16 optFlag) {
+     void* endAddress;
+ 
+-    endAddress = RoundDownPtr(AddU32ToPtr(startAddress, size), 4);
+-    startAddress = RoundUpPtr(startAddress, 4);
++    if (!startAddress || size > UINTPTR_MAX - GetUIntPtr(startAddress)) return NULL;
++    endAddress = RoundDownPtr(AddU32ToPtr(startAddress, size), NATIVE_HEAP_ALIGNMENT);
++    startAddress = RoundUpPtr(startAddress, NATIVE_HEAP_ALIGNMENT);
+ 
+     if (GetUIntPtr(startAddress) > GetUIntPtr(endAddress) ||
+-        GetOffsetFromPtr(startAddress, endAddress) < sizeof(MEMiHeapHead) + sizeof(MEMiExpHeapHead) + sizeof(MEMiExpHeapMBlockHead) + 4) {
++        GetOffsetFromPtr(startAddress, endAddress) < sizeof(MEMiHeapHead) + sizeof(MEMiExpHeapHead) + sizeof(MEMiExpHeapMBlockHead) + NATIVE_HEAP_ALIGNMENT) {
+         return 0;
+     }
+ 
+@@ -317,7 +330,9 @@
+         size = 1;
+     }
+ 
+-    size = RoundUp(size, 4);
++    alignment = NativeAlignment_(alignment);
++    if (!heap || !alignment || size > GetOffsetFromPtr(heap->heapStart, heap->heapEnd)) return NULL;
++    size = RoundUp(size, NATIVE_HEAP_ALIGNMENT);
+ 
+     LockHeap(heap);
+ 
+@@ -361,7 +376,9 @@
+ }
+ 
+ u32 MEMGetAllocatableSizeForExpHeapEx(MEMHeapHandle heap, int alignment) {
+-    alignment = __abs(alignment);
++    alignment = NativeAlignment_(alignment);
++    if (!heap || !alignment) return 0;
++    if (alignment < 0) alignment = -alignment;
+ 
+     LockHeap(heap);
+ 
+--- a/src/RVL_SDK/mem/mem_heapCommon.c
++++ b/src/RVL_SDK/mem/mem_heapCommon.c
+@@ -65,4 +65,5 @@
+     MEMRemoveListObject(pList, pHeapHd);
+     OSUnlockMutex(&sRootMutex);
+     pHeapHd->signature = 0;
++    OSDestroyMutex(&pHeapHd->mutex);
+ }

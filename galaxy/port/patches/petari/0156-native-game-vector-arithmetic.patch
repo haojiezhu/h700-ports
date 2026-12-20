@@ -1,0 +1,51 @@
+--- a/src/Game/Util/MathUtil.cpp
++++ b/src/Game/Util/MathUtil.cpp
+@@ -7,6 +7,7 @@
+ #include <JSystem/JMath/JMATrigonometric.hpp>
+ #include <JSystem/JMath/JMath.hpp>
+ #include <revolution/mtx.h>
++#include <cmath>
+ 
+ extern "C" int __fpclassifyf(f32);
+ 
+@@ -1174,6 +1175,15 @@
+         psq_st     f2, 4(pDst),  0, 0
+     }  // clang-format on
+     return dot;
++#else
++    const Vec source = *pSrc, direction = *pKill;
++    const f32 dot = std::fma(source.x, direction.x, source.y * direction.y) + source.z * direction.z;
++    *const_cast<Vec*>(pDst) = {
++        std::fma(-dot, direction.x, source.x),
++        std::fma(-dot, direction.y, source.y),
++        std::fma(-dot, direction.z, source.z)
++    };
++    return dot;
+ #endif
+ }
+ 
+@@ -1201,6 +1211,12 @@
+             psq_st f2, 8(pA1), 1, 0
+         }
+ 
++#else
++        const TVec3f first = *pA1, second = *pA2;
++        const_cast<TVec3f*>(pA1)->set(
++            std::fma(second.x, a3, first.x),
++            std::fma(second.y, a3, first.y),
++            std::fma(second.z, a3, first.z));
+ #endif
+     }
+ 
+@@ -1219,6 +1235,11 @@
+             psq_st    f3, 8(pA3), 1, 0
+         }
+ 
++#else
++        const TVec3f first = *pA1, second = *pA2;
++        pA3->set(std::fma(second.x, a5, first.x * a4),
++                 std::fma(second.y, a5, first.y * a4),
++                 std::fma(second.z, a5, first.z * a4));
+ #endif
+     }
+ 

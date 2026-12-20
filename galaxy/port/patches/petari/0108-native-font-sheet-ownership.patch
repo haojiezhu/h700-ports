@@ -1,0 +1,59 @@
+--- a/libs/nw4r/include/nw4r/ut/ResFontBase.h
++++ b/libs/nw4r/include/nw4r/ut/ResFontBase.h
+@@ -35,6 +35,7 @@
+                 virtual bool HasGlyph(CharCode c) const;
+                 virtual FontEncoding GetEncoding() const;
+ 
++                u32 RetainNativeTextureSource() const;
+                 void SetResourceBuffer(void*, std::shared_ptr<galaxy::compat::NativeFontData>);
+                 void* RemoveResourceBuffer();
+                 u16 FindGlyphIndex(CharCode c) const;
+--- a/src/nw4r/ut/ut_CharWriter.cpp
++++ b/src/nw4r/ut/ut_CharWriter.cpp
+@@ -1,4 +1,7 @@
+ #include "nw4r/ut/CharWriter.h"
++#ifndef __MWERKS__
++#include "nw4r/ut/ResFontBase.h"
++#endif
+ #include "nw4r/ut/Font.h"
+ #include <revolution/gx/GXVert.h>
+ 
+@@ -39,6 +42,10 @@
+             loadInfo.texture = glyph.pTexture;
+             loadInfo.filter = mFilter;
+ 
++#ifndef __MWERKS__
++            if (auto* resource = dynamic_cast<const detail::ResFontBase*>(mFont))
++                loadInfo.nativeToken = resource->RetainNativeTextureSource();
++#endif
+             if (loadInfo != mLoadingTexture) {
+                 GXTexObj tobj;
+ 
+--- a/libs/nw4r/include/nw4r/ut/CharWriter.h
++++ b/libs/nw4r/include/nw4r/ut/CharWriter.h
+@@ -60,14 +60,24 @@
+                 GXTexMapID slot;
+                 const void* texture;
+                 TextureFilter filter;
++#ifndef __MWERKS__
++                u32 nativeToken = 0;
++#endif
+ 
+                 void Reset() {
+                     slot = GX_TEXMAP_NULL;
+                     texture = nullptr;
++#ifndef __MWERKS__
++                    nativeToken = 0;
++#endif
+                 }
+ 
+                 bool operator!=(const LoadingTexture& rhs) const {
+-                    return (slot != rhs.slot) || (texture != rhs.texture) || (filter != rhs.filter);
++                    return (slot != rhs.slot) || (texture != rhs.texture) || (filter != rhs.filter)
++#ifndef __MWERKS__
++                        || nativeToken != rhs.nativeToken
++#endif
++                        ;
+                 }
+             };
+ 

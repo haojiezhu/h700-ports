@@ -1,0 +1,65 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JAISound.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAISound.hpp
+@@ -27,9 +27,7 @@
+     }
+ 
+     JAISoundID(u32 sectionID, u32 groupID, u32 waveID) {
+-        mID.info.type.parts.sectionID = sectionID;
+-        mID.info.type.parts.groupID = groupID;
+-        mID.info.waveID = waveID;
++        mID.mComposite = ((sectionID & 0xff) << 24) | ((groupID & 0xff) << 16) | (waveID & 0xffff);
+     }
+ 
+     operator u32() const {
+@@ -45,33 +43,31 @@
+     }
+ 
+     u8 getSectionID() const {
+-        return mID.info.type.parts.sectionID;
++        return mID.mComposite >> 24;
+     }
+ 
+     void setSectionID(u8 id) {
+-        mID.info.type.parts.sectionID = id;
++        mID.mComposite = (mID.mComposite & 0x00ffffff) | (u32(id) << 24);
+     }
+ 
+     u8 getGroupID() const {
+-        return mID.info.type.parts.groupID;
++        return (mID.mComposite >> 16) & 0xff;
+     }
+ 
+     void setGroupID(u8 id) {
+-        mID.info.type.parts.groupID = id;
++        mID.mComposite = (mID.mComposite & 0xff00ffff) | (u32(id) << 16);
+     }
+ 
+     u16 getWaveID() const {
+-        return mID.info.waveID;
++        return mID.mComposite & 0xffff;
+     }
+ 
+     void setWaveID(u16 id) {
+-        mID.info.waveID = id;
++        mID.mComposite = (mID.mComposite & 0xffff0000) | id;
+     }
+ 
+     void set(u8 sectionID, u8 groupID, u16 waveID) {
+-        setSectionID(sectionID);
+-        setGroupID(groupID);
+-        setWaveID(waveID);
++        mID.mComposite = (u32(sectionID) << 24) | (u32(groupID) << 16) | waveID;
+     }
+ 
+     /* 0x00 */ union {
+--- a/src/JSystem/JAudio2/JAISeMgr.cpp
++++ b/src/JSystem/JAudio2/JAISeMgr.cpp
+@@ -295,7 +295,7 @@
+         category = soundInfoPtr->getCategory(id);
+         priority = soundInfoPtr->getPriority(id);
+     } else {
+-        category = id.mID.info.type.parts.groupID;
++        category = id.getGroupID();
+         priority = 0;
+     }
+ 

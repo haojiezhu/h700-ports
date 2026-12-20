@@ -1,0 +1,749 @@
+diff --git a/include/Game/Animation/XanimeCore.hpp b/include/Game/Animation/XanimeCore.hpp
+--- a/include/Game/Animation/XanimeCore.hpp
++++ b/include/Game/Animation/XanimeCore.hpp
+@@ -32,7 +32,7 @@ public:
+     /* 0x38 */ TVec3f _38;
+     /* 0x44 */ J3DTransformInfo _44;
+     /* 0x64 */ MtxPtr _64;
+-    /* 0x68 */ u32 _68;
++    /* 0x68 */ MtxPtr _68;
+     /* 0x6C */ MtxPtr _6C;
+ };
+ 
+diff --git a/include/Game/Boss/TripodBossAccesser.hpp b/include/Game/Boss/TripodBossAccesser.hpp
+--- a/include/Game/Boss/TripodBossAccesser.hpp
++++ b/include/Game/Boss/TripodBossAccesser.hpp
+@@ -44,7 +44,7 @@ namespace MR {
+     bool isRideMarioTripodBoss();
+     bool tryDamageDemoTripodBoss();
+     void requestEndDamageDemoTripodBoss();
+-    u32 getTripodBossGravityHostID();
++    const void* getTripodBossGravityHostID();
+     void setTripodBossJointAttachBaseMatrix(const TPos3f&, s32);
+     void requestStartTripodBossStepSequence(s32);
+     void addTripodBossStepPoint(TripodBossStepPoint*);
+diff --git a/include/Game/Camera/CameraParamChunk.hpp b/include/Game/Camera/CameraParamChunk.hpp
+--- a/include/Game/Camera/CameraParamChunk.hpp
++++ b/include/Game/Camera/CameraParamChunk.hpp
+@@ -11,7 +11,7 @@ class CameraGeneralParam {
+ public:
+     CameraGeneralParam()
+         : mString(), mDist(1200.0f), mAxis(0.0f, 1.0f, 0.0f), mWPoint(0.0f, 0.0f, 0.0f), mUp(0.0f, 1.0f, 0.0f), mAngleA(), mAngleB(0.3f), mNum1(),
+-          mNum2() {
++          mNum2(), mAnimData(nullptr) {
+     }
+ 
+     CameraGeneralParam& operator=(const CameraGeneralParam&);
+@@ -25,6 +25,7 @@ public:
+     /* 0x30 */ s32 mNum1;
+     /* 0x34 */ s32 mNum2;
+     /* 0x38 */ CameraParamString mString;
++    u8* mAnimData;
+ };
+ 
+ class CameraParamChunk {
+diff --git a/include/Game/Effect/EffectObjGravityDust.hpp b/include/Game/Effect/EffectObjGravityDust.hpp
+--- a/include/Game/Effect/EffectObjGravityDust.hpp
++++ b/include/Game/Effect/EffectObjGravityDust.hpp
+@@ -15,7 +15,7 @@ public:
+     virtual f32 getFarClipDistance() const {
+         return 50.0f;
+     }
+-    virtual TVec3f* getClippingCenterOffset() const;
++    virtual TVec3f getClippingCenterOffset() const;
+     virtual bool isSyncClipping() const {
+         return true;
+     }
+diff --git a/include/Game/Effect/SimpleEffectObj.hpp b/include/Game/Effect/SimpleEffectObj.hpp
+--- a/include/Game/Effect/SimpleEffectObj.hpp
++++ b/include/Game/Effect/SimpleEffectObj.hpp
+@@ -19,10 +19,8 @@ public:
+         return 50.0f;
+     };
+ 
+-    virtual TVec3f* getClippingCenterOffset() const {
+-        TVec3f vec;
+-        vec.set(0.0f, 0.0f, 0.0f);
+-        return &vec;
++    virtual TVec3f getClippingCenterOffset() const {
++        return TVec3f(0.0f, 0.0f, 0.0f);
+     };
+ 
+     virtual bool isSyncClipping() const {
+diff --git a/include/Game/Gravity/PlanetGravityManager.hpp b/include/Game/Gravity/PlanetGravityManager.hpp
+--- a/include/Game/Gravity/PlanetGravityManager.hpp
++++ b/include/Game/Gravity/PlanetGravityManager.hpp
+@@ -31,7 +31,7 @@ public:
+     /// @param rPosition The position in space to calculate the gravity at.
+     /// @param gravityType The affected gravity context (normal, shadow, magnet, etc.)
+     /// @param requester The pointer of the object requesting the gravity vector.
+-    bool calcTotalGravityVector(TVec3f* pGravity, GravityInfo* pInfo, const TVec3f& rPosition, u32 gravityType, u32 requester) const;
++    bool calcTotalGravityVector(TVec3f* pGravity, GravityInfo* pInfo, const TVec3f& rPosition, u32 gravityType, const void* requester) const;
+ 
+     /// @brief Registers a PlanetGravity instance to the array of gravities. The higher the gravity's priority is, the
+     /// closer it will be placed towards the array's beginning.
+diff --git a/include/Game/MapObj/MorphItemObjNeo.hpp b/include/Game/MapObj/MorphItemObjNeo.hpp
+--- a/include/Game/MapObj/MorphItemObjNeo.hpp
++++ b/include/Game/MapObj/MorphItemObjNeo.hpp
+@@ -157,8 +157,8 @@ public:
+         return 50.0f;
+     }
+ 
+-    virtual TVec3f* getClippingCenterOffset() const {
+-        return &(TVec3f(0.0f, 200.0f, 0.0f));
++    virtual TVec3f getClippingCenterOffset() const {
++        return TVec3f(0.0f, 200.0f, 0.0f);
+     }
+ 
+     virtual bool isSyncClipping() const {
+@@ -177,8 +177,8 @@ public:
+     virtual f32 getFarClipDistance() const {
+         return 50.0f;
+     };
+-    virtual TVec3f* getClippingCenterOffset() const {
+-        return &(TVec3f(0.0f, 200.0f, 0.0f));
++    virtual TVec3f getClippingCenterOffset() const {
++        return TVec3f(0.0f, 200.0f, 0.0f);
+     };
+     virtual bool isSyncClipping() const {
+         return true;
+@@ -198,8 +198,8 @@ public:
+         return 50.0f;
+     }
+ 
+-    virtual TVec3f* getClippingCenterOffset() const {
+-        return &TVec3f(0.0f, 580.0f, 0.0f);
++    virtual TVec3f getClippingCenterOffset() const {
++        return TVec3f(0.0f, 580.0f, 0.0f);
+     }
+ 
+     virtual bool isSyncClipping() const {
+diff --git a/include/Game/Player/Mario.hpp b/include/Game/Player/Mario.hpp
+--- a/include/Game/Player/Mario.hpp
++++ b/include/Game/Player/Mario.hpp
+@@ -1004,7 +1004,7 @@ public:
+     /* 0x984 */ Task _984[0xb];
+     /* 0xA08 */ u32 _A08[11];
+     /* 0xA34 */ u16 _A34;
+-    /* 0xA38 */ u32 _A38;
++    /* 0xA38 */ HitSensor* _A38;
+     /* 0xA3C */ u16 _A3C;
+     /* 0xA40 */ TVec3f _A40;
+     /* 0xA4C */ TVec3f _A4C;
+diff --git a/include/Game/Player/PlayerEvent.hpp b/include/Game/Player/PlayerEvent.hpp
+--- a/include/Game/Player/PlayerEvent.hpp
++++ b/include/Game/Player/PlayerEvent.hpp
+@@ -90,7 +90,7 @@ public:
+ 
+     template < typename T >
+     void addEventSequence(const char* pName) {
+-        mHashTable->add(pName, reinterpret_cast< u32 >(new T()), false);
++        mHashTable->addPointer(pName, new T(), false);
+     }
+ 
+ private:
+diff --git a/include/Game/Util/GravityUtil.hpp b/include/Game/Util/GravityUtil.hpp
+--- a/include/Game/Util/GravityUtil.hpp
++++ b/include/Game/Util/GravityUtil.hpp
+@@ -10,17 +10,17 @@ class PlanetGravity;
+ 
+ namespace MR {
+     void registerGravity(PlanetGravity* pGravity);
+-    bool calcGravityVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcGravityVector(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcDropShadowVector(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcGravityAndDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcGravityAndMagnetVector(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcGravityVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcGravityVectorOrZero(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcDropShadowVectorOrZero(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcGravityAndDropShadowVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host);
+-    bool calcAttractMarioLauncherOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host);
++    bool calcGravityVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcGravityVector(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcDropShadowVector(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcGravityAndDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcGravityAndMagnetVector(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcGravityVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcGravityVectorOrZero(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcDropShadowVectorOrZero(const NameObj* pObj, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcGravityAndDropShadowVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host);
++    bool calcAttractMarioLauncherOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host);
+     bool isZeroGravity(const LiveActor* pActor);
+     bool isLightGravity(const GravityInfo& rInfo);
+     void settingGravityParamFromJMap(PlanetGravity* pGravity, const JMapInfoIter& rIter);
+diff --git a/include/Game/Util/HashUtil.hpp b/include/Game/Util/HashUtil.hpp
+--- a/include/Game/Util/HashUtil.hpp
++++ b/include/Game/Util/HashUtil.hpp
+@@ -1,31 +1,49 @@
+ #pragma once
+ 
+ #include <revolution/types.h>
++#include <cstdint>
+ 
+ class HashSortTable {
+ public:
++    using Value = std::uintptr_t;
++
+     /// @brief Creates a new `HashSortTable` with the given maximum size.
+     /// @param numMax The maximum number of key-value pairs that can be stored.
+     HashSortTable(u32 numMax);
+ 
+     /// @brief Appends the given key-value pair to the table.
+     /// @param[in] pName A pointer to the null-terminated string to hash for use as the key.
+-    /// @param value An unsigned 32-bit integer for use as the value.
++    /// @param value An integer or pointer-sized payload for use as the value.
+     /// @param isSkip Determines if duplicate keys should be considered before adding the key-value pair to the table.
+     /// @return `true` if the key-value pair was added to the table, `false` otherwise.
+-    bool add(const char* pName, u32 value, bool isSkip);
++    bool add(const char* pName, Value value, bool isSkip);
+ 
+     /// @brief Appends the given key-value pair to the table without considering duplicate keys.
+     /// @param hash The hash code of the name for use as the key.
+-    /// @param value An unsigned 32-bit integer for use as the value.
++    /// @param value An integer or pointer-sized payload for use as the value.
+     /// @return `true` if the key-value pair was added to the table, `false` otherwise.
+-    bool add(u32 hash, u32 value);
++    bool add(u32 hash, Value value);
+ 
+     /// @brief Appends the given key-value pair to the table if the key does not already exist in it.
+     /// @param hash The hash code of the name for use as the key.
+-    /// @param value An unsigned 32-bit integer for use as the value.
++    /// @param value An integer or pointer-sized payload for use as the value.
+     /// @return `true` if the key-value pair was added to the table, `false` otherwise.
+-    bool addOrSkip(u32 hash, u32 value);
++    bool addOrSkip(u32 hash, Value value);
++
++    template <class T>
++    bool addPointer(const char* pName, T* pValue, bool isSkip) {
++        return add(pName, reinterpret_cast<Value>(pValue), isSkip);
++    }
++
++    template <class T>
++    bool searchPointer(const char* pName, T** pDst) {
++        Value value = 0;
++        bool found = searchValue(pName, &value);
++        if (pDst != nullptr) {
++            *pDst = reinterpret_cast<T*>(value);
++        }
++        return found;
++    }
+ 
+     /// @brief Sorts the key-value pairs in ascending order by its keys.
+     void sort();
+@@ -60,6 +78,9 @@ public:
+     }
+ 
+ private:
++    bool searchValue(u32 hash, Value* pDst);
++    bool searchValue(const char* pName, Value* pDst);
++
+     /// @brief Determines if the table was sorted by its keys.
+     /* 0x00 */ bool mIsSorted;
+ 
+@@ -67,7 +88,7 @@ private:
+     /* 0x04 */ u32* mHashArray;
+ 
+     /// @brief A pointer to an array of all the values.
+-    /* 0x08 */ u32* mValueArray;
++    /* 0x08 */ Value* mValueArray;
+ 
+     /// @brief A pointer to an array of indices corresponding to the start of each bucket.
+     /* 0x0C */ u16* mBucketArray;
+diff --git a/src/Game/Boss/Dodoryu.cpp b/src/Game/Boss/Dodoryu.cpp
+--- a/src/Game/Boss/Dodoryu.cpp
++++ b/src/Game/Boss/Dodoryu.cpp
+@@ -338,7 +338,7 @@ void Dodoryu::endClipped() {
+ }
+ 
+ void Dodoryu::snapToGround() {
+-    MR::calcGravityVector(this, &mGravity, nullptr, false);
++    MR::calcGravityVector(this, &mGravity, nullptr, nullptr);
+ 
+     Triangle triangle;
+     TVec3f v4;
+@@ -1046,7 +1046,7 @@ void DodoryuRabbit::updatePos(f32 f1) {
+     MR::calcRailPosAtCoord(&railPos, mHost, _C4);
+     mPosition.set(railPos);
+ 
+-    MR::calcGravityVector(this, &mGravity, nullptr, false);
++    MR::calcGravityVector(this, &mGravity, nullptr, nullptr);
+ 
+     TVec3f upVec(-mGravity);
+     TVec3f railDir;
+diff --git a/src/Game/Boss/SkeletalFishGuard.cpp b/src/Game/Boss/SkeletalFishGuard.cpp
+--- a/src/Game/Boss/SkeletalFishGuard.cpp
++++ b/src/Game/Boss/SkeletalFishGuard.cpp
+@@ -111,7 +111,7 @@ void SkeletalFishGuard::exeAppear() {
+         _DC.set< f32 >(MR::getRandom(-1.0f, 1.0f), MR::getRandom(-1.0f, 1.0f), MR::getRandom(-1.0f, 1.0f));
+     }
+ 
+-    MR::calcGravityVector(this, _10C, &v32, nullptr, false);
++    MR::calcGravityVector(this, _10C, &v32, nullptr, nullptr);
+     TVec3f v31 = _10C - v32 * 1000.0f;
+     calcTarget(&_E8, &_F4, &_100, 300 - getNerveStep());
+     TVec3f v30 = _DC;
+diff --git a/src/Game/Boss/TripodBossAccesser.cpp b/src/Game/Boss/TripodBossAccesser.cpp
+--- a/src/Game/Boss/TripodBossAccesser.cpp
++++ b/src/Game/Boss/TripodBossAccesser.cpp
+@@ -159,8 +159,8 @@ void MR::requestEndDamageDemoTripodBoss() {
+     getTripodBossAccesser()->getTriPodBoss()->requestEndDamageDemo();
+ }
+ 
+-u32 MR::getTripodBossGravityHostID() {
+-    return reinterpret_cast< u32 >(getTripodBossAccesser());
++const void* MR::getTripodBossGravityHostID() {
++    return getTripodBossAccesser();
+ }
+ 
+ void MR::setTripodBossJointAttachBaseMatrix(const TPos3f& rPos, s32 id) {
+diff --git a/src/Game/Camera/CamTranslatorAnim.cpp b/src/Game/Camera/CamTranslatorAnim.cpp
+--- a/src/Game/Camera/CamTranslatorAnim.cpp
++++ b/src/Game/Camera/CamTranslatorAnim.cpp
+@@ -5,8 +5,7 @@
+ void CamTranslatorAnim::setParam(const CameraParamChunk* pChunk) {
+     CameraAnim* camera = mCamera;
+ 
+-    // mNum1 is used to store the pointer to the data
+-    camera->setParam(reinterpret_cast< u8* >(pChunk->mGeneralParam->mNum1), pChunk->mGeneralParam->mDist);
++    camera->setParam(pChunk->mGeneralParam->mAnimData, pChunk->mGeneralParam->mDist);
+ }
+ 
+ Camera* CamTranslatorAnim::CamTranslatorAnim::getCamera() const {
+@@ -14,5 +13,5 @@ Camera* CamTranslatorAnim::CamTranslatorAnim::getCamera() const {
+ }
+ 
+ u32 CamTranslatorAnim::getAnimFrame(const CameraParamChunk* pChunk) const {
+-    return CameraAnim::getAnimFrame(reinterpret_cast< u8* >(pChunk->mGeneralParam->mNum1));
++    return CameraAnim::getAnimFrame(pChunk->mGeneralParam->mAnimData);
+ }
+\ No newline at end of file
+diff --git a/src/Game/Camera/CameraManGame.cpp b/src/Game/Camera/CameraManGame.cpp
+--- a/src/Game/Camera/CameraManGame.cpp
++++ b/src/Game/Camera/CameraManGame.cpp
+@@ -493,7 +493,7 @@ void CameraManGame::createStartAnimCamera() {
+         CameraDirector* director = CameraLocalUtil::getCameraDirector();
+         chunk->setCameraType("CAM_TYPE_ANIM", director->mHolder);
+ 
+-        chunk->mGeneralParam->mNum1 = reinterpret_cast< s32 >(data);
++        chunk->mGeneralParam->mAnimData = static_cast< u8* >(data);
+         chunk->_64 = true;
+     }
+ }
+diff --git a/src/Game/Camera/CameraParamChunk.cpp b/src/Game/Camera/CameraParamChunk.cpp
+--- a/src/Game/Camera/CameraParamChunk.cpp
++++ b/src/Game/Camera/CameraParamChunk.cpp
+@@ -26,6 +26,7 @@ CameraGeneralParam& CameraGeneralParam::operator=(const CameraGeneralParam& rOth
+     mNum1 = rOther.mNum1;
+     mNum2 = rOther.mNum2;
+     mString = rOther.mString;
++    mAnimData = rOther.mAnimData;
+ 
+     return *this;
+ }
+diff --git a/src/Game/Effect/AutoEffectInfo.cpp b/src/Game/Effect/AutoEffectInfo.cpp
+--- a/src/Game/Effect/AutoEffectInfo.cpp
++++ b/src/Game/Effect/AutoEffectInfo.cpp
+@@ -2,7 +2,7 @@
+ #include "Game/Util/JMapInfo.hpp"
+ #include "Game/Util/StringUtil.hpp"
+ 
+-extern "C" u32 strtoul(const char*, char**, int);
++#include <cstdlib>
+ 
+ namespace {
+     u32 str2Color(const char* pStr) NO_INLINE {
+diff --git a/src/Game/Effect/EffectObjGravityDust.cpp b/src/Game/Effect/EffectObjGravityDust.cpp
+--- a/src/Game/Effect/EffectObjGravityDust.cpp
++++ b/src/Game/Effect/EffectObjGravityDust.cpp
+@@ -22,8 +22,8 @@ f32 EffectObjGravityDust::getClippingRadius() const {
+     return mScale.length() * 500.0f;
+ }
+ 
+-TVec3f* EffectObjGravityDust::getClippingCenterOffset() const {
+-    return &(TVec3f(0.0f, 500.0f * mScale.y, 0.0f));
++TVec3f EffectObjGravityDust::getClippingCenterOffset() const {
++    return TVec3f(0.0f, 500.0f * mScale.y, 0.0f);
+ }
+ 
+ EffectObjGravityDust::~EffectObjGravityDust() {
+diff --git a/src/Game/Effect/SimpleEffectObj.cpp b/src/Game/Effect/SimpleEffectObj.cpp
+--- a/src/Game/Effect/SimpleEffectObj.cpp
++++ b/src/Game/Effect/SimpleEffectObj.cpp
+@@ -67,7 +67,7 @@ void SimpleEffectObj::init(const JMapInfoIter& rIter) {
+         MR::registerDemoSimpleCastAll(this);
+     }
+ 
+-    _90.set(mPosition + *getClippingCenterOffset());
++    _90.set(mPosition + getClippingCenterOffset());
+     MR::setClippingTypeSphere(this, getClippingRadius(), &_90);
+     MR::setGroupClipping(this, rIter, 0x40);
+     MR::setClippingFar(this, getFarClipDistance());
+diff --git a/src/Game/Gravity/PlanetGravityManager.cpp b/src/Game/Gravity/PlanetGravityManager.cpp
+--- a/src/Game/Gravity/PlanetGravityManager.cpp
++++ b/src/Game/Gravity/PlanetGravityManager.cpp
+@@ -8,7 +8,7 @@ PlanetGravityManager::PlanetGravityManager(const char* pName) : NameObj(pName) {
+ void PlanetGravityManager::init(const JMapInfoIter& rIter) {
+ }
+ 
+-bool PlanetGravityManager::calcTotalGravityVector(TVec3f* pGravity, GravityInfo* pInfo, const TVec3f& rPosition, u32 gravityType, u32 host) const {
++bool PlanetGravityManager::calcTotalGravityVector(TVec3f* pGravity, GravityInfo* pInfo, const TVec3f& rPosition, u32 gravityType, const void* host) const {
+     TVec3f totalGravity;
+     totalGravity.zero();
+ 
+@@ -31,7 +31,7 @@ bool PlanetGravityManager::calcTotalGravityVector(TVec3f* pGravity, GravityInfo*
+         }
+ 
+         // Gravity is valid, matches specified gravity type(s) and does not have same host
+-        if (validGravity && ((gravityType & (*pGravities)->mGravityType) != 0) && (host != (u32)(*pGravities)->mHost)) {
++        if (validGravity && ((gravityType & (*pGravities)->mGravityType) != 0) && (host != (*pGravities)->mHost)) {
+             // Is priority lower -> end of list reached as it's sorted in descending order
+             s32 priority = (*pGravities)->mPriority;
+ 
+diff --git a/src/Game/LiveActor/EffectKeeper.cpp b/src/Game/LiveActor/EffectKeeper.cpp
+--- a/src/Game/LiveActor/EffectKeeper.cpp
++++ b/src/Game/LiveActor/EffectKeeper.cpp
+@@ -172,10 +172,10 @@ MultiEmitter* EffectKeeper::getEmitter(const char* pParam1) const {
+     }
+ 
+     if (_18 != nullptr && _18->isSorted()) {
+-        u32 result = 0;
++        MultiEmitter* result = nullptr;
+ 
+-        if (_18->search(pParam1, &result)) {
+-            return reinterpret_cast< MultiEmitter* >(result);
++        if (_18->searchPointer(pParam1, &result)) {
++            return result;
+         }
+     }
+ 
+@@ -347,11 +347,11 @@ void EffectKeeper::registMultiEmitter(MultiEmitter* pEmitter, const char* pParam
+         pEmitter->setName(pParam3);
+ 
+         if (_18 != nullptr) {
+-            _18->add(pParam3, reinterpret_cast< u32 >(pEmitter), 0);
++            _18->addPointer(pParam3, pEmitter, false);
+         }
+     } else {
+         if (_18 != nullptr) {
+-            _18->add(pParam2, reinterpret_cast< u32 >(pEmitter), 0);
++            _18->addPointer(pParam2, pEmitter, false);
+         }
+     }
+ 
+diff --git a/src/Game/Map/KCollision.cpp b/src/Game/Map/KCollision.cpp
+--- a/src/Game/Map/KCollision.cpp
++++ b/src/Game/Map/KCollision.cpp
+@@ -1198,7 +1198,7 @@ edgeFinish: {
+     *pDist = radiusSq - closestSq;
+ }
+ 
+-finish:
++finish: {
+     f32 distance = MR::sqrt(*pDist);
+ 
+     if (distances[0] + distance < 0.0f) {
+@@ -1212,6 +1212,7 @@ finish:
+         *pFlag = 0;
+         return false;
+     }
++}
+ 
+ success:
+     return true;
+diff --git a/src/Game/Player/MarioEffect.cpp b/src/Game/Player/MarioEffect.cpp
+--- a/src/Game/Player/MarioEffect.cpp
++++ b/src/Game/Player/MarioEffect.cpp
+@@ -202,7 +202,7 @@ void MarioActor::initMaterialEffect() {
+     _BA4 = new HashSortTable(entryCount);
+     entry = cMaterialEffectTable;
+     for (int i = 0; i < entryCount; i++) {
+-        _BA4->add(cMaterialEffectTable[i].mName, reinterpret_cast< u32 >(&cMaterialEffectTable[i]), false);
++        _BA4->addPointer(cMaterialEffectTable[i].mName, &cMaterialEffectTable[i], false);
+     }
+ 
+     _BA4->sort();
+@@ -308,7 +308,7 @@ s32 MarioActor::getFloorMaterialIndex(u32 flags) const {
+ 
+ MultiEmitter* MarioActor::playMaterialEffect(const char* pName) {
+     MaterialEffectEntry* entry = nullptr;
+-    _BA4->search(pName, reinterpret_cast< u32* >(&entry));
++    _BA4->searchPointer(pName, &entry);
+ 
+     const s32 materialIndex = getFloorMaterialIndex(entry->mFlag.mByte0);
+     if (materialIndex == -1) {
+@@ -354,7 +354,7 @@ MultiEmitter* MarioActor::playMaterialEffect(const char* pName) {
+ 
+ void MarioActor::stopMaterialEffect(const char* pName) {
+     MaterialEffectEntry* entry = nullptr;
+-    _BA4->search(pName, reinterpret_cast< u32* >(&entry));
++    _BA4->searchPointer(pName, &entry);
+ 
+     if (entry->mCurrent != nullptr) {
+         MR::deleteEffect(this, entry->mCurrent);
+diff --git a/src/Game/Player/MarioJump.cpp b/src/Game/Player/MarioJump.cpp
+--- a/src/Game/Player/MarioJump.cpp
++++ b/src/Game/Player/MarioJump.cpp
+@@ -616,13 +616,13 @@ void Mario::tryTornadoJump() {
+ 
+ void Mario::startTornadoCentering(HitSensor* pSensor) {
+     pushTask(reinterpret_cast< Task >(&Mario::taskOnTornadoCentering), 0x400);
+-    _A38 = reinterpret_cast< u32 >(pSensor);
++    _A38 = pSensor;
+     _A34 = 0x1E;
+ }
+ 
+ bool Mario::taskOnTornadoCentering(u32 a1) {
+     if (_A34 != 0) {
+-        TVec3f sensorOffset(reinterpret_cast< HitSensor* >(_A38)->mHost->mPosition - mPosition);
++        TVec3f sensorOffset(_A38->mHost->mPosition - mPosition);
+         MR::vecKillElement(sensorOffset, *getGravityVec(), &sensorOffset);
+ 
+         f32 mag = sensorOffset.length();
+diff --git a/src/Game/Player/PlayerEvent.cpp b/src/Game/Player/PlayerEvent.cpp
+--- a/src/Game/Player/PlayerEvent.cpp
++++ b/src/Game/Player/PlayerEvent.cpp
+@@ -42,7 +42,7 @@ void EventSequencer::movement() {
+ 
+ void EventSequencer::startEvent(const char* pName) {
+     EventSequence* sequence;
+-    if (mHashTable->search(pName, reinterpret_cast< u32* >(&sequence))) {
++    if (mHashTable->searchPointer(pName, &sequence)) {
+         mSequence = sequence;
+         mSequenceFrame = 0;
+         sequence->clearFlag();
+diff --git a/src/Game/Util/CameraUtil.cpp b/src/Game/Util/CameraUtil.cpp
+--- a/src/Game/Util/CameraUtil.cpp
++++ b/src/Game/Util/CameraUtil.cpp
+@@ -142,7 +142,7 @@ namespace MR {
+     }
+ 
+     void loadProjectionMtx() {
+-        GXSetProjection(::getCameraContext()->mProjection, (GXProjectionType) nullptr);
++        GXSetProjection(::getCameraContext()->mProjection, GX_PERSPECTIVE);
+     }
+ 
+     void loadViewMtx() {
+@@ -334,7 +334,7 @@ namespace MR {
+         if (chunk != nullptr) {
+             chunk->setCameraType("CAM_TYPE_ANIM", getCameraDirector()->mHolder);
+             CameraGeneralParam* param = chunk->mGeneralParam;
+-            chunk->mGeneralParam->mNum1 = reinterpret_cast< s32 >(pAnimData);
++            chunk->mGeneralParam->mAnimData = static_cast< u8* >(pAnimData);
+             chunk->mGeneralParam->mDist = 1.0f;
+             chunk->getGeneralParam()->mNum2 = CameraAnim::getAnimFrame(reinterpret_cast< u8* >(pAnimData));
+             chunk->_64 = true;
+diff --git a/src/Game/Util/GravityUtil.cpp b/src/Game/Util/GravityUtil.cpp
+--- a/src/Game/Util/GravityUtil.cpp
++++ b/src/Game/Util/GravityUtil.cpp
+@@ -41,9 +41,9 @@ namespace {
+     }
+ 
+     bool calcGravityVectorOrZero(const NameObj* pActor, const TVec3f& rPosition, u32 typeFlags, TVec3f* pDest, GravityInfo* pInfo,
+-                                 u32 host) NO_INLINE {
++                                 const void* host) NO_INLINE {
+         if (host == 0) {
+-            host = (u32)pActor;
++            host = pActor;
+         }
+ 
+         return getGravityManager()->calcTotalGravityVector(pDest, pInfo, rPosition, typeFlags, host);
+@@ -55,57 +55,57 @@ namespace MR {
+         ::getGravityManager()->registerGravity(pGravity);
+     }
+ 
+-    bool calcGravityVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL;
+         return ::calcGravityVectorOrZero(pActor, pActor->mPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcGravityVector(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityVector(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL;
+         return ::calcGravityVectorOrZero(pActor, rPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_SHADOW;
+         return ::calcGravityVectorOrZero(pActor, pActor->mPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcDropShadowVector(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcDropShadowVector(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_SHADOW;
+         return ::calcGravityVectorOrZero(pActor, rPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcGravityAndDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityAndDropShadowVector(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL | GRAVITY_TYPE_SHADOW;
+         return ::calcGravityVectorOrZero(pActor, pActor->mPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcGravityAndMagnetVector(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityAndMagnetVector(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL | GRAVITY_TYPE_MAGNET;
+         return ::calcGravityVectorOrZero(pActor, rPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcGravityVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL;
+         return ::calcGravityVectorOrZero(pActor, pActor->mPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcGravityVectorOrZero(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityVectorOrZero(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL;
+         return ::calcGravityVectorOrZero(pActor, rPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcDropShadowVectorOrZero(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcDropShadowVectorOrZero(const NameObj* pActor, const TVec3f& rPosition, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_SHADOW;
+         return ::calcGravityVectorOrZero(pActor, rPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcGravityAndDropShadowVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcGravityAndDropShadowVectorOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_NORMAL | GRAVITY_TYPE_SHADOW;
+         return ::calcGravityVectorOrZero(pActor, pActor->mPosition, typeFlags, pDest, pInfo, host);
+     }
+ 
+-    bool calcAttractMarioLauncherOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, u32 host) {
++    bool calcAttractMarioLauncherOrZero(const LiveActor* pActor, TVec3f* pDest, GravityInfo* pInfo, const void* host) {
+         u32 typeFlags = GRAVITY_TYPE_MARIO_LAUNCHER;
+         return ::calcGravityVectorOrZero(pActor, pActor->mPosition, typeFlags, pDest, pInfo, host);
+     }
+diff --git a/src/Game/Util/HashUtil.cpp b/src/Game/Util/HashUtil.cpp
+--- a/src/Game/Util/HashUtil.cpp
++++ b/src/Game/Util/HashUtil.cpp
+@@ -6,7 +6,7 @@
+ 
+ HashSortTable::HashSortTable(u32 numMax) {
+     mHashArray = new u32[numMax];
+-    mValueArray = new u32[numMax];
++    mValueArray = new Value[numMax];
+     mBucketArray = new u16[BUCKET_SIZE_MAX];
+     mBucketSizeArray = new u16[BUCKET_SIZE_MAX];
+     mTableSize = 0;
+@@ -14,7 +14,7 @@ HashSortTable::HashSortTable(u32 numMax) {
+     mIsSorted = false;
+ }
+ 
+-bool HashSortTable::add(const char* pName, u32 value, bool isValidSkip) {
++bool HashSortTable::add(const char* pName, Value value, bool isValidSkip) {
+     u32 hash = MR::getHashCode(pName);
+ 
+     if (isValidSkip) {
+@@ -24,7 +24,7 @@ bool HashSortTable::add(const char* pName, u32 value, bool isValidSkip) {
+     return add(hash, value);
+ }
+ 
+-bool HashSortTable::add(u32 hash, u32 value) {
++bool HashSortTable::add(u32 hash, Value value) {
+     mHashArray[mTableSize] = hash;
+     mValueArray[mTableSize] = value;
+     mTableSize++;
+@@ -32,7 +32,7 @@ bool HashSortTable::add(u32 hash, u32 value) {
+     return true;
+ }
+ 
+-bool HashSortTable::addOrSkip(u32 hash, u32 value) {
++bool HashSortTable::addOrSkip(u32 hash, Value value) {
+     for (u32 i = 0; i < mTableSize; i++) {
+         if (hash == mHashArray[i]) {
+             return false;
+@@ -52,7 +52,7 @@ void HashSortTable::sort() {
+     }
+ 
+     s32 hashIndexTable[1024];
+-    u32 valueSortTable[1024];
++    Value valueSortTable[1024];
+ 
+     MR::sortSmall(mTableSize, mHashArray, hashIndexTable);
+ 
+@@ -103,6 +103,19 @@ void HashSortTable::sort() {
+ }
+ 
+ bool HashSortTable::search(u32 hash, u32* pDst) {
++    Value value = 0;
++    bool found = searchValue(hash, &value);
++    if (pDst != nullptr) {
++        *pDst = static_cast<u32>(value);
++    }
++    return found;
++}
++
++bool HashSortTable::searchValue(const char* pName, Value* pDst) {
++    return searchValue(MR::getHashCode(pName), pDst);
++}
++
++bool HashSortTable::searchValue(u32 hash, Value* pDst) {
+     u8 bucketId = hash >> 24;
+ 
+     if (pDst != nullptr) {
+diff --git a/src/Game/Util/LiveActorUtil.cpp b/src/Game/Util/LiveActorUtil.cpp
+--- a/src/Game/Util/LiveActorUtil.cpp
++++ b/src/Game/Util/LiveActorUtil.cpp
+@@ -82,7 +82,7 @@ namespace {
+     }
+ 
+     PartsModel* createSubModel(LiveActor* pActor, const char* pSubModelName, MtxPtr pMtx, int drawBufferType) NO_INLINE {
+-        const char* modelResName = MR::getModelResourceHolder(pActor)->mModelResTable->getResName(0UL);
++        const char* modelResName = MR::getModelResourceHolder(pActor)->mModelResTable->getResName(u32(0));
+ 
+         if (!MR::isExistSubModel(modelResName, pSubModelName)) {
+             return nullptr;
+@@ -795,7 +795,7 @@ namespace MR {
+     }
+ 
+     const char* getModelResName(const LiveActor* pActor) {
+-        return getModelResourceHolder(pActor)->mModelResTable->getResName(0UL);
++        return getModelResourceHolder(pActor)->mModelResTable->getResName(u32(0));
+     }
+ 
+     bool isExistAnim(const LiveActor* pActor, const char* pName) {
+@@ -1680,7 +1680,7 @@ namespace MR {
+ 
+     void setJointTransformLocalMtx(const LiveActor* pActor, const char* pName, MtxPtr pMtx) {
+         XjointTransform* pTransform = pActor->mModelManager->getJointTransform(pName);
+-        pTransform->_68 = (u32)pMtx;
++        pTransform->_68 = pMtx;
+     }
+ 
+     f32 getBckFrame(const LiveActor* pActor) {
+@@ -2593,12 +2593,12 @@ namespace MR {
+         pLod->setFarClipping(farClip);
+ 
+         if (pLod->_10 != nullptr) {
+-            const char* pResName = getModelResourceHolder(pLod->_10)->mModelResTable->getResName(0UL);
++            const char* pResName = getModelResourceHolder(pLod->_10)->mModelResTable->getResName(u32(0));
+             tryStartAllAnim(pLod->_10, pResName);
+         }
+ 
+         if (pLod->_14 != nullptr) {
+-            const char* pResName = getModelResourceHolder(pLod->_14)->mModelResTable->getResName(0UL);
++            const char* pResName = getModelResourceHolder(pLod->_14)->mModelResTable->getResName(u32(0));
+             tryStartAllAnim(pLod->_14, pResName);
+         }
+ 
+@@ -2612,12 +2612,12 @@ namespace MR {
+         pLod->setFarClipping(farClip);
+ 
+         if (pLod->_10 != nullptr) {
+-            const char* pResName = getModelResourceHolder(pLod->_10)->mModelResTable->getResName(0UL);
++            const char* pResName = getModelResourceHolder(pLod->_10)->mModelResTable->getResName(u32(0));
+             tryStartAllAnim(pLod->_10, pResName);
+         }
+ 
+         if (pLod->_14 != nullptr) {
+-            const char* pResName = getModelResourceHolder(pLod->_14)->mModelResTable->getResName(0UL);
++            const char* pResName = getModelResourceHolder(pLod->_14)->mModelResTable->getResName(u32(0));
+             tryStartAllAnim(pLod->_14, pResName);
+         }
+ 

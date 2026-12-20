@@ -1,0 +1,8 @@
+add_library(petari_native_unit_heap STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_unit_heap.cpp")
+target_link_libraries(petari_native_unit_heap PUBLIC petari_native_heap)
+if(BUILD_TESTING)
+    add_executable(petari_unit_heap_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/unit_heap_tests.cpp")
+    target_link_libraries(petari_unit_heap_test PRIVATE petari_native_unit_heap petari_scoped_new)
+    add_test(NAME petari_unit_heap COMMAND petari_unit_heap_test)
+    set_tests_properties(petari_unit_heap PROPERTIES TIMEOUT 20)
+endif()

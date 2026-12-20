@@ -1,0 +1,24 @@
+--- a/src/JSystem/JParticle/JPAResourceManager.cpp
++++ b/src/JSystem/JParticle/JPAResourceManager.cpp
+@@ -16,11 +16,17 @@
+     galaxy::compat::load_native_jpac(data,size,*this);
+ }
+ 
++// The native loader orders resources by user index, so this is the first match.
+ JPAResource* JPAResourceManager::getResource(u16 usrIdx) const {
+-    for (u16 i = 0; i < mResNum; i++)
+-        if (mpResArr[i]->getUsrIdx() == usrIdx)
+-            return mpResArr[i];
+-    return NULL;
++    u16 low = 0, high = mResNum;
++    while (low < high) {
++        const u16 middle = low + (high - low) / 2;
++        if (mpResArr[middle]->getUsrIdx() < usrIdx)
++            low = middle + 1;
++        else
++            high = middle;
++    }
++    return low < mResNum && mpResArr[low]->getUsrIdx() == usrIdx ? mpResArr[low] : NULL;
+ }
+ 
+ const ResTIMG* JPAResourceManager::swapTexture(ResTIMG const* img, char const* swapName) {

@@ -1,0 +1,77 @@
+--- a/include/Game/System/MainLoopFramework.hpp
++++ b/include/Game/System/MainLoopFramework.hpp
+@@ -48,6 +48,8 @@
+     void beginRender();
+     void endRender();
+     void endFrame();
++    // Waits for the last drawn frame's GPU work if endFrame left it running.
++    void completeDrawDone();
+     void waitBlanking(int);
+     void setTickRateFromFrame(u16);
+     void clearEfb(GXColor);
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -41,6 +41,8 @@
+ 
+     void waitDrawDoneAndSetAlarm();
+ 
++    bool sDrawDonePending = false;
++
+     void handleGXAbortAlarm(OSAlarm*, OSContext*);
+ };  // namespace
+ 
+@@ -276,6 +278,7 @@
+     // frame costs, and a late frame runs logic only so game speed holds.
+     mDoRenderFrame = ::renderPacer().begin_frame(::frameOnTime());
+     if (mDoRenderFrame) {
++        completeDrawDone();
+         clearEfb(mClearColor);
+         preGX();
+     }
+@@ -304,14 +307,14 @@
+         JUTXfb* xfb = JUTXfb::sManager;
+         switch (xfb->mBufferNum) {
+         case 1:
+-            break;
+-        case 2:
+-            ::waitDrawDoneAndSetAlarm();
+-            GXFlush();
+             break;
++        case 2:
+         case 3:
+-            ::waitDrawDoneAndSetAlarm();
++            // The console's GPU drew a frame while the CPU computed the next state. The
++            // decoder also gets the next frame's movement, and completeDrawDone waits
++            // before that frame animates or draws.
+             GXFlush();
++            sDrawDonePending = true;
+             break;
+         }
+     }
+@@ -323,7 +326,16 @@
+             lbl_806B6ED4 = 1;
+         }
+         VIGetRetraceCount();
++    }
++}
++
++void MainLoopFramework::completeDrawDone() {
++    if (!sDrawDonePending) {
++        return;
+     }
++
++    sDrawDonePending = false;
++    ::waitDrawDoneAndSetAlarm();
+ }
+ 
+ void MainLoopFramework::waitBlanking(int tickCount) {
+--- a/src/Game/System/GameSystem.cpp
++++ b/src/Game/System/GameSystem.cpp
+@@ -201,6 +201,7 @@
+     }
+     MainLoopFramework::sManager->endRender();
+     update();
++    MainLoopFramework::sManager->completeDrawDone();
+     calcAnim();
+     mObjHolder->captureIfAllowForScreenPreserver();
+     MainLoopFramework::sManager->endFrame();

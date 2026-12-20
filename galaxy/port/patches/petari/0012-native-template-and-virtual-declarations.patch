@@ -1,0 +1,26 @@
+diff --git a/include/Game/LiveActor/ShadowVolumeDrawer.hpp b/include/Game/LiveActor/ShadowVolumeDrawer.hpp
+--- a/include/Game/LiveActor/ShadowVolumeDrawer.hpp
++++ b/include/Game/LiveActor/ShadowVolumeDrawer.hpp
+@@ -19,8 +19,8 @@
+     }
+ 
+     virtual void draw() const override;
+-    virtual void loadModelDrawMtx() const override;
+-    virtual void drawShape() const override;
++    virtual void loadModelDrawMtx() const;
++    virtual void drawShape() const;
+     virtual bool isDraw() const;
+ 
+     void setStartDrawShepeOffset(f32);
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp b/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASGadget.hpp
+@@ -71,7 +71,7 @@
+ template < typename T, u32 LEN >
+ class JASPtrArray : public JASPtrTable< T > {
+ public:
+-    JASPtrArray() : JASPtrTable(mPtrArray, LEN) {
++    JASPtrArray() : JASPtrTable< T >(mPtrArray, LEN) {
+     }
+ 
+     /* 0x8 */ T* mPtrArray[LEN];

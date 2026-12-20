@@ -1,0 +1,3837 @@
+diff --git a/include/Game/Map/FileSelectFunc.hpp b/include/Game/Map/FileSelectFunc.hpp
+--- a/include/Game/Map/FileSelectFunc.hpp
++++ b/include/Game/Map/FileSelectFunc.hpp
+@@ -1,17 +1,18 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution.h>
+ 
+ class FileSelectIconID;
+ 
+ /// @brief Helper functions for the File Selection Screen.
+ namespace FileSelectFunc {
+-    /// @brief Returns the size of an icon's name buffer, in bytes.
+-    /// @return The size of an icon's name buffer, in bytes.
++    /// @brief Returns the size of an icon's name buffer, in code units.
++    /// @return The size of an icon's name buffer, in code units.
+     u32 getMiiNameBufferSize();
+ 
+     /// @brief Returns the name of the given icon by pointer.
+     /// @param pName The output pointer for the null-terminated wide name.
+     /// @param rIcon The reference to the identifier of a File Selection Screen icon.
+-    void copyMiiName(u16* pName, const FileSelectIconID& rIcon);
++    void copyMiiName(PetariChar16* pName, const FileSelectIconID& rIcon);
+ };  // namespace FileSelectFunc
+diff --git a/include/Game/NPC/TalkMessageCtrl.hpp b/include/Game/NPC/TalkMessageCtrl.hpp
+--- a/include/Game/NPC/TalkMessageCtrl.hpp
++++ b/include/Game/NPC/TalkMessageCtrl.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/NameObj/NameObj.hpp"
+ #include <JSystem/JGeometry/TVec.hpp>
+ 
+@@ -60,7 +61,7 @@
+ 
+     inline CustomTagArg(int a1, TagType a2) : mIntArg(a1), mArgType(a2) {
+     }
+-    inline CustomTagArg(const wchar_t* a1, TagType a2) : mCharArg(a1), mArgType(a2) {
++    inline CustomTagArg(const PetariChar16* a1, TagType a2) : mCharArg(a1), mArgType(a2) {
+     }
+ 
+     inline void operator=(const CustomTagArg& rhs) {
+@@ -70,7 +71,7 @@
+ 
+     union {
+         /* 0x0 */ int mIntArg;
+-        /* 0x0 */ const wchar_t* mCharArg;
++        /* 0x0 */ const PetariChar16* mCharArg;
+     };
+ 
+     /* 0x4 */ TagType mArgType;
+@@ -157,8 +158,8 @@
+     static void registerTalkSystem(TalkMessageCtrl*);
+ 
+     static TalkMessageInfo* getMessageInfo(const TalkMessageCtrl*);
+-    static const wchar_t* getSubMessage(const TalkMessageCtrl*);
+-    static const wchar_t* getMessage(const TalkMessageCtrl*);
++    static const PetariChar16* getSubMessage(const TalkMessageCtrl*);
++    static const PetariChar16* getMessage(const TalkMessageCtrl*);
+     static void onTalkStateEntry(TalkMessageCtrl*);
+     static void onTalkStateNone(TalkMessageCtrl*);
+     static void onTalkStateEnableStart(TalkMessageCtrl*);
+diff --git a/include/Game/NPC/TalkNodeCtrl.hpp b/include/Game/NPC/TalkNodeCtrl.hpp
+--- a/include/Game/NPC/TalkNodeCtrl.hpp
++++ b/include/Game/NPC/TalkNodeCtrl.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/NPC/TalkMessageCtrl.hpp"
+ #include "Game/NPC/TalkMessageInfo.hpp"
+ 
+@@ -58,7 +59,7 @@
+     TalkNode* getNextNodeEvent() const;
+     void updateMessage();
+     void readMessage();
+-    const wchar_t* getSubMessage() const;
++    const PetariChar16* getSubMessage() const;
+     void forwardCurrentBranchNode(bool);
+     void createFlowNode(TalkMessageCtrl*, const JMapInfoIter&, const char*, ActorCameraInfo**);
+     void initNodeRecursive(TalkMessageCtrl*, const JMapInfoIter&, ActorCameraInfo*, RecursiveHelper*);
+diff --git a/include/Game/NPC/TalkTextFormer.hpp b/include/Game/NPC/TalkTextFormer.hpp
+--- a/include/Game/NPC/TalkTextFormer.hpp
++++ b/include/Game/NPC/TalkTextFormer.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/types.h>
+ 
+ class CustomTagArg;
+@@ -9,7 +10,7 @@
+ public:
+     TalkTextFormer(LayoutActor*, const char*);
+ 
+-    void formMessage(const wchar_t*, s32);
++    void formMessage(const PetariChar16*, s32);
+     void setArg(const CustomTagArg&, s32);
+     bool nextPage();
+     bool hasNextPage() const;
+@@ -17,7 +18,7 @@
+     bool isTextAppearedAll() const;
+ 
+     /* 0x0 */ LayoutActor* mHostActor;
+-    /* 0x4 */ const wchar_t* mMsg;
++    /* 0x4 */ const PetariChar16* mMsg;
+     /* 0x8 */ s32 _8;
+     /* 0xC */ const char* mPaneName;
+ };
+diff --git a/include/Game/NWC24/LuigiMailDirector.hpp b/include/Game/NWC24/LuigiMailDirector.hpp
+--- a/include/Game/NWC24/LuigiMailDirector.hpp
++++ b/include/Game/NWC24/LuigiMailDirector.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/types.h>
+ 
+ class LuigiMailDirector {
+@@ -22,13 +23,13 @@
+     /* 0x00 */ u32 mLostMessageLength;
+ 
+     /// @brief The pointer to the null-terminated wide message describing Luigi as having gone missing.
+-    /* 0x04 */ wchar_t* mLostMessage;
++    /* 0x04 */ PetariChar16* mLostMessage;
+ 
+     /// @brief The number of characters in the message describing Luigi as having been saved.
+     /* 0x08 */ u32 mFoundMessageLength;
+ 
+     /// @brief The pointer to the null-terminated wide message describing Luigi as having been saved.
+-    /* 0x0C */ wchar_t* mFoundMessage;
++    /* 0x0C */ PetariChar16* mFoundMessage;
+ 
+     /// @brief The number of messages to send describing Luigi as having gone missing.
+     /* 0x10 */ u32 mLostMessageNum;
+diff --git a/include/Game/NWC24/NWC24Function.hpp b/include/Game/NWC24/NWC24Function.hpp
+--- a/include/Game/NWC24/NWC24Function.hpp
++++ b/include/Game/NWC24/NWC24Function.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/types.h>
+ 
+ namespace MR {
+@@ -9,7 +10,7 @@
+     /// @param pictureSize The size of the attached picture data, in bytes.
+     /// @param letterSize The size of the letterhead data, in bytes.
+     /// @return The size of the message, in bytes.
+-    u32 calcWiiMailSize(const u16* pTitle, const u16* pBody, u32 pictureSize, u32 letterSize);
++    u32 calcWiiMailSize(const PetariChar16* pTitle, const PetariChar16* pBody, u32 pictureSize, u32 letterSize);
+ 
+     /// @brief Determines if the Wii Message Board can receive more messages from this application.
+     /// @param mailSize The size of the message, in bytes.
+@@ -23,5 +24,5 @@
+     /// @brief Returns the name of the message's sender.
+     /// @param[in] pMessageId A pointer to the null-terminated name of the target message identifier.
+     /// @return A pointer to the null-terminated wide name.
+-    const wchar_t* getMailSender(const char* pMessageId);
++    const PetariChar16* getMailSender(const char* pMessageId);
+ };  // namespace MR
+diff --git a/include/Game/NWC24/NWC24Messenger.hpp b/include/Game/NWC24/NWC24Messenger.hpp
+--- a/include/Game/NWC24/NWC24Messenger.hpp
++++ b/include/Game/NWC24/NWC24Messenger.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/NameObj/NameObj.hpp"
+ #include "Game/System/NerveExecutor.hpp"
+ #include <revolution/nwc24.h>
+@@ -23,9 +24,9 @@
+ 
+     void initAfterResourceLoaded();
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-    void send(const char*, const wchar_t*, const wchar_t*, const u8*, u32, bool);
++    void send(const char*, const PetariChar16*, const PetariChar16*, const u8*, u32, bool);
+ #elif (VERSION == RMGK01 || VERSION == SHIELD)
+-    void send(const char*, const wchar_t*, const wchar_t*, const u8*, u32, bool, bool, u16, u8);
++    void send(const char*, const PetariChar16*, const PetariChar16*, const u8*, u32, bool, bool, u16, u8);
+ #endif
+     void term(const char*);
+     bool isSent(const char*) const;
+@@ -73,8 +74,8 @@
+         /* 0x16 */ u8 mDelayHours;
+ #endif
+         /* 0x18 */ const char* mTaskName;
+-        /* 0x1C */ const wchar_t* mMessage;
+-        /* 0x20 */ const wchar_t* mAltName;
++        /* 0x1C */ const PetariChar16* mMessage;
++        /* 0x20 */ const PetariChar16* mAltName;
+         /* 0x24 */ const u8* mPicture;
+         /* 0x28 */ u32 mPictureSize;
+     };
+@@ -128,7 +129,7 @@
+ 
+ namespace MR {
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-    void sendMail(const char*, const wchar_t*, const char*, const u8*, u32, bool);
++    void sendMail(const char*, const PetariChar16*, const char*, const u8*, u32, bool);
+ #elif (VERSION == RMGK01 || VERSION == SHIELD)
+     class SendMailObj {
+     public:
+@@ -136,7 +137,7 @@
+         /// @param[in] pTaskName A pointer to the null-terminated name of the messenger's job.
+         SendMailObj(const char* pTaskName);
+ 
+-        void setMessageDirect(const wchar_t*);
++        void setMessageDirect(const PetariChar16*);
+         void setSenderID(const char*);
+         void setImage(const u8*, u32);
+         void setBGEnable();
+@@ -148,8 +149,8 @@
+ 
+     private:
+         /* 0x00 */ const char* mTaskName;
+-        /* 0x04 */ const wchar_t* mMessage;
+-        /* 0x08 */ const wchar_t* mSenderID;
++        /* 0x04 */ const PetariChar16* mMessage;
++        /* 0x08 */ const PetariChar16* mSenderID;
+         /* 0x0C */ const u8* mImage;
+         /* 0x10 */ u32 mImageSize;
+         /* 0x14 */ bool mIsBG;
+diff --git a/include/Game/NWC24/NWC24SendThread.hpp b/include/Game/NWC24/NWC24SendThread.hpp
+--- a/include/Game/NWC24/NWC24SendThread.hpp
++++ b/include/Game/NWC24/NWC24SendThread.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/nwc24.h>
+ #include <revolution/os.h>
+ 
+@@ -11,16 +12,16 @@
+     NWC24SendThread(s32, JKRHeap*);
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-    bool requestSend(const u16*, const u16*, const u8*, u32, const u8*, u32);
++    bool requestSend(const PetariChar16*, const PetariChar16*, const u8*, u32, const u8*, u32);
+ #else
+-    bool requestSend(const u16*, const u16*, const u8*, u32, const u8*, u32, u16, bool, u8);
++    bool requestSend(const PetariChar16*, const PetariChar16*, const u8*, u32, const u8*, u32, u16, bool, u8);
+ #endif
+     bool isDone(NWC24Err*, u32*);
+ 
+ private:
+     struct MsgSendStatus {
+-        /* 0x00 */ const u16* mText;
+-        /* 0x04 */ const u16* mAltName;
++        /* 0x00 */ const PetariChar16* mText;
++        /* 0x04 */ const PetariChar16* mAltName;
+         /* 0x08 */ const u8* mLetter;
+         /* 0x0C */ u32 mLetterSize;
+         /* 0x10 */ const u8* mPicture;
+diff --git a/include/Game/NWC24/NWC24System.hpp b/include/Game/NWC24/NWC24System.hpp
+--- a/include/Game/NWC24/NWC24System.hpp
++++ b/include/Game/NWC24/NWC24System.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/nwc24.h>
+ #include <revolution/types.h>
+ 
+@@ -13,9 +14,9 @@
+     bool open(NWC24Err*, s32*);
+     bool close(NWC24Err*);
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-    bool send(const u16*, const u16*, const u8*, u32, const u8*, u32);
++    bool send(const PetariChar16*, const PetariChar16*, const u8*, u32, const u8*, u32);
+ #else
+-    bool send(const u16*, const u16*, const u8*, u32, const u8*, u32, u16, bool, u8);
++    bool send(const PetariChar16*, const PetariChar16*, const u8*, u32, const u8*, u32, u16, bool, u8);
+ #endif
+     bool isSent(NWC24Err*, u32*);
+ 
+diff --git a/include/Game/NWC24/ReceiverTagMail.hpp b/include/Game/NWC24/ReceiverTagMail.hpp
+--- a/include/Game/NWC24/ReceiverTagMail.hpp
++++ b/include/Game/NWC24/ReceiverTagMail.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/types.h>
+ 
+ class ReceiverTagMail {
+@@ -23,7 +24,7 @@
+     /* 0x00 */ const char* mTaskName;
+     /* 0x04 */ const char* mMessageID;
+     /* 0x08 */ const char* mSenderID;
+-    /* 0x0C */ wchar_t* mMessage;
++    /* 0x0C */ PetariChar16* mMessage;
+     /* 0x10 */ u32 mMessageLength;
+     /* 0x14 */ bool mIsError;
+     /* 0x18 */ u32 _18;
+diff --git a/include/Game/NWC24/UTF16Util.hpp b/include/Game/NWC24/UTF16Util.hpp
+--- a/include/Game/NWC24/UTF16Util.hpp
++++ b/include/Game/NWC24/UTF16Util.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution.h>
+ #include <stddef.h>
+ 
+@@ -7,5 +8,5 @@
+     /// @brief Returns the length of the given null-terminated wide string.
+     /// @param pStr The pointer to the null-terminated wide string to be examined.
+     /// @return The length of the string.
+-    size_t strlenUTF16(const u16* pStr);
++    size_t strlenUTF16(const PetariChar16* pStr);
+ };  // namespace MR
+diff --git a/include/Game/Screen/CustomTagProcessor.hpp b/include/Game/Screen/CustomTagProcessor.hpp
+--- a/include/Game/Screen/CustomTagProcessor.hpp
++++ b/include/Game/Screen/CustomTagProcessor.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/MessageTagSkipTagProcessor.hpp"
+ #include <revolution/gx/GXStruct.h>
+ 
+@@ -38,12 +39,12 @@
+     virtual Operation CalcRect(nw4r::ut::Rect*, u16, ContextType*) override;
+ 
+     void setArgNumber(s32, s32);
+-    void setArgString(const wchar_t*, s32);
++    void setArgString(const PetariChar16*, s32);
+     void initAlpha(f32, f32, s32, s32);
+-    void reset(const wchar_t*);
+-    MessageEditorMessageTag getReplaceTag(const wchar_t*, s32, s32, s32) const;
++    void reset(const PetariChar16*);
++    MessageEditorMessageTag getReplaceTag(const PetariChar16*, s32, s32, s32) const;
+     bool isIgnoreTag(u16, ContextType*) const;
+-    bool writeString(nw4r::ut::Rect*, const wchar_t*, ContextType*);
++    bool writeString(nw4r::ut::Rect*, const PetariChar16*, ContextType*);
+     Operation exeDisplayGroup(nw4r::ut::Rect*, const MessageEditorMessageTag&, ContextType*);
+     Operation exeSoundGroup(nw4r::ut::Rect*, const MessageEditorMessageTag&, ContextType*);
+     Operation exePictureGroup(nw4r::ut::Rect*, const MessageEditorMessageTag&, ContextType*);
+diff --git a/include/Game/Screen/FileSelectInfo.hpp b/include/Game/Screen/FileSelectInfo.hpp
+--- a/include/Game/Screen/FileSelectInfo.hpp
++++ b/include/Game/Screen/FileSelectInfo.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ #include "Game/System/NerveExecutor.hpp"
+ 
+@@ -22,7 +23,7 @@
+     void disappear();
+     void slide();
+     void slideBack();
+-    void setInfo(u16*, s32, s32, s32, bool, bool, bool, const wchar_t*, const wchar_t*, s32);
++    void setInfo(PetariChar16*, s32, s32, s32, bool, bool, bool, const PetariChar16*, const PetariChar16*, s32);
+     void change();
+     void forceChange();
+     void exeAppear();
+@@ -35,9 +36,9 @@
+     /* 0x24 */ s32 mStarNum;
+     /* 0x28 */ s32 mStarPieceNum;
+     /* 0x2C */ s32 mNameBufferSize;
+-    /* 0x30 */ wchar_t* mName;
+-    /* 0x34 */ wchar_t mDateMessage[32];
+-    /* 0x74 */ wchar_t mTimeMessage[32];
++    /* 0x30 */ PetariChar16* mName;
++    /* 0x34 */ PetariChar16 mDateMessage[32];
++    /* 0x74 */ PetariChar16 mTimeMessage[32];
+     /* 0xB4 */ s32 mMissNum;
+     /* 0xB8 */ bool mIsSelectedMarioPrev;
+     /* 0xB9 */ bool mIsSelectedMario;
+diff --git a/include/Game/Screen/GalaxyMapGalaxyPlain.hpp b/include/Game/Screen/GalaxyMapGalaxyPlain.hpp
+--- a/include/Game/Screen/GalaxyMapGalaxyPlain.hpp
++++ b/include/Game/Screen/GalaxyMapGalaxyPlain.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ class GalaxyNamePlate;
+@@ -20,12 +21,12 @@
+ 
+     void show(const char*, const char*);
+     void adjustTransInScreen();
+-    void show(const wchar_t*, const char*);
++    void show(const PetariChar16*, const char*);
+ 
+ private:
+     /* 0x20 */ const LayoutActor* mHost;
+     /* 0x24 */ const char* mPaneName;
+     /* 0x28 */ GalaxyNamePlate* mNamePlate;
+-    /* 0x2C */ wchar_t* mGalaxyName;
++    /* 0x2C */ PetariChar16* mGalaxyName;
+     /* 0x30 */ bool mIsShow;
+ };
+diff --git a/include/Game/Screen/GalaxyNamePlate.hpp b/include/Game/Screen/GalaxyNamePlate.hpp
+--- a/include/Game/Screen/GalaxyNamePlate.hpp
++++ b/include/Game/Screen/GalaxyNamePlate.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ class GalaxyNamePlatePrioritied;
+@@ -15,10 +16,10 @@
+     void showUnknown(bool);
+     void showNew(bool);
+     void showOpen(bool);
+-    void show(const wchar_t*, bool);
++    void show(const PetariChar16*, bool);
+     void setPos3D(const TVec3f&);
+     void setShowBalloonNozzle(bool);
+-    void show(const wchar_t*, s32, bool, bool);
++    void show(const PetariChar16*, s32, bool, bool);
+ 
+     void exeAppearReady();
+     void exeAppear();
+diff --git a/include/Game/Screen/InformationMessage.hpp b/include/Game/Screen/InformationMessage.hpp
+--- a/include/Game/Screen/InformationMessage.hpp
++++ b/include/Game/Screen/InformationMessage.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ class IconAButton;
+@@ -14,8 +15,8 @@
+     void appearWithButtonLayout();
+     void disappear();
+     void setMessage(const char* pMessageId);
+-    void setMessage(const wchar_t* pMessage);
+-    void setReplaceString(const wchar_t* pString, s32 param2);
++    void setMessage(const PetariChar16* pMessage);
++    void setReplaceString(const PetariChar16* pString, s32 param2);
+     void exeAppear();
+     void exeWait();
+     void exeDisappear();
+diff --git a/include/Game/Screen/IsbnManager.hpp b/include/Game/Screen/IsbnManager.hpp
+--- a/include/Game/Screen/IsbnManager.hpp
++++ b/include/Game/Screen/IsbnManager.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <nw4r/lyt/drawInfo.h>
+ 
+ namespace nw4r {
+@@ -39,7 +40,7 @@
+ 
+     void setAdjustRate(f32 x, f32 y);
+     void setDrawTime(u16 minDraw, u16 maxDraw);
+-    void setNumber(const wchar_t* pIsbnNumber, const wchar_t* pRegistNumber, const wchar_t* pOtherNumber);
++    void setNumber(const PetariChar16* pIsbnNumber, const PetariChar16* pRegistNumber, const PetariChar16* pOtherNumber);
+     void calculateView();
+     static IsbnManager* create(void* pArchiveBuf, MEMAllocator* pAllocator);
+     bool calc(bool allowSkip);
+diff --git a/include/Game/Screen/LayoutCoreUtil.hpp b/include/Game/Screen/LayoutCoreUtil.hpp
+--- a/include/Game/Screen/LayoutCoreUtil.hpp
++++ b/include/Game/Screen/LayoutCoreUtil.hpp
+@@ -1,12 +1,13 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <JSystem/JGeometry/TVec.hpp>
+ #include <nw4r/lyt/pane.h>
+ #include <nw4r/lyt/textBox.h>
+ 
+ namespace LayoutCoreUtil {
+     const char* getPaneUserData(const nw4r::lyt::Pane*, char*);
+-    u16 setTextBoxMessage(nw4r::lyt::TextBox* pTextBox, const wchar_t* pMsg);
++    u16 setTextBoxMessage(nw4r::lyt::TextBox* pTextBox, const PetariChar16* pMsg);
+     void initTextBoxPane(nw4r::lyt::TextBox* pTextBox, const char* pStr, u32 allocSize);
+     void reallocateTextBoxMessage(nw4r::lyt::TextBox* pTextBox, u32 allocSize);
+ };  // namespace LayoutCoreUtil
+diff --git a/include/Game/Screen/MessageTagSkipTagProcessor.hpp b/include/Game/Screen/MessageTagSkipTagProcessor.hpp
+--- a/include/Game/Screen/MessageTagSkipTagProcessor.hpp
++++ b/include/Game/Screen/MessageTagSkipTagProcessor.hpp
+@@ -1,24 +1,25 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <nw4r/ut/TagProcessorBase.h>
+ 
+-class MessageTagSkipTagProcessor : public nw4r::ut::TagProcessorBase< wchar_t > {
++class MessageTagSkipTagProcessor : public nw4r::ut::TagProcessorBase< PetariChar16 > {
+ public:
+     MessageTagSkipTagProcessor();
+ 
+     virtual ~MessageTagSkipTagProcessor() {
+     }
+ 
+-    virtual nw4r::ut::TagProcessorBase< wchar_t >::Operation Process(u16, ContextType*);
+-    virtual nw4r::ut::TagProcessorBase< wchar_t >::Operation CalcRect(nw4r::ut::Rect*, u16, ContextType*);
++    virtual nw4r::ut::TagProcessorBase< PetariChar16 >::Operation Process(u16, ContextType*);
++    virtual nw4r::ut::TagProcessorBase< PetariChar16 >::Operation CalcRect(nw4r::ut::Rect*, u16, ContextType*);
+ 
+-    nw4r::ut::TagProcessorBase< wchar_t >::Operation skipTag(nw4r::ut::Rect*, ContextType*, bool);
++    nw4r::ut::TagProcessorBase< PetariChar16 >::Operation skipTag(nw4r::ut::Rect*, ContextType*, bool);
+ };
+ 
+ class MessageEditorMessageTag {
+ public:
+-    MessageEditorMessageTag(const wchar_t*);
+-    MessageEditorMessageTag(const nw4r::ut::PrintContext< wchar_t >*);
++    MessageEditorMessageTag(const PetariChar16*);
++    MessageEditorMessageTag(const nw4r::ut::PrintContext< PetariChar16 >*);
+ 
+     s32 getGroup() const {
+         return reinterpret_cast< const u8* >(mMessage)[1];
+@@ -37,7 +38,7 @@
+     u8 getParam8(int) const;
+     u16 getParam16(int) const;
+     u32 getParam32(int) const;
+-    wchar_t* getParamPtr(int) const;
++    PetariChar16* getParamPtr(int) const;
+ 
+-    /* 0x00 */ const wchar_t* mMessage;
++    /* 0x00 */ const PetariChar16* mMessage;
+ };
+diff --git a/include/Game/Screen/MiiConfirmIcon.hpp b/include/Game/Screen/MiiConfirmIcon.hpp
+--- a/include/Game/Screen/MiiConfirmIcon.hpp
++++ b/include/Game/Screen/MiiConfirmIcon.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ namespace nw4r {
+@@ -17,7 +18,7 @@
+     virtual void init(const JMapInfoIter& rIter);
+     virtual void appear();
+ 
+-    void appear(nw4r::lyt::TexMap*, const wchar_t*);
++    void appear(nw4r::lyt::TexMap*, const PetariChar16*);
+     void disappear();
+     void exeAppear();
+     void exeWait();
+diff --git a/include/Game/Screen/PowerStarList.hpp b/include/Game/Screen/PowerStarList.hpp
+--- a/include/Game/Screen/PowerStarList.hpp
++++ b/include/Game/Screen/PowerStarList.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ class ButtonPaneController;
+@@ -32,12 +33,12 @@
+     void resetButtonAll();
+     void updateButtonAppearance();
+     void updateList(s32, bool);
+-    wchar_t* makeGalaxyNameText(wchar_t*, const GalaxyStatusAccessor*, bool) const;
+-    wchar_t* makeStarNumText(wchar_t*, const GalaxyStatusAccessor*, bool) const;
+-    wchar_t* makeCoinText(wchar_t*, const GalaxyStatusAccessor*, bool) const;
+-    wchar_t* makeCrownText(wchar_t*, const GalaxyStatusAccessor*, bool) const;
+-    wchar_t* makeRaceNameText(wchar_t*, int, bool) const;
+-    wchar_t* makeRaceTimeText(wchar_t*, int, bool) const;
++    PetariChar16* makeGalaxyNameText(PetariChar16*, const GalaxyStatusAccessor*, bool) const;
++    PetariChar16* makeStarNumText(PetariChar16*, const GalaxyStatusAccessor*, bool) const;
++    PetariChar16* makeCoinText(PetariChar16*, const GalaxyStatusAccessor*, bool) const;
++    PetariChar16* makeCrownText(PetariChar16*, const GalaxyStatusAccessor*, bool) const;
++    PetariChar16* makeRaceNameText(PetariChar16*, int, bool) const;
++    PetariChar16* makeRaceTimeText(PetariChar16*, int, bool) const;
+     void startScrollAnimNext(bool);
+     void startScrollAnimPrev();
+     bool tryShowSeparator(s32, f32);
+@@ -66,5 +67,5 @@
+     /* 0x34 */ s32 mPageNum;
+     /* 0x38 */ Separator* mSeparatorArray;
+     /* 0x3C */ u32 mMailMessageLength;
+-    /* 0x40 */ wchar_t* mMailMessage;
++    /* 0x40 */ PetariChar16* mMailMessage;
+ };
+diff --git a/include/Game/Screen/ReplaceTagProcessor.hpp b/include/Game/Screen/ReplaceTagProcessor.hpp
+--- a/include/Game/Screen/ReplaceTagProcessor.hpp
++++ b/include/Game/Screen/ReplaceTagProcessor.hpp
+@@ -1,21 +1,22 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <cstdarg>
+ #include <revolution/types.h>
+ 
+ class MessageEditorMessageTag;
+ 
+ namespace ReplaceTagProcessor {
+-    u32 Replace(wchar_t* pDst, const wchar_t* pSrc);
+-    u32 ReplaceArgs(wchar_t* pDst, const wchar_t* pSrc, va_list args);
+-    u32 exePictureGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag);
+-    u32 exeStringGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag, va_list args);
+-    u32 exeNumberGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag, va_list args);
+-    u32 exeLocalizeGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag);
+-    u32 exeLocalizeGroupPlayerName(wchar_t* pDst, u8 form);
+-    u32 exeRaceTimeGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag);
++    u32 Replace(PetariChar16* pDst, const PetariChar16* pSrc);
++    u32 ReplaceArgs(PetariChar16* pDst, const PetariChar16* pSrc, va_list args);
++    u32 exePictureGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag);
++    u32 exeStringGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag, va_list args);
++    u32 exeNumberGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag, va_list args);
++    u32 exeLocalizeGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag);
++    u32 exeLocalizeGroupPlayerName(PetariChar16* pDst, u8 form);
++    u32 exeRaceTimeGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag);
+ };  // namespace ReplaceTagProcessor
+ 
+ namespace ReplaceTagFunction {
+-    u32 ReplaceArgs(wchar_t* pDst, s32 length, const wchar_t* pFormat, ...);
++    u32 ReplaceArgs(PetariChar16* pDst, s32 length, const PetariChar16* pFormat, ...);
+ };  // namespace ReplaceTagFunction
+diff --git a/include/Game/Screen/StaffRoll.hpp b/include/Game/Screen/StaffRoll.hpp
+--- a/include/Game/Screen/StaffRoll.hpp
++++ b/include/Game/Screen/StaffRoll.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ namespace nw4r {
+@@ -95,7 +96,7 @@
+     /* 0x20 */ InformationMessage* mInfo;
+     /* 0x24 */ StaffRollLine** mLine;
+     /* 0x28 */ StaffRollPicture* mPicture;
+-    /* 0x2C */ const wchar_t* mMsg;
++    /* 0x2C */ const PetariChar16* mMsg;
+     /* 0x30 */ u32 mMsgLineNum;
+     /* 0x34 */ u32 mMsgLine;
+     /* 0x38 */ TVec2f mTitleLogoPos;
+diff --git a/include/Game/Screen/StarPointerGuidance.hpp b/include/Game/Screen/StarPointerGuidance.hpp
+--- a/include/Game/Screen/StarPointerGuidance.hpp
++++ b/include/Game/Screen/StarPointerGuidance.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ class StarPointerGuidance : public LayoutActor {
+@@ -44,8 +45,8 @@
+     /* 0x2C */ s32 mOutScreenTime;
+     /* 0x30 */ s32 mRequestTime1P;
+     /* 0x34 */ s32 mRequestTime2P;
+-    /* 0x38 */ const wchar_t* mGuidanceMessage;
+-    /* 0x3C */ const wchar_t* mPrevGuidanceMessage;
++    /* 0x38 */ const PetariChar16* mGuidanceMessage;
++    /* 0x3C */ const PetariChar16* mPrevGuidanceMessage;
+     /* 0x40 */ bool mIsActiveRequest1P;
+     /* 0x41 */ bool mIsActiveRequest2P;
+     /* 0x42 */ bool mIsActive;
+diff --git a/include/Game/Screen/SysInfoWindow.hpp b/include/Game/Screen/SysInfoWindow.hpp
+--- a/include/Game/Screen/SysInfoWindow.hpp
++++ b/include/Game/Screen/SysInfoWindow.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutActor.hpp"
+ 
+ typedef void(MessageChangeFunc)(LayoutActor*, const char*, const char*);
+@@ -62,7 +63,7 @@
+     void setYesNoSelectorSE(const char*, const char*, const char*);
+     void resetYesNoSelectorSE();
+     void setTextBoxArgNumber(s32, s32);
+-    void setTextBoxArgString(const wchar_t*, s32);
++    void setTextBoxArgString(const PetariChar16*, s32);
+ 
+     /* 0x20 */ SysInfoWindowType mWindowType;
+     /* 0x24 */ SysInfoType mType;
+diff --git a/include/Game/System/GameDataFunction.hpp b/include/Game/System/GameDataFunction.hpp
+--- a/include/Game/System/GameDataFunction.hpp
++++ b/include/Game/System/GameDataFunction.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/os.h>
+ 
+ class GameDataHolder;
+@@ -54,7 +55,7 @@
+     void addStarPiece(int);
+     void setLast1upStarPieceNum(int);
+     s32 getLast1upStarPieceNum();
+-    const wchar_t* getUserName();
++    const PetariChar16* getUserName();
+     u16 getUserFileIndex();
+     void resetAllGameData();
+     void resetSequenceGameData();
+diff --git a/include/Game/System/GameSequenceFunction.hpp b/include/Game/System/GameSequenceFunction.hpp
+--- a/include/Game/System/GameSequenceFunction.hpp
++++ b/include/Game/System/GameSequenceFunction.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/types.h>
+ 
+ class GalaxyMoveArgument;
+@@ -58,7 +59,7 @@
+     void restoreUserFile(UserFile*, int);
+     void restoreUserFile(UserFile*, int, bool);
+     void tryNANDErrorSequence(s32);
+-    void reserveUserName(const wchar_t*);
++    void reserveUserName(const PetariChar16*);
+     void requestPrepareResetNWC24();
+     bool isEnableToResetNWC24();
+     void resetNWC24();
+diff --git a/include/Game/System/UserFile.hpp b/include/Game/System/UserFile.hpp
+--- a/include/Game/System/UserFile.hpp
++++ b/include/Game/System/UserFile.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/os.h>
+ 
+ class ConfigDataHolder;
+@@ -24,7 +25,7 @@
+     void setLastLoadedMario(bool);
+     void onCompleteEndingCurrentPlayer();
+     void updateLastModified();
+-    void setUserName(const wchar_t*);
++    void setUserName(const PetariChar16*);
+     const char* getGameDataName() const;
+     void makeGameDataBinary(u8*, u32) const;
+     void loadFromGameDataBinary(const char*, const u8*, u32);
+@@ -41,5 +42,5 @@
+     /* 0x08 */ bool mIsPlayerMario;
+     /* 0x09 */ bool mIsGameDataCorrupted;
+     /* 0x0A */ bool mIsConfigDataCorrupted;
+-    /* 0x0C */ wchar_t* mUserName;
++    /* 0x0C */ PetariChar16* mUserName;
+ };
+diff --git a/include/Game/Util/LayoutUtil.hpp b/include/Game/Util/LayoutUtil.hpp
+--- a/include/Game/Util/LayoutUtil.hpp
++++ b/include/Game/Util/LayoutUtil.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Screen/CustomTagProcessor.hpp"
+ #include "Game/Screen/LayoutCoreUtil.hpp"
+ #include <JSystem/JGeometry/TBox.hpp>
+@@ -39,7 +40,7 @@
+ class TextBoxRecursiveSetMessage : public TextBoxRecursiveOperation {
+ public:
+     /// @brief Creates a new `TextBoxRecursiveSetMessage`.
+-    TextBoxRecursiveSetMessage(const wchar_t* pMessage) : mMessage(pMessage) {
++    TextBoxRecursiveSetMessage(const PetariChar16* pMessage) : mMessage(pMessage) {
+     }
+ 
+     virtual void execute(nw4r::lyt::TextBox* pTextBox) const {
+@@ -47,7 +48,7 @@
+     }
+ 
+ private:
+-    /* 0x4 */ const wchar_t* mMessage;
++    /* 0x4 */ const PetariChar16* mMessage;
+ };
+ 
+ class TextBoxRecursiveSetArgNumber : public TextBoxRecursiveOperation {
+@@ -68,7 +69,7 @@
+ class TextBoxRecursiveSetArgString : public TextBoxRecursiveOperation {
+ public:
+     /// @brief Creates a new `TextBoxRecursiveSetArgString`.
+-    TextBoxRecursiveSetArgString(const wchar_t* pArg, s32 argIndex) : mArg(pArg), mArgIndex(argIndex) {
++    TextBoxRecursiveSetArgString(const PetariChar16* pArg, s32 argIndex) : mArg(pArg), mArgIndex(argIndex) {
+     }
+ 
+     virtual void execute(nw4r::lyt::TextBox* pTextBox) const {
+@@ -76,7 +77,7 @@
+     }
+ 
+ private:
+-    /* 0x4 */ const wchar_t* mArg;
++    /* 0x4 */ const PetariChar16* mArg;
+     /* 0x8 */ s32 mArgIndex;
+ };
+ 
+@@ -140,10 +141,10 @@
+     void setTextBoxGameMessageRecursive(LayoutActor*, const char*, const char*);
+     void setTextBoxLayoutMessageRecursive(LayoutActor*, const char*, const char*);
+     void setTextBoxSystemMessageRecursive(LayoutActor*, const char*, const char*);
+-    void setTextBoxMessageRecursive(LayoutActor*, const char*, const wchar_t*);
+-    void setTextBoxFormatRecursive(LayoutActor*, const char*, const wchar_t*, ...);
++    void setTextBoxMessageRecursive(LayoutActor*, const char*, const PetariChar16*);
++    void setTextBoxFormatRecursive(LayoutActor*, const char*, const PetariChar16*, ...);
+     void setTextBoxArgNumberRecursive(LayoutActor*, const char*, s32, s32);
+-    void setTextBoxArgStringRecursive(LayoutActor*, const char*, const wchar_t*, s32);
++    void setTextBoxArgStringRecursive(LayoutActor*, const char*, const PetariChar16*, s32);
+     void setTextBoxArgGameMessageRecursive(LayoutActor*, const char*, const char*, s32);
+     void setTextBoxVerticalPositionTopRecursive(LayoutActor*, const char*);
+     void setTextBoxVerticalPositionCenterRecursive(LayoutActor*, const char*);
+diff --git a/include/Game/Util/MessageUtil.hpp b/include/Game/Util/MessageUtil.hpp
+--- a/include/Game/Util/MessageUtil.hpp
++++ b/include/Game/Util/MessageUtil.hpp
+@@ -1,24 +1,25 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution/types.h>
+ 
+ namespace MR {
+-    const wchar_t* getSystemMessageDirect(const char*);
+-    const wchar_t* getGameMessageDirect(const char*);
+-    const wchar_t* getLayoutMessageDirect(const char*);
+-    const wchar_t* getCurrentGalaxyNameOnCurrentLanguage();
+-    const wchar_t* getCurrentGalaxyNameShortOnCurrentLanguage();
+-    const wchar_t* getCurrentScenarioNameOnCurrentLanguage();
+-    const wchar_t* getRaceNameOnCurrentLanguage(int);
++    const PetariChar16* getSystemMessageDirect(const char*);
++    const PetariChar16* getGameMessageDirect(const char*);
++    const PetariChar16* getLayoutMessageDirect(const char*);
++    const PetariChar16* getCurrentGalaxyNameOnCurrentLanguage();
++    const PetariChar16* getCurrentGalaxyNameShortOnCurrentLanguage();
++    const PetariChar16* getCurrentScenarioNameOnCurrentLanguage();
++    const PetariChar16* getRaceNameOnCurrentLanguage(int);
+     bool isExistGameMessage(const char*);
+-    const wchar_t* getMessageLine(wchar_t*, u32, const wchar_t*, u32);
+-    s32 countMessageLine(const wchar_t*);
+-    s32 countMessageChar(const wchar_t*);
++    const PetariChar16* getMessageLine(PetariChar16*, u32, const PetariChar16*, u32);
++    s32 countMessageLine(const PetariChar16*);
++    s32 countMessageChar(const PetariChar16*);
+     s32 countMessageFigure(s32);
+-    const wchar_t* getNextMessagePage(const wchar_t*);
+-    const wchar_t* getGalaxyNameOnCurrentLanguage(const char*);
+-    const wchar_t* getGalaxyNameShortOnCurrentLanguage(const char*);
+-    const wchar_t* getScenarioNameOnCurrentLanguage(const char*, s32);
++    const PetariChar16* getNextMessagePage(const PetariChar16*);
++    const PetariChar16* getGalaxyNameOnCurrentLanguage(const char*);
++    const PetariChar16* getGalaxyNameShortOnCurrentLanguage(const char*);
++    const PetariChar16* getScenarioNameOnCurrentLanguage(const char*, s32);
+     void getLayoutMessageID(char*, const char*, const char*);
+     void makeCometMessageID(char*, u32, const char*);
+ };  // namespace MR
+diff --git a/include/Game/Util/ScreenUtil.hpp b/include/Game/Util/ScreenUtil.hpp
+--- a/include/Game/Util/ScreenUtil.hpp
++++ b/include/Game/Util/ScreenUtil.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <JSystem/JGeometry/TVec.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ #include <revolution/types.h>
+@@ -94,8 +95,8 @@
+     bool isStopCinemaFrame();
+     void appearInformationMessage(const char*, bool);
+     void appearInformationMessageCenter(const char*, bool);
+-    void appearInformationMessage(const wchar_t*, bool);
+-    void setInformationMessageReplaceString(const wchar_t*, s32);
++    void appearInformationMessage(const PetariChar16*, bool);
++    void setInformationMessageReplaceString(const PetariChar16*, s32);
+     void disappearInformationMessage();
+     bool isDeadInformationMessage();
+     void appearYesNoSelector(const char*, const char*, const char*);
+diff --git a/include/Game/Util/StringUtil.hpp b/include/Game/Util/StringUtil.hpp
+--- a/include/Game/Util/StringUtil.hpp
++++ b/include/Game/Util/StringUtil.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include <revolution.h>
+ 
+ namespace MR {
+@@ -16,26 +17,26 @@
+     /// @param year The number in the years place.
+     /// @param month The number in the months place.
+     /// @param day The number in the days place.
+-    void makeDateString(wchar_t* pDst, s32 size, s32 year, s32 month, s32 day);
++    void makeDateString(PetariChar16* pDst, s32 size, s32 year, s32 month, s32 day);
+ 
+     /// @brief Creates a localized timestamp with minute precision.
+     /// @param pDst The output pointer for the timestamp.
+     /// @param size The size of the timestamp buffer, in bytes.
+     /// @param hour The number in the hours place.
+     /// @param minute The number in the minutes place.
+-    void makeTimeString(wchar_t* pDst, s32 size, s32 hour, s32 minute);
++    void makeTimeString(PetariChar16* pDst, s32 size, s32 hour, s32 minute);
+ 
+     /// @brief Creates a localized timestamp with centisecond precision.
+     /// @param pDst The output pointer for the timestamp.
+     /// @param frame The number of frames to convert.
+-    void makeClearTimeString(wchar_t* pDst, u32 frame);
++    void makeClearTimeString(PetariChar16* pDst, u32 frame);
+ 
+     /// @brief Creates a localized timestamp with second precision.
+     /// @param pDst The output pointer for the timestamp.
+     /// @param frame The number of frames to convert.
+-    void makeMinuteAndSecondString(wchar_t* pDst, u32 frame);
++    void makeMinuteAndSecondString(PetariChar16* pDst, u32 frame);
+ 
+-    wchar_t* addNumberFontTag(wchar_t* pDst, int tag);
++    PetariChar16* addNumberFontTag(PetariChar16* pDst, int tag);
+ 
+     /// @brief Removes the file extension from the given path.
+     /// @param pDst The output pointer for the path.
+@@ -47,11 +48,11 @@
+     /// @brief Creates a localized timestamp for the given race's best time.
+     /// @param pDst The output pointer for the timestamp.
+     /// @param raceId The identifier of the target race.
+-    void makeRaceBestTimeString(wchar_t* pDst, int raceId);
++    void makeRaceBestTimeString(PetariChar16* pDst, int raceId);
+ 
+     /// @brief Creates a localized timestamp for the current race's elapsed time.
+     /// @param pDst The output pointer for the timestamp.
+-    void makeRaceCurrentTimeString(wchar_t* pDst);
++    void makeRaceCurrentTimeString(PetariChar16* pDst);
+ 
+     /// @brief Copies `num` characters from `pSrc` to `pDst`.
+     /// @param pDst The pointer to the null-terminated character string to copy to.
+@@ -63,18 +64,18 @@
+     /// @param pDst The pointer to the null-terminated wide character string to copy to.
+     /// @param pSrc The pointer to the null-terminated wide character string to copy from.
+     /// @param num The number of characters to copy.
+-    void copyString(wchar_t* pDst, const wchar_t* pSrc, u32 num);
++    void copyString(PetariChar16* pDst, const PetariChar16* pSrc, u32 num);
+ 
+-    wchar_t* addPictureFontCode(wchar_t* pDst, int code);
+-    wchar_t* addPictureFontTag(wchar_t* pDst, int tag);
+-    wchar_t* addPictureFontTagPlayerIcon(wchar_t* pDst);
++    PetariChar16* addPictureFontCode(PetariChar16* pDst, int code);
++    PetariChar16* addPictureFontTag(PetariChar16* pDst, int tag);
++    PetariChar16* addPictureFontTagPlayerIcon(PetariChar16* pDst);
+ 
+     /// @brief Writes a terminated newline character at the given wide character pointer.
+     /// @param pDst The pointer to the wide character.
+     /// @return The pointer to the new null terminator character.
+-    wchar_t* addNewLine(wchar_t* pDst);
++    PetariChar16* addNewLine(PetariChar16* pDst);
+ 
+-    wchar_t* addNumberFontTag(wchar_t* pDst, const wchar_t* pFmt, ...);
++    PetariChar16* addNumberFontTag(PetariChar16* pDst, const PetariChar16* pFmt, ...);
+ 
+     /// @brief Returns the final component of the given path.
+     /// @param pPath The pointer to the null-terminated path.
+@@ -92,7 +93,7 @@
+     /// @param pSrc The pointer to the null-terminated wide character string to transcode.
+     /// @param num The number of characters to transcode, including the null terminator character.
+     /// @return The number of characters transcoded, excluding the null terminator character.
+-    int convertUTF16ToASCII(char* pDst, const wchar_t* pSrc, s32 num);
++    int convertUTF16ToASCII(char* pDst, const PetariChar16* pSrc, s32 num);
+ 
+     /// @brief Compares two character strings for equivalence without regard to case sensitivity.
+     /// @param pStr1 The pointer to the left-hand null-terminated character string.
+@@ -143,8 +144,8 @@
+     /// @return `true` if the pointer to the string is `nullptr` or contains no characters, `false` otherwise.
+     bool isNullOrEmptyString(const char* pStr);
+ 
+-    bool isMessageEditorNextTag(const wchar_t*);
+-    int getStringLengthWithMessageTag(const wchar_t*);
++    bool isMessageEditorNextTag(const PetariChar16*);
++    int getStringLengthWithMessageTag(const PetariChar16*);
+ 
+     /// @brief Parses the given character string into a signed 32-bit integer.
+     /// @param pSrc The pointer to the null-terminated character string to read from.
+diff --git a/include/Game/Util/TalkUtil.hpp b/include/Game/Util/TalkUtil.hpp
+--- a/include/Game/Util/TalkUtil.hpp
++++ b/include/Game/Util/TalkUtil.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "Game/Util/MessageUtil.hpp"
+ #include <JSystem/JGeometry/TVec.hpp>
+ #include <revolution/types.h>
+@@ -71,7 +72,7 @@
+     void registerAnimeFunc(TalkMessageCtrl*, const TalkMessageFuncBase&);
+     void registerKillFunc(TalkMessageCtrl*, const TalkMessageFuncBase&);
+     void setMessageArg(TalkMessageCtrl*, int);
+-    void setMessageArg(TalkMessageCtrl*, const wchar_t*);
++    void setMessageArg(TalkMessageCtrl*, const PetariChar16*);
+     TalkMessageCtrl* createTalkCtrl(LiveActor*, const JMapInfoIter&, const char*, const TVec3f&, MtxPtr);
+     TalkMessageCtrl* createTalkCtrlDirect(LiveActor*, const JMapInfoIter&, const char*, const TVec3f&, MtxPtr);
+     TalkMessageCtrl* createTalkCtrlDirectOnRootNodeAutomatic(LiveActor*, const JMapInfoIter&, const char*, const TVec3f&, MtxPtr);
+diff --git a/libs/RVLFaceLib/include/RFL_DataUtility.h b/libs/RVLFaceLib/include/RFL_DataUtility.h
+--- a/libs/RVLFaceLib/include/RFL_DataUtility.h
++++ b/libs/RVLFaceLib/include/RFL_DataUtility.h
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #ifndef RVL_FACE_LIBRARY_DATA_UTILITY_H
+ #define RVL_FACE_LIBRARY_DATA_UTILITY_H
+ #include "RFL_Types.h"
+@@ -12,8 +13,8 @@
+ typedef struct RFLMiddleDB;
+ 
+ typedef struct RFLAdditionalInfo {
+-    wchar_t name[RFL_NAME_LEN + 1];       // at 0x0
+-    wchar_t creator[RFL_CREATOR_LEN + 1]; // at 0x16
++    PetariChar16 name[RFL_NAME_LEN + 1];       // at 0x0
++    PetariChar16 creator[RFL_CREATOR_LEN + 1]; // at 0x16
+     RFLCreateID createID;                 // at 0x2C
+ 
+     // at 0x34
+diff --git a/libs/RVLFaceLib/include/RFLi_Types.h b/libs/RVLFaceLib/include/RFLi_Types.h
+--- a/libs/RVLFaceLib/include/RFLi_Types.h
++++ b/libs/RVLFaceLib/include/RFLi_Types.h
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #ifndef RVL_FACE_LIBRARY_INTERNAL_TYPES_H
+ #define RVL_FACE_LIBRARY_INTERNAL_TYPES_H
+ #include "RFL_Types.h"
+@@ -242,8 +243,8 @@
+     } body; // at 0x16
+ 
+     struct {
+-        wchar_t name[RFL_NAME_LEN + 1];       // at 0x18
+-        wchar_t creator[RFL_CREATOR_LEN + 1]; // at 0x2E
++        PetariChar16 name[RFL_NAME_LEN + 1];       // at 0x18
++        PetariChar16 creator[RFL_CREATOR_LEN + 1]; // at 0x2E
+ 
+         // at 0x44
+         u16 sex : 1;
+@@ -266,7 +267,7 @@
+     u16 favoriteColor : 4;
+     u16 favorite : 1;
+ 
+-    wchar_t name[RFL_NAME_LEN]; // at 0x2
++    PetariChar16 name[RFL_NAME_LEN]; // at 0x2
+     u8 height;                  // at 0x16
+     u8 build;                   // at 0x17
+     RFLCreateID createID;       // at 0x18
+@@ -339,7 +340,7 @@
+     u16 moleX : 5;
+     u16 padding8 : 1;
+ 
+-    wchar_t creatorName[RFL_CREATOR_LEN]; // at 0x36
++    PetariChar16 creatorName[RFL_CREATOR_LEN]; // at 0x36
+ } RFLiCharData;
+ 
+ typedef struct RFLiStoreData {
+@@ -355,7 +356,7 @@
+     u16 favoriteColor : 4;
+     u16 favorite : 1;
+ 
+-    wchar_t name[RFL_NAME_LEN]; // at 0x2
++    PetariChar16 name[RFL_NAME_LEN]; // at 0x2
+     u8 height;                  // at 0x16
+     u8 build;                   // at 0x17
+     RFLCreateID createID;       // at 0x18
+diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h b/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h
+--- a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h
++++ b/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #ifndef RVL_SDK_NWC24_MSG_OBJ_H
+ #define RVL_SDK_NWC24_MSG_OBJ_H
+ #include "revolution/types.h"
+@@ -20,7 +21,7 @@
+ NWC24Err NWC24SetMsgDesignatedTime(NWC24MsgObj* pMsg, s32 delay);
+ NWC24Err NWC24GetMsgSize(const NWC24MsgObj* pMsg, u32* size);
+ NWC24Err NWC24SetMsgMBDelay(NWC24MsgObj* pMsg, u8 delay);
+-NWC24Err NWC24SetMsgAltName(NWC24MsgObj* pMsg, const u16* pName, u32 len);
++NWC24Err NWC24SetMsgAltName(NWC24MsgObj* pMsg, const PetariChar16* pName, u32 len);
+ NWC24Err NWC24SetMsgMBNoReply(NWC24MsgObj* pMsg, BOOL enable);
+ NWC24Err NWC24SetMsgMBRegDate(NWC24MsgObj* pMsg, u16 year, u8 month, u8 day);
+ 
+diff --git a/libs/nw4r/include/nw4r/lyt/layout.h b/libs/nw4r/include/nw4r/lyt/layout.h
+--- a/libs/nw4r/include/nw4r/lyt/layout.h
++++ b/libs/nw4r/include/nw4r/lyt/layout.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "nw4r/lyt/animation.h"
+ #include "nw4r/lyt/group.h"
+ #include "nw4r/lyt/types.h"
+@@ -61,7 +62,7 @@
+             virtual void CalculateMtx(const DrawInfo&);
+             virtual void Draw(const DrawInfo&);
+             virtual void Animate(u32);
+-            virtual void SetTagProcessor(ut::TagProcessorBase< wchar_t >*);
++            virtual void SetTagProcessor(ut::TagProcessorBase< PetariChar16 >*);
+ 
+             const ut::Rect GetLayoutRect() const;
+ 
+diff --git a/libs/nw4r/include/nw4r/lyt/textBox.h b/libs/nw4r/include/nw4r/lyt/textBox.h
+--- a/libs/nw4r/include/nw4r/lyt/textBox.h
++++ b/libs/nw4r/include/nw4r/lyt/textBox.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "nw4r/lyt/common.h"
+ #include "nw4r/lyt/pane.h"
+ #include "nw4r/ut/Color.h"
+@@ -33,10 +34,10 @@
+             virtual void SetVtxColorElement(u32, u8);
+             virtual void AllocStringBuffer(u16);
+             virtual void FreeStringBuffer();
+-            virtual u16 SetString(const wchar_t*, u16 dstIdx = 0);
+-            virtual u16 SetString(const wchar_t*, u16, u16);
++            virtual u16 SetString(const PetariChar16*, u16 dstIdx = 0);
++            virtual u16 SetString(const PetariChar16*, u16, u16);
+ 
+-            const ut::Rect GetTextDrawRect(ut::TextWriterBase< wchar_t >*) const;
++            const ut::Rect GetTextDrawRect(ut::TextWriterBase< PetariChar16 >*) const;
+             void SetTextColor(ut::Color, ut::Color);
+             void SetFont(const ut::Font*);
+             u16 GetStringBufferLength() const;
+@@ -53,7 +54,7 @@
+             f32 GetTextAlignMag() const;
+ 
+             void Init(u16);
+-            void SetTagProcessor(ut::TagProcessorBase< wchar_t >* pTagProcessor) {
++            void SetTagProcessor(ut::TagProcessorBase< PetariChar16 >* pTagProcessor) {
+                 mpTagProcessor = pTagProcessor;
+             }
+ 
+@@ -85,13 +86,13 @@
+                 return mBits.textAlignment;
+             }
+ 
+-            wchar_t* mTextBuf;
++            PetariChar16* mTextBuf;
+             ut::Color mTextColors[2];
+             const ut::Font* mpFont;
+             Size mFontSize;
+             f32 mLineSpace;
+             f32 mCharSpace;
+-            ut::TagProcessorBase< wchar_t >* mpTagProcessor;
++            ut::TagProcessorBase< PetariChar16 >* mpTagProcessor;
+             u16 mTextBufBytes;
+             u16 mTextLen;
+             u8 mTextPosition;
+diff --git a/libs/nw4r/include/nw4r/ut/CharStrmReader.h b/libs/nw4r/include/nw4r/ut/CharStrmReader.h
+--- a/libs/nw4r/include/nw4r/ut/CharStrmReader.h
++++ b/libs/nw4r/include/nw4r/ut/CharStrmReader.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "nw4r/db/assert.h"
+ 
+ #include <revolution.h>
+@@ -24,15 +25,14 @@
+ 
+             template < typename CharType >
+             void StepStrm(int step = 1) {
+-                const CharType*& charStrm = reinterpret_cast< const CharType*& >(mCharStrm);
+-                charStrm += step;
++                mCharStrm = static_cast< const CharType* >(mCharStrm) + step;
+             }
+ 
+             void Set(const char* stream) {
+                 mCharStrm = stream;
+             }
+ 
+-            void Set(const wchar_t* stream) {
++            void Set(const PetariChar16* stream) {
+                 NW4R_POINTER_ASSERT_AT(60, this);
+                 NW4R_ALIGN2_ASSERT_AT(61, stream);
+                 NW4R_POINTER_ASSERT_AT(62, stream);
+diff --git a/libs/nw4r/include/nw4r/ut/WideTextWriter.h b/libs/nw4r/include/nw4r/ut/WideTextWriter.h
+--- a/libs/nw4r/include/nw4r/ut/WideTextWriter.h
++++ b/libs/nw4r/include/nw4r/ut/WideTextWriter.h
+@@ -1,9 +1,10 @@
+ #pragma once
+ 
++#include "compat/native_text.h"
+ #include "nw4r/ut/TextWriterBase.h"
+ 
+ namespace nw4r {
+     namespace ut {
+-        typedef TextWriterBase< wchar_t > WideTextWriter;
++        typedef TextWriterBase< PetariChar16 > WideTextWriter;
+     };
+ };  // namespace nw4r
+diff --git a/src/Game/Map/FileSelectFunc.cpp b/src/Game/Map/FileSelectFunc.cpp
+--- a/src/Game/Map/FileSelectFunc.cpp
++++ b/src/Game/Map/FileSelectFunc.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Map/FileSelectFunc.hpp"
+ #include "Game/Map/FileSelectIconID.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+@@ -17,18 +18,20 @@
+         return RFL_NAME_LEN + 1;
+     }
+ 
+-    void copyMiiName(u16* pName, const FileSelectIconID& rIcon) {
++    void copyMiiName(PetariChar16* pName, const FileSelectIconID& rIcon) {
+         if (rIcon.isFellow()) {
+             const char* pMessageId = ::sIconNameMessageID[rIcon.getFellowID()];
+-            const wchar_t* pMessage = MR::getGameMessageDirect(pMessageId);
++            const PetariChar16* pMessage = MR::getGameMessageDirect(pMessageId);
+ 
+-            MR::copyMemory(pName, pMessage, getMiiNameBufferSize() * sizeof(wchar_t));
++            petari_text_copy_n(pName, pMessage, RFL_NAME_LEN);
++            pName[RFL_NAME_LEN] = 0;
+         } else if (rIcon.isMii()) {
+             RFLAdditionalInfo info;
+             RFLErrcode err = RFLGetAdditionalInfo(&info, RFLDataSource_Official, nullptr, rIcon.getMiiIndex());
+ 
+             if (err == RFLErrcode_Success) {
+-                MR::copyMemory(pName, info.name, getMiiNameBufferSize() * sizeof(wchar_t));
++                petari_text_copy_n(pName, info.name, RFL_NAME_LEN);
++                pName[RFL_NAME_LEN] = 0;
+             }
+         }
+     }
+diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
+--- a/src/Game/Map/FileSelector.cpp
++++ b/src/Game/Map/FileSelector.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Map/FileSelector.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Map/FileSelectCameraController.hpp"
+@@ -568,7 +569,7 @@
+         return pSelector->mUserFile[id - 1].getPowerStarNum();
+     }
+ 
+-    inline void copyIconMiiName(const FileSelector* pSelector, u16* pName, s32 id) {
++    inline void copyIconMiiName(const FileSelector* pSelector, PetariChar16* pName, s32 id) {
+         FileSelectIconID iconId = FileSelectIconID();
+ 
+         pSelector->getIconId(&iconId, id);
+@@ -578,9 +579,9 @@
+ 
+ void FileSelector::setFileInfo(s32 id) {
+     OSCalendarTime td;
+-    u16 nameBuffer[RFL_NAME_LEN + 1];
+-    wchar_t dateBuffer[32];
+-    wchar_t timeBuffer[32];
++    PetariChar16 nameBuffer[RFL_NAME_LEN + 1];
++    PetariChar16 dateBuffer[32];
++    PetariChar16 timeBuffer[32];
+ 
+     if (static_cast< FileSelectItem* >(mItems->getActor(::getItemArrayIndex(id)))->_146) {
+         FileSelectFunc::copyMiiName(nameBuffer, FileSelectIconID());
+@@ -1160,19 +1161,19 @@
+         return;
+     }
+ 
+-    wchar_t name[RFL_NAME_LEN + 1];
++    PetariChar16 name[RFL_NAME_LEN + 1];
+     FileSelectIconID iconId = FileSelectIconID();
+ 
+     getIconId(&iconId, _B4->_140);
+ 
+     if (iconId.isMii()) {
+-        FileSelectFunc::copyMiiName(reinterpret_cast< u16* >(name), iconId);
++        FileSelectFunc::copyMiiName(name, iconId);
+     } else if (isUserFileLuigi(_B4->_140)) {
+-        const wchar_t* pMessage = MR::getGameMessageDirect(::cLuigiNameMessageID);
++        const PetariChar16* pMessage = MR::getGameMessageDirect(::cLuigiNameMessageID);
+ 
+         MR::copyString(name, pMessage, ARRAY_SIZE(name));
+     } else {
+-        const wchar_t* pMessage = MR::getGameMessageDirect(::cMarioNameMessageID);
++        const PetariChar16* pMessage = MR::getGameMessageDirect(::cMarioNameMessageID);
+ 
+         MR::copyString(name, pMessage, ARRAY_SIZE(name));
+     }
+@@ -1548,12 +1549,12 @@
+                                    SysInfoWindow::MessageType_System);
+         }
+ 
+-        u16 name[RFL_NAME_LEN + 1];
++        PetariChar16 name[RFL_NAME_LEN + 1];
+         FileSelectIconID iconId = FileSelectIconID();
+ 
+         mMiiSelect->getSelectedID(&iconId);
+         FileSelectFunc::copyMiiName(name, iconId);
+-        mMiiConfirmIcon->appear(mMiiSelect->getSelectedMiiTexMap(), reinterpret_cast< wchar_t* >(name));
++        mMiiConfirmIcon->appear(mMiiSelect->getSelectedMiiTexMap(), name);
+         mSysInfoWindow->setYesNoSelectorSE("SE_SY_BUTTON_CURSOR_ON", "SE_SY_FILE_SEL_MII_CHANGE", "SE_SY_TALK_SELECT_NO");
+     }
+ 
+diff --git a/src/Game/MapObj/AstroMapObjFunction.cpp b/src/Game/MapObj/AstroMapObjFunction.cpp
+--- a/src/Game/MapObj/AstroMapObjFunction.cpp
++++ b/src/Game/MapObj/AstroMapObjFunction.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/MapObj/AstroMapObjFunction.hpp"
+ #include "Game/Demo/AstroDemoFunction.hpp"
+ #include "Game/NameObj/NameObjArchiveListCollector.hpp"
+@@ -274,7 +275,7 @@
+ 
+     pNamePlate->setPos3D(pos);
+ 
+-    const wchar_t* msg;
++    const PetariChar16* msg;
+ 
+     if (MR::isEqualString(pObjName, "AstroDomeEntrance")) {
+         msg = MR::getScenarioNameOnCurrentLanguage("AstroDome", domeId);
+diff --git a/src/Game/NPC/TalkBalloon.cpp b/src/Game/NPC/TalkBalloon.cpp
+--- a/src/Game/NPC/TalkBalloon.cpp
++++ b/src/Game/NPC/TalkBalloon.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NPC/TalkBalloon.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/NPC/TalkMessageCtrl.hpp"
+@@ -168,7 +169,7 @@
+     LayoutActor::appear();
+     TalkTextFormer* tempFormer = mTextFormer;
+ 
+-    const wchar_t* message;
++    const PetariChar16* message;
+     if (TalkFunction::isComposeTalk(pCtrl)) {
+         message = TalkFunction::getSubMessage(pCtrl);
+     } else {
+@@ -256,7 +257,7 @@
+     mMessageCtrl = pCtrl;
+     LayoutActor::appear();
+     TalkMessageInfo* info = TalkFunction::getMessageInfo(pCtrl);
+-    mTextFormer->formMessage(reinterpret_cast< const wchar_t* >(info->_0), _2C);
++    mTextFormer->formMessage(reinterpret_cast< const PetariChar16* >(info->_0), _2C);
+     mTextFormer->setArg(pCtrl->mTagArg, 0);
+     mAButton->kill();
+     mAButton->setFollowActorPane(this, "AButtonPosition");
+@@ -381,7 +382,7 @@
+ 
+ void TalkBalloonInfo::open(TalkMessageCtrl* pCtrl) {
+     TalkMessageInfo* info = TalkFunction::getMessageInfo(pCtrl);
+-    MR::appearInformationMessage(reinterpret_cast< const wchar_t* >(info->_0), true);
++    MR::appearInformationMessage(reinterpret_cast< const PetariChar16* >(info->_0), true);
+ }
+ 
+ void TalkBalloonInfo::close() {
+@@ -401,7 +402,7 @@
+     MR::showScreen(this);
+     LayoutActor::appear();
+ 
+-    const wchar_t* message = TalkFunction::getMessage(pCtrl);
++    const PetariChar16* message = TalkFunction::getMessage(pCtrl);
+     TalkTextFormer* former = mTextFormer;
+ 
+     former->formMessage(message, 2);
+diff --git a/src/Game/NPC/TalkMessageCtrl.cpp b/src/Game/NPC/TalkMessageCtrl.cpp
+--- a/src/Game/NPC/TalkMessageCtrl.cpp
++++ b/src/Game/NPC/TalkMessageCtrl.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NPC/TalkMessageCtrl.hpp"
+ #include "Game/AreaObj/MessageArea.hpp"
+ #include "Game/LiveActor/ActorCameraInfo.hpp"
+@@ -474,12 +475,12 @@
+     return &pCtrl->mNodeCtrl->mMessageInfo;
+ }
+ 
+-const wchar_t* TalkFunction::getMessage(const TalkMessageCtrl* pCtrl) {
+-    return (const wchar_t*)pCtrl->mNodeCtrl->mMessageInfo._0;
++const PetariChar16* TalkFunction::getMessage(const TalkMessageCtrl* pCtrl) {
++    return (const PetariChar16*)pCtrl->mNodeCtrl->mMessageInfo._0;
+ }
+ 
+-const wchar_t* TalkFunction::getSubMessage(const TalkMessageCtrl* pCtrl) {
+-    return (const wchar_t*)pCtrl->mNodeCtrl->getSubMessage();
++const PetariChar16* TalkFunction::getSubMessage(const TalkMessageCtrl* pCtrl) {
++    return (const PetariChar16*)pCtrl->mNodeCtrl->getSubMessage();
+ }
+ 
+ bool TalkMessageCtrl::isNearPlayer(f32 distance) const {
+diff --git a/src/Game/NPC/TalkNodeCtrl.cpp b/src/Game/NPC/TalkNodeCtrl.cpp
+--- a/src/Game/NPC/TalkNodeCtrl.cpp
++++ b/src/Game/NPC/TalkNodeCtrl.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NPC/TalkNodeCtrl.hpp"
+ #include "Game/LiveActor/ActorCameraInfo.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+@@ -251,14 +252,14 @@
+     }
+ }
+ 
+-const wchar_t* TalkNodeCtrl::getSubMessage() const {
++const PetariChar16* TalkNodeCtrl::getSubMessage() const {
+     const TalkMessageInfo info = mMessageInfo;
+ 
+-    if (*((wchar_t*)info._0) != 0x1A) {
++    if (*((PetariChar16*)info._0) != 0x1A) {
+         return nullptr;
+     }
+ 
+-    MessageEditorMessageTag messageTag = MessageEditorMessageTag((const wchar_t*)&info._0[2]);
++    MessageEditorMessageTag messageTag = MessageEditorMessageTag((const PetariChar16*)&info._0[2]);
+ 
+     if (((char*)messageTag.mMessage)[1] != 8 || messageTag.mMessage[1] != 0) {
+         return nullptr;
+@@ -268,7 +269,7 @@
+     u16 param = messageTag.getParam32(0);
+ 
+     if (MessageSystem::getSceneMessageData()->getMessage(&info2, 0, param)) {
+-        return (const wchar_t*)info2._0;
++        return (const PetariChar16*)info2._0;
+     }
+ 
+     return nullptr;
+diff --git a/src/Game/NPC/TalkTextFormer.cpp b/src/Game/NPC/TalkTextFormer.cpp
+--- a/src/Game/NPC/TalkTextFormer.cpp
++++ b/src/Game/NPC/TalkTextFormer.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NPC/TalkTextFormer.hpp"
+ #include "Game/NPC/TalkMessageCtrl.hpp"
+ #include "Game/Screen/CustomTagProcessor.hpp"
+@@ -104,7 +105,7 @@
+ TalkTextFormer::TalkTextFormer(LayoutActor* pActor, const char* pPaneName) : mHostActor(pActor), mMsg(), _8(), mPaneName(pPaneName) {
+ }
+ 
+-void TalkTextFormer::formMessage(const wchar_t* pMessage, s32 mode) {
++void TalkTextFormer::formMessage(const PetariChar16* pMessage, s32 mode) {
+     mMsg = pMessage;
+     _8 = mode;
+ 
+@@ -123,7 +124,7 @@
+ }
+ 
+ bool TalkTextFormer::nextPage() {
+-    const wchar_t* pMessage = MR::getNextMessagePage(mMsg);
++    const PetariChar16* pMessage = MR::getNextMessagePage(mMsg);
+     if (pMessage != nullptr) {
+         mMsg = pMessage;
+         formMessage(pMessage, _8);
+diff --git a/src/Game/NWC24/LuigiMailDirector.cpp b/src/Game/NWC24/LuigiMailDirector.cpp
+--- a/src/Game/NWC24/LuigiMailDirector.cpp
++++ b/src/Game/NWC24/LuigiMailDirector.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/LuigiMailDirector.hpp"
+ #include "Game/Map/FileSelectFunc.hpp"
+ #include "Game/NWC24/NWC24Function.hpp"
+@@ -21,12 +22,12 @@
+     u32 lostMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(::cLostMessageID)) + FileSelectFunc::getMiiNameBufferSize();
+ 
+     mLostMessageLength = lostMessageLength;
+-    mLostMessage = new wchar_t[lostMessageLength];
++    mLostMessage = new PetariChar16[lostMessageLength];
+ 
+     u32 foundMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(::cFoundMessageID)) + FileSelectFunc::getMiiNameBufferSize();
+ 
+     mFoundMessageLength = foundMessageLength;
+-    mFoundMessage = new wchar_t[foundMessageLength];
++    mFoundMessage = new PetariChar16[foundMessageLength];
+ }
+ 
+ void LuigiMailDirector::lost() {
+@@ -106,7 +107,7 @@
+ void LuigiMailDirector::writeSendSize() {
+     prepareMessage();
+ 
+-    const u16* pMailSender = reinterpret_cast< const u16* >(MR::getMailSender("WiiMessageFromKinopio"));
++    const PetariChar16* pMailSender = MR::getMailSender("WiiMessageFromKinopio");
+     u32 lostMessageNum = mLostMessageNum;
+     u32 foundMessageNum = mFoundMessageNum;
+     u32 mailSize = 0;
+@@ -114,21 +115,21 @@
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+     while (lostMessageNum != 0 || foundMessageNum != 0) {
+         if (lostMessageNum != 0 && lostMessageNum >= foundMessageNum) {
+-            mailSize += MR::calcWiiMailSize(pMailSender, reinterpret_cast< u16* >(mLostMessage), 0, 0);
++            mailSize += MR::calcWiiMailSize(pMailSender, mLostMessage, 0, 0);
+             lostMessageNum--;
+         }
+ 
+         if (foundMessageNum != 0) {
+-            mailSize += MR::calcWiiMailSize(pMailSender, reinterpret_cast< u16* >(mFoundMessage), 0, 0);
++            mailSize += MR::calcWiiMailSize(pMailSender, mFoundMessage, 0, 0);
+             foundMessageNum--;
+         }
+     }
+ #elif (VERSION == RMGK01 || VERSION == SHIELD)
+     if (lostMessageNum != 0 || foundMessageNum != 0) {
+         if (lostMessageNum != 0) {
+-            mailSize = MR::calcWiiMailSize(pMailSender, reinterpret_cast< u16* >(mLostMessage), 0, 0);
++            mailSize = MR::calcWiiMailSize(pMailSender, mLostMessage, 0, 0);
+         } else if (foundMessageNum != 0) {
+-            mailSize = MR::calcWiiMailSize(pMailSender, reinterpret_cast< u16* >(mFoundMessage), 0, 0);
++            mailSize = MR::calcWiiMailSize(pMailSender, mFoundMessage, 0, 0);
+         }
+     }
+ #endif
+diff --git a/src/Game/NWC24/NWC24Function.cpp b/src/Game/NWC24/NWC24Function.cpp
+--- a/src/Game/NWC24/NWC24Function.cpp
++++ b/src/Game/NWC24/NWC24Function.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/NWC24Function.hpp"
+ #include "Game/NWC24/UTF16Util.hpp"
+ #include "Game/System/GameDataFunction.hpp"
+@@ -31,7 +32,7 @@
+ };  // namespace
+ 
+ namespace MR {
+-    u32 calcWiiMailSize(const u16* pTitle, const u16* pBody, u32 pictureSize, u32 letterSize) {
++    u32 calcWiiMailSize(const PetariChar16* pTitle, const PetariChar16* pBody, u32 pictureSize, u32 letterSize) {
+         u32 mailSize = 360;
+         mailSize += ((strlenUTF16(pTitle) + 1) * 2 * 4 + 2) / 3 + (strlenUTF16(pTitle) + 1) * 2 / 57 * 2 + 4;
+         mailSize += ((strlenUTF16(pBody) + 1) * 2 * 4 + 2) / 3 + (strlenUTF16(pBody) + 1) * 2 / 57 * 2 + 4;
+@@ -65,7 +66,7 @@
+         GameDataFunction::setSysConfigFileSentBytes(sentBytes);
+     }
+ 
+-    const wchar_t* getMailSender(const char* pMessageId) {
++    const PetariChar16* getMailSender(const char* pMessageId) {
+         return MR::getGameMessageDirect(pMessageId);
+     }
+ };  // namespace MR
+diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.cpp
+--- a/src/Game/NWC24/NWC24Messenger.cpp
++++ b/src/Game/NWC24/NWC24Messenger.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/NWC24Messenger.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/NWC24/NWC24Function.hpp"
+@@ -15,7 +16,6 @@
+ 
+ #define BACKGROUND_TASK_NUM 16
+ 
+-extern "C" int swprintf(wchar_t*, size_t, const wchar_t*, ...);
+ 
+ namespace {
+     static const s32 sRetryMax = 10;
+@@ -50,9 +50,9 @@
+ }
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-void NWC24Messenger::send(const char* pTaskName, const wchar_t* pMessage, const wchar_t* pAltName, const u8* pPicture, u32 pictureSize, bool isBG)
++void NWC24Messenger::send(const char* pTaskName, const PetariChar16* pMessage, const PetariChar16* pAltName, const u8* pPicture, u32 pictureSize, bool isBG)
+ #elif (VERSION == RMGK01 || VERSION == SHIELD)
+-void NWC24Messenger::send(const char* pTaskName, const wchar_t* pMessage, const wchar_t* pAltName, const u8* pPicture, u32 pictureSize, bool isBG,
++void NWC24Messenger::send(const char* pTaskName, const PetariChar16* pMessage, const PetariChar16* pAltName, const u8* pPicture, u32 pictureSize, bool isBG,
+                           bool isMsgLedPattern, u16 tag, u8 delayHours)
+ #endif
+ {
+@@ -609,7 +609,7 @@
+     }
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+     bool SendState::send() {
+-        if (!mHost->mSystem->send(reinterpret_cast< const u16* >(mTask->mMessage), reinterpret_cast< const u16* >(mTask->mAltName), nullptr, 0,
++        if (!mHost->mSystem->send(mTask->mMessage, mTask->mAltName, nullptr, 0,
+                                   mTask->mPicture, mTask->mPictureSize)) {
+             setNerve(GET_NERVE_GLOBAL(SendStateNrvRetry));
+ 
+@@ -620,7 +620,7 @@
+     }
+ #else
+     bool SendState::send() {
+-        if (!mHost->mSystem->send(reinterpret_cast< const u16* >(mTask->mMessage), reinterpret_cast< const u16* >(mTask->mAltName), nullptr, 0,
++        if (!mHost->mSystem->send(mTask->mMessage, mTask->mAltName, nullptr, 0,
+                                   mTask->mPicture, mTask->mPictureSize, mTask->mTag, mTask->mIsMsgLedPattern, mTask->mDelayHours)) {
+             setNerve(GET_NERVE_GLOBAL(SendStateNrvRetry));
+ 
+@@ -669,8 +669,8 @@
+             return;
+         }
+ 
+-        static wchar_t sMessage[32];
+-        swprintf(sMessage, ARRAY_SIZE(sMessage), L"%06d", -param2);
++        static PetariChar16 sMessage[32];
++        petari_text_format_checked(sMessage, ARRAY_SIZE(sMessage), u"%06d", -param2);
+ 
+         mWindow->setTextBoxArgString(sMessage, 0);
+     }
+@@ -697,7 +697,7 @@
+ namespace MR {
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+ 
+-    void sendMail(const char* pTaskName, const wchar_t* pMessage, const char* pMessageId, const u8* pImage, u32 imageSize, bool isBG) {
++    void sendMail(const char* pTaskName, const PetariChar16* pMessage, const char* pMessageId, const u8* pImage, u32 imageSize, bool isBG) {
+         ::getNWC24Messenger()->send(pTaskName, pMessage, MR::getMailSender(pMessageId), pImage, imageSize, isBG);
+     }
+ 
+@@ -707,7 +707,7 @@
+         : mTaskName(pTaskName), mMessage(), mSenderID(), mImage(), mImageSize(), mIsBG(true), mIsLed(true), mTag(), mDelay() {
+     }
+ 
+-    void SendMailObj::setMessageDirect(const wchar_t* pMessage) {
++    void SendMailObj::setMessageDirect(const PetariChar16* pMessage) {
+         mMessage = pMessage;
+     }
+ 
+diff --git a/src/Game/NWC24/NWC24SendThread.cpp b/src/Game/NWC24/NWC24SendThread.cpp
+--- a/src/Game/NWC24/NWC24SendThread.cpp
++++ b/src/Game/NWC24/NWC24SendThread.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/NWC24SendThread.hpp"
+ #include "Game/NWC24/NWC24Function.hpp"
+ #include "Game/NWC24/UTF16Util.hpp"
+@@ -27,9 +28,9 @@
+ }
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-bool NWC24SendThread::requestSend(const u16* pText, const u16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize) {
++bool NWC24SendThread::requestSend(const PetariChar16* pText, const PetariChar16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize) {
+ #else
+-bool NWC24SendThread::requestSend(const u16* pText, const u16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize,
++bool NWC24SendThread::requestSend(const PetariChar16* pText, const PetariChar16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize,
+                                   u16 tag, bool isMsgLedPattern, u8 delayHours) {
+ #endif
+     BOOL status = OSDisableInterrupts();
+@@ -126,7 +127,7 @@
+         return err;
+     }
+ 
+-    const u16* pAltName = pMsgSendStatus->mAltName;
++    const PetariChar16* pAltName = pMsgSendStatus->mAltName;
+ 
+     if (pAltName != nullptr) {
+         err = NWC24SetMsgAltName(&msgObj, pAltName, MR::strlenUTF16(pAltName) + 1);
+@@ -150,7 +151,7 @@
+         }
+     }
+ #endif
+-    const u16* pText = pMsgSendStatus->mText;
++    const PetariChar16* pText = pMsgSendStatus->mText;
+     u32 textLength = MR::strlenUTF16(pText);
+     err = NWC24SetMsgText(&msgObj, reinterpret_cast< const char* >(pText), textLength * sizeof(u16), NWC24_UTF_16, NWC24_ENC_8BIT);
+ 
+diff --git a/src/Game/NWC24/NWC24System.cpp b/src/Game/NWC24/NWC24System.cpp
+--- a/src/Game/NWC24/NWC24System.cpp
++++ b/src/Game/NWC24/NWC24System.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/NWC24System.hpp"
+ #include "Game/NWC24/NWC24SendThread.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+@@ -57,11 +58,11 @@
+ }
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-bool NWC24System::send(const u16* pText, const u16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize) {
++bool NWC24System::send(const PetariChar16* pText, const PetariChar16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize) {
+     return mSendThread->requestSend(pText, pAltName, pLetter, letterSize, pPicture, pictureSize);
+ }
+ #else
+-bool NWC24System::send(const u16* pText, const u16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize, u16 tag,
++bool NWC24System::send(const PetariChar16* pText, const PetariChar16* pAltName, const u8* pLetter, u32 letterSize, const u8* pPicture, u32 pictureSize, u16 tag,
+                        bool isMsgLedPattern, u8 delayHours) {
+     return mSendThread->requestSend(pText, pAltName, pLetter, letterSize, pPicture, pictureSize, tag, isMsgLedPattern, delayHours);
+ }
+diff --git a/src/Game/NWC24/ReceiverTagMail.cpp b/src/Game/NWC24/ReceiverTagMail.cpp
+--- a/src/Game/NWC24/ReceiverTagMail.cpp
++++ b/src/Game/NWC24/ReceiverTagMail.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/ReceiverTagMail.hpp"
+ #include "Game/Map/FileSelectFunc.hpp"
+ #include "Game/NWC24/NWC24Messenger.hpp"
+@@ -13,9 +14,9 @@
+     mMessageID = pMessageID;
+     mSenderID = pSenderID;
+     mMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(mMessageID)) + FileSelectFunc::getMiiNameBufferSize();
+-    mMessage = new wchar_t[mMessageLength];
++    mMessage = new PetariChar16[mMessageLength];
+ 
+-    MR::zeroMemory(mMessage, mMessageLength * sizeof(wchar_t));
++    MR::zeroMemory(mMessage, mMessageLength * sizeof(PetariChar16));
+ }
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+diff --git a/src/Game/NWC24/UTF16Util.cpp b/src/Game/NWC24/UTF16Util.cpp
+--- a/src/Game/NWC24/UTF16Util.cpp
++++ b/src/Game/NWC24/UTF16Util.cpp
+@@ -1,7 +1,8 @@
++#include "compat/native_text.h"
+ #include "Game/NWC24/UTF16Util.hpp"
+ 
+ namespace MR {
+-    size_t strlenUTF16(const u16* pStr) {
++    size_t strlenUTF16(const PetariChar16* pStr) {
+         for (int len = 0; len < 1024; len++) {
+             if (*pStr++ != '\0') {
+                 continue;
+diff --git a/src/Game/Scene/LogoScene.cpp b/src/Game/Scene/LogoScene.cpp
+--- a/src/Game/Scene/LogoScene.cpp
++++ b/src/Game/Scene/LogoScene.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Scene/LogoScene.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Scene/SceneFunction.hpp"
+@@ -21,9 +22,9 @@
+ #include "Game/Util/StringUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
+ 
+-const wchar_t* pIsbnNumber = L"0000000000000";
+-const wchar_t* pRegistNumber = L"0000000000";
+-const wchar_t* pOtherNumber = L"0000000";
++const PetariChar16* pIsbnNumber = u"0000000000000";
++const PetariChar16* pRegistNumber = u"0000000000";
++const PetariChar16* pOtherNumber = u"0000000";
+ #endif
+ 
+ namespace {
+diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagProcessor.cpp
+--- a/src/Game/Screen/CustomTagProcessor.cpp
++++ b/src/Game/Screen/CustomTagProcessor.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/CustomTagProcessor.hpp"
+ #include "Game/Screen/ReplaceTagProcessor.hpp"
+ #include "Game/System/Language.hpp"
+@@ -12,7 +13,6 @@
+ #include <nw4r/lyt/textBox.h>
+ #include <nw4r/ut/TextWriterBase.h>
+ 
+-extern "C" int swprintf(wchar_t*, size_t, const wchar_t*, ...);
+ 
+ void CustomTagProcessor_FORCE_MATCH_SDATA2() {
+     (void)1.0f;
+@@ -70,7 +70,7 @@
+     }
+ #endif
+ 
+-    void setTextColor(nw4r::ut::TextWriterBase< wchar_t >* writer, s32 index) {
++    void setTextColor(nw4r::ut::TextWriterBase< PetariChar16 >* writer, s32 index) {
+         GXColor color = getTextColor(index);
+         color.a = writer->GetTextColor().a;
+         writer->SetTextColor(color);
+@@ -161,7 +161,7 @@
+ namespace nw4r {
+     namespace ut {
+         template <>
+-        f32 TextWriterBase< wchar_t >::PrintImpl(StreamType str, int length) {
++        f32 TextWriterBase< PetariChar16 >::PrintImpl(StreamType str, int length) {
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+             NW4R_POINTER_ASSERT_AT(271, this);
+             NW4R_POINTER_ASSERT_AT(272, str);
+@@ -418,14 +418,14 @@
+     }
+ }
+ 
+-void CustomTagProcessor::setArgString(const wchar_t* string, s32 index) {
++void CustomTagProcessor::setArgString(const PetariChar16* string, s32 index) {
+     for (s32 i = 0; i < 4; i++) {
+         MessageEditorMessageTag tag = getReplaceTag(mTextBox->mTextBuf, 7, index, i);
+         if (!tag.mMessage) {
+             break;
+         }
+ 
+-        *reinterpret_cast< const wchar_t** >(tag.getParamPtr(0)) = string;
++        *reinterpret_cast< const PetariChar16** >(tag.getParamPtr(0)) = string;
+     }
+ }
+ 
+@@ -436,7 +436,7 @@
+     mColorIndex = 0;
+ }
+ 
+-void CustomTagProcessor::reset(const wchar_t* string) {
++void CustomTagProcessor::reset(const PetariChar16* string) {
+     if (mTextBox->mTextBuf != string) {
+         return;
+     }
+@@ -451,7 +451,7 @@
+ #endif
+ }
+ 
+-MessageEditorMessageTag CustomTagProcessor::getReplaceTag(const wchar_t* string, s32 group, s32 index, s32 occurrence) const {
++MessageEditorMessageTag CustomTagProcessor::getReplaceTag(const PetariChar16* string, s32 group, s32 index, s32 occurrence) const {
+     while (*string) {
+         if (*string == 0x1A) {
+             string++;
+@@ -470,7 +470,7 @@
+         }
+     }
+ 
+-    return MessageEditorMessageTag(static_cast< const wchar_t* >(nullptr));
++    return MessageEditorMessageTag(static_cast< const PetariChar16* >(nullptr));
+ }
+ 
+ bool CustomTagProcessor::isIgnoreTag(u16 code, ContextType* context) const {
+@@ -482,8 +482,8 @@
+     return !Impl::findGroupFunctionInfo(tag.getGroup());
+ }
+ 
+-bool CustomTagProcessor::writeString(nw4r::ut::Rect* rect, const wchar_t* string, ContextType* context) {
+-    nw4r::ut::TextWriterBase< wchar_t >* writer = context->writer;
++bool CustomTagProcessor::writeString(nw4r::ut::Rect* rect, const PetariChar16* string, ContextType* context) {
++    nw4r::ut::TextWriterBase< PetariChar16 >* writer = context->writer;
+     if (!string) {
+         return false;
+     }
+@@ -493,7 +493,7 @@
+         writer->Print(string, MR::getStringLengthWithMessageTag(string));
+         writer->MoveCursorY(writer->GetFontAscent());
+     } else {
+-        nw4r::ut::TextWriterBase< wchar_t > copy = *writer;
++        nw4r::ut::TextWriterBase< PetariChar16 > copy = *writer;
+         f32 x = copy.GetCursorX();
+         f32 y = copy.GetCursorY();
+         copy.CalcStringRect(rect, string, MR::getStringLengthWithMessageTag(string));
+@@ -542,9 +542,9 @@
+ }
+ 
+ CustomTagProcessor::Operation CustomTagProcessor::exePictureGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
+-    nw4r::ut::TextWriterBase< wchar_t > writer = *context->writer;
++    nw4r::ut::TextWriterBase< PetariChar16 > writer = *context->writer;
+     writer.SetFont(*MR::getPictureFontNW4R());
+-    wchar_t picture = tag.getTag() + L'0';
++    PetariChar16 picture = tag.getTag() + u'0';
+     f32 width = writer.CalcStringWidth(&picture, 1) + writer.GetCharSpace();
+     context->writer->MoveCursorX(width);
+ 
+@@ -582,7 +582,7 @@
+     }
+ #endif
+ 
+-    nw4r::ut::TextWriterBase< wchar_t >* writer = context->writer;
++    nw4r::ut::TextWriterBase< PetariChar16 >* writer = context->writer;
+     switch (tag.getTag()) {
+     case 0:
+         writer->SetFontSize(0.75f * mFontWidth, 0.75f * mFontHeight);
+@@ -620,28 +620,28 @@
+ }
+ 
+ CustomTagProcessor::Operation CustomTagProcessor::exeLocalizeGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
+-    wchar_t string[32];
++    PetariChar16 string[32];
+     ReplaceTagProcessor::exeLocalizeGroup(string, tag);
+     writeString(rect, string, context);
+     return OPERATION_DEFAULT;
+ }
+ 
+ CustomTagProcessor::Operation CustomTagProcessor::exeNumberGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
+-    wchar_t string[16];
++    PetariChar16 string[16];
+     s32 number = *reinterpret_cast< s32* >(tag.getParamPtr(0));
+     switch (tag.getTag()) {
+     case 5:
+-        swprintf(string, 256, L"%02d", number);
++        petari_text_format_checked(string, 256, u"%02d", number);
+     case 6:
+-        swprintf(string, 256, L"%03d", number);
++        petari_text_format_checked(string, 256, u"%03d", number);
+     case 7:
+-        swprintf(string, 256, L"%04d", number);
++        petari_text_format_checked(string, 256, u"%04d", number);
+     case 8:
+-        swprintf(string, 256, L"%05d", number);
++        petari_text_format_checked(string, 256, u"%05d", number);
+     case 9:
+-        swprintf(string, 256, L"%06d", number);
++        petari_text_format_checked(string, 256, u"%06d", number);
+     default:
+-        swprintf(string, 256, L"%d", number);
++        petari_text_format_checked(string, 256, u"%d", number);
+     }
+ 
+     writeString(rect, string, context);
+@@ -655,7 +655,7 @@
+     }
+ #endif
+ 
+-    writeString(rect, *reinterpret_cast< const wchar_t** >(tag.getParamPtr(0)), context);
++    writeString(rect, *reinterpret_cast< const PetariChar16** >(tag.getParamPtr(0)), context);
+     return OPERATION_DEFAULT;
+ }
+ 
+@@ -691,19 +691,19 @@
+     }
+ 
+     s32 baseLength = tag.getParam8(0);
+-    const wchar_t* rubyText = tag.getParamPtr(1);
+-    s32 rubyLength = (tag.getParamLength() - 2) / sizeof(wchar_t);
+-    wchar_t ruby[32];
+-    MR::copyMemory(ruby, rubyText, rubyLength * sizeof(wchar_t));
+-    ruby[rubyLength] = L'\0';
+-    wchar_t base[32];
+-    MR::copyMemory(base, context->str + tag.getTagLength() / 2, baseLength * sizeof(wchar_t));
+-    base[baseLength] = L'\0';
+-    nw4r::ut::TextWriterBase< wchar_t >* writer = context->writer;
++    const PetariChar16* rubyText = tag.getParamPtr(1);
++    s32 rubyLength = (tag.getParamLength() - 2) / sizeof(PetariChar16);
++    PetariChar16 ruby[32];
++    MR::copyMemory(ruby, rubyText, rubyLength * sizeof(PetariChar16));
++    ruby[rubyLength] = u'\0';
++    PetariChar16 base[32];
++    MR::copyMemory(base, context->str + tag.getTagLength() / 2, baseLength * sizeof(PetariChar16));
++    base[baseLength] = u'\0';
++    nw4r::ut::TextWriterBase< PetariChar16 >* writer = context->writer;
+     writer->GetDrawFlag();
+     writer->GetCharSpace();
+-    nw4r::ut::TextWriterBase< wchar_t > rubyWriter = *writer;
+-    rubyWriter.SetDrawFlag(nw4r::ut::TextWriterBase< wchar_t >::VERTICAL_ORIGIN_BASELINE);
++    nw4r::ut::TextWriterBase< PetariChar16 > rubyWriter = *writer;
++    rubyWriter.SetDrawFlag(nw4r::ut::TextWriterBase< PetariChar16 >::VERTICAL_ORIGIN_BASELINE);
+     rubyWriter.SetLineSpace(0.0f);
+     rubyWriter.SetCharSpace(mRubyCharSpace);
+     rubyWriter.SetFontSize(mRubyFontWidth, mRubyFontHeight);
+@@ -743,8 +743,8 @@
+ 
+ CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupOffset(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag,
+                                                                         ContextType* context) {
+-    nw4r::ut::TextWriterBase< wchar_t >* writer = context->writer;
+-    const wchar_t* string = context->str + tag.getSkipLength();
++    nw4r::ut::TextWriterBase< PetariChar16 >* writer = context->writer;
++    const PetariChar16* string = context->str + tag.getSkipLength();
+     nw4r::ut::Rect bounds;
+     if (mTextBox->GetTextPositionV() == 0) {
+         writer->CalcStringRect(&bounds, string, MR::getStringLengthWithMessageTag(string));
+@@ -756,8 +756,8 @@
+ 
+ CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupCenter(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag,
+                                                                         ContextType* context) {
+-    nw4r::ut::TextWriterBase< wchar_t > writer = *context->writer;
+-    const wchar_t* string = context->str + tag.getSkipLength();
++    nw4r::ut::TextWriterBase< PetariChar16 > writer = *context->writer;
++    const PetariChar16* string = context->str + tag.getSkipLength();
+     nw4r::ut::Rect bounds;
+     writer.CalcStringRect(&bounds, string, MR::getStringLengthWithMessageTag(string));
+     f32 offset = (mTextBox->mSize.width - bounds.GetWidth()) / 2.0f;
+@@ -767,9 +767,9 @@
+ }
+ 
+ CustomTagProcessor::Operation CustomTagProcessor::exeFontGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
+-    nw4r::ut::TextWriterBase< wchar_t > writer = *context->writer;
++    nw4r::ut::TextWriterBase< PetariChar16 > writer = *context->writer;
+     writer.SetFont(*MR::getNumberFontNW4R());
+-    const wchar_t* string = tag.getParamPtr(0);
++    const PetariChar16* string = tag.getParamPtr(0);
+     s32 length = static_cast< s32 >(tag.getParamLength()) / 2;
+     f32 width = writer.CalcStringWidth(string, length) + writer.GetCharSpace();
+     context->writer->MoveCursorX(width);
+@@ -796,11 +796,11 @@
+ 
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
+ CustomTagProcessor::Operation CustomTagProcessor::exePatchimuGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
+-    wchar_t string[16] = {};
+-    wchar_t* out = string;
++    PetariChar16 string[16] = {};
++    PetariChar16* out = string;
+     bool hasPatchim = true;
+-    if (mPreviousChar >= L'0' && mPreviousChar < L'9') {
+-        if (mPreviousChar == L'3' || mPreviousChar == L'6') {
++    if (mPreviousChar >= u'0' && mPreviousChar < u'9') {
++        if (mPreviousChar == u'3' || mPreviousChar == u'6') {
+             hasPatchim = true;
+         } else {
+             hasPatchim = false;
+@@ -845,7 +845,7 @@
+         break;
+     }
+ 
+-    *out = L'\0';
++    *out = u'\0';
+     writeString(rect, string, context);
+     return OPERATION_DEFAULT;
+ }
+diff --git a/src/Game/Screen/ErrorMessageWindow.cpp b/src/Game/Screen/ErrorMessageWindow.cpp
+--- a/src/Game/Screen/ErrorMessageWindow.cpp
++++ b/src/Game/Screen/ErrorMessageWindow.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/ErrorMessageWindow.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Util/LayoutUtil.hpp"
+@@ -58,7 +59,7 @@
+ 
+ void ErrorMessageWindow::exeAppear() {
+     if (MR::isFirstStep(this)) {
+-        const wchar_t* pMessage = nullptr;
++        const PetariChar16* pMessage = nullptr;
+ 
+         switch (mMessageType) {
+         case MessageType_System:
+diff --git a/src/Game/Screen/FileSelectInfo.cpp b/src/Game/Screen/FileSelectInfo.cpp
+--- a/src/Game/Screen/FileSelectInfo.cpp
++++ b/src/Game/Screen/FileSelectInfo.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/FileSelectInfo.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Util/LayoutUtil.hpp"
+@@ -32,12 +33,12 @@
+ };  // namespace FileSelectInfoSub
+ 
+ FileSelectInfo::FileSelectInfo(s32 nameBufferSize, const char* pName)
+-    : LayoutActor(pName, 1), mNumber(), mStarNum(), mStarPieceNum(), mNameBufferSize(nameBufferSize), mName(new wchar_t[nameBufferSize]),
++    : LayoutActor(pName, 1), mNumber(), mStarNum(), mStarPieceNum(), mNameBufferSize(nameBufferSize), mName(new PetariChar16[nameBufferSize]),
+       mMissNum(-1), mIsSelectedMarioPrev(true), mIsSelectedMario(true), mIsViewNormalEnding(), mIsViewCompleteEnding() {
+     mSlideState = new FileSelectInfoSub::SlideState(this);
+     mCharaState = new FileSelectInfoSub::CharaState(this);
+ 
+-    MR::zeroMemory(mName, nameBufferSize * sizeof(wchar_t));
++    MR::zeroMemory(mName, nameBufferSize * sizeof(PetariChar16));
+ }
+ 
+ void FileSelectInfo::init(const JMapInfoIter& rIter) {
+@@ -89,13 +90,13 @@
+     mSlideState->setNerve(GET_NERVE_DIRECT(FileSelectInfoSub, SlideStateNrvSlidingBack));
+ }
+ 
+-void FileSelectInfo::setInfo(u16* pName, s32 number, s32 starNum, s32 starPieceNum, bool isSelectedMario, bool isViewNormalEnding,
+-                             bool isViewCompleteEnding, const wchar_t* pDateMessage, const wchar_t* pTimeMessage, s32 missNum) {
++void FileSelectInfo::setInfo(PetariChar16* pName, s32 number, s32 starNum, s32 starPieceNum, bool isSelectedMario, bool isViewNormalEnding,
++                             bool isViewCompleteEnding, const PetariChar16* pDateMessage, const PetariChar16* pTimeMessage, s32 missNum) {
+     mNumber = number;
+     mStarNum = starNum;
+     mStarPieceNum = starPieceNum;
+ 
+-    MR::copyMemory(mName, pName, mNameBufferSize * sizeof(u16));
++    MR::copyMemory(mName, pName, mNameBufferSize * sizeof(PetariChar16));
+ 
+     mIsSelectedMario = isSelectedMario;
+     mIsViewNormalEnding = isViewNormalEnding;
+diff --git a/src/Game/Screen/GalaxyInfoLayoutSetter.cpp b/src/Game/Screen/GalaxyInfoLayoutSetter.cpp
+--- a/src/Game/Screen/GalaxyInfoLayoutSetter.cpp
++++ b/src/Game/Screen/GalaxyInfoLayoutSetter.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/GalaxyInfoLayoutSetter.hpp"
+ #include "Game/Screen/IconComet.hpp"
+ #include "Game/System/GalaxyStatusAccessor.hpp"
+@@ -15,9 +16,9 @@
+ };  // namespace
+ 
+ namespace {
+-    void addPictureFontStar(wchar_t** ppParam1, wchar_t** ppParam2, const char* pGalaxyName, s32 scenarioNo) {
++    void addPictureFontStar(PetariChar16** ppParam1, PetariChar16** ppParam2, const char* pGalaxyName, s32 scenarioNo) {
+         GalaxyStatusAccessor galaxyStatusAccessor = MR::makeGalaxyStatusAccessor(pGalaxyName);
+-        wchar_t fontCode = '7';
++        PetariChar16 fontCode = '7';
+ 
+         if (GameDataConst::isGrandStar(pGalaxyName, scenarioNo)) {
+             fontCode = 'K';
+@@ -149,11 +150,11 @@
+ void GalaxyInfoLayoutSetter::setTextBoxStarNum(const char* pGalaxyName) {
+     GalaxyStatusAccessor accessor = MR::makeGalaxyStatusAccessor(pGalaxyName);
+ 
+-    wchar_t starBaseBuffer[16];
+-    wchar_t starIconBuffer[16];
++    PetariChar16 starBaseBuffer[16];
++    PetariChar16 starIconBuffer[16];
+     
+-    wchar_t* pStarBase = starIconBuffer;
+-    wchar_t* pStarIcon = starBaseBuffer;
++    PetariChar16* pStarBase = starIconBuffer;
++    PetariChar16* pStarIcon = starBaseBuffer;
+ 
+     starIconBuffer[0] = '\0';
+     starBaseBuffer[0] = '\0';
+diff --git a/src/Game/Screen/GalaxyMapGalaxyPlain.cpp b/src/Game/Screen/GalaxyMapGalaxyPlain.cpp
+--- a/src/Game/Screen/GalaxyMapGalaxyPlain.cpp
++++ b/src/Game/Screen/GalaxyMapGalaxyPlain.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/GalaxyMapGalaxyPlain.hpp"
+ #include "Game/Screen/GalaxyNamePlate.hpp"
+ #include "Game/Util/EventUtil.hpp"
+@@ -12,7 +13,6 @@
+ 
+ #ifdef __cplusplus
+ extern "C" {
+-extern int swprintf(wchar_t*, size_t, const wchar_t*, ...);
+ };
+ #endif
+ 
+@@ -24,13 +24,13 @@
+     appear();
+ 
+     mPaneName = pPaneName;
+-    wchar_t* pDstGalaxyName = mGalaxyName;
++    PetariChar16* pDstGalaxyName = mGalaxyName;
+ 
+     if (!MR::isOnGameEventFlagGalaxyOpen(pGalaxyName)) {
+-        swprintf(pDstGalaxyName, GALAXY_NAME_BUFFER_SIZE, L"?");
++        petari_text_format_checked(pDstGalaxyName, GALAXY_NAME_BUFFER_SIZE, u"?");
+     } else {
+-        const wchar_t* pShortGalaxyName = MR::getGalaxyNameShortOnCurrentLanguage(pGalaxyName);
+-        wchar_t* pFontTagIter = pDstGalaxyName + swprintf(pDstGalaxyName, GALAXY_NAME_BUFFER_SIZE, L"%ls ", pShortGalaxyName);
++        const PetariChar16* pShortGalaxyName = MR::getGalaxyNameShortOnCurrentLanguage(pGalaxyName);
++        PetariChar16* pFontTagIter = pDstGalaxyName + petari_text_format_checked(pDstGalaxyName, GALAXY_NAME_BUFFER_SIZE, u"%ls ", pShortGalaxyName);
+ 
+         if (MR::isStarComplete(pGalaxyName)) {
+             MR::addPictureFontTag(pFontTagIter, 80);
+@@ -70,7 +70,7 @@
+     mNamePlate->initWithoutIter();
+     mNamePlate->setShowBalloonNozzle(false);
+ 
+-    mGalaxyName = new (MR::getSceneHeapGDDR3(), 0) wchar_t[GALAXY_NAME_BUFFER_SIZE];
++    mGalaxyName = new (MR::getSceneHeapGDDR3(), 0) PetariChar16[GALAXY_NAME_BUFFER_SIZE];
+ }
+ 
+ void GalaxyMapGalaxyPlain::appear() {
+@@ -103,7 +103,7 @@
+     }
+ }
+ 
+-void GalaxyMapGalaxyPlain::show(const wchar_t* pGalaxyName, const char* pPaneName) {
++void GalaxyMapGalaxyPlain::show(const PetariChar16* pGalaxyName, const char* pPaneName) {
+     appear();
+ 
+     mPaneName = pPaneName;
+diff --git a/src/Game/Screen/GalaxyNamePlate.cpp b/src/Game/Screen/GalaxyNamePlate.cpp
+--- a/src/Game/Screen/GalaxyNamePlate.cpp
++++ b/src/Game/Screen/GalaxyNamePlate.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/GalaxyNamePlate.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Screen/GalaxyNamePlateDrawer.hpp"
+@@ -56,7 +57,7 @@
+     show(MR::getGalaxyNameShortOnCurrentLanguage(mGalaxyName), 2, true, a1);
+ }
+ 
+-void GalaxyNamePlate::show(const wchar_t* pName, bool a2) {
++void GalaxyNamePlate::show(const PetariChar16* pName, bool a2) {
+     show(pName, 2, a2, true);
+ }
+ 
+@@ -75,7 +76,7 @@
+     _24 = false;
+ }
+ 
+-void GalaxyNamePlate::show(const wchar_t* pName, s32 a2, bool a3, bool a4) {
++void GalaxyNamePlate::show(const PetariChar16* pName, s32 a2, bool a3, bool a4) {
+     if (MR::isDead(this)) {
+         appear();
+         if (a4) {
+diff --git a/src/Game/Screen/InformationMessage.cpp b/src/Game/Screen/InformationMessage.cpp
+--- a/src/Game/Screen/InformationMessage.cpp
++++ b/src/Game/Screen/InformationMessage.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/InformationMessage.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Scene/SceneObjHolder.hpp"
+@@ -63,11 +64,11 @@
+     MR::setTextBoxGameMessageRecursive(this, nullptr, pMessageId);
+ }
+ 
+-void InformationMessage::setMessage(const wchar_t* pMessage) {
++void InformationMessage::setMessage(const PetariChar16* pMessage) {
+     MR::setTextBoxMessageRecursive(this, nullptr, pMessage);
+ }
+ 
+-void InformationMessage::setReplaceString(const wchar_t* pMessage, s32 param2) {
++void InformationMessage::setReplaceString(const PetariChar16* pMessage, s32 param2) {
+     MR::setTextBoxArgStringRecursive(this, nullptr, pMessage, param2);
+ }
+ 
+diff --git a/src/Game/Screen/IsbnManager.cpp b/src/Game/Screen/IsbnManager.cpp
+--- a/src/Game/Screen/IsbnManager.cpp
++++ b/src/Game/Screen/IsbnManager.cpp
+@@ -3,7 +3,7 @@
+ #include <nw4r/lyt/arcResourceAccessor.h>
+ #include <nw4r/lyt/layout.h>
+ #include <nw4r/lyt/textBox.h>
+-#include <wstring.h>
++#include "compat/native_text.h"
+ 
+ const char* IsbnManager::cIsbnNumberPaneName[] = {
+     "T_number_00", "T_number_01", "T_number_02", "T_number_03", "T_number_04",
+@@ -40,7 +40,7 @@
+     _66 = maxDraw;
+ }
+ 
+-void IsbnManager::setNumber(const wchar_t* pIsbnNumber, const wchar_t* pRegistNumber, const wchar_t* pOtherNumber) {
++void IsbnManager::setNumber(const PetariChar16* pIsbnNumber, const PetariChar16* pRegistNumber, const PetariChar16* pOtherNumber) {
+     if (pIsbnNumber == nullptr) {
+         nw4r::db::Panic(__FILE__, 97, "NW4R:Failed assertion pIsbnNumber");
+     }
+@@ -57,16 +57,16 @@
+         nw4r::db::Panic(__FILE__, 100, "NW4R:Failed assertion mpLayout");
+     }
+ 
+-    if (wcslen(pIsbnNumber) != 13) {
+-        nw4r::db::Panic(__FILE__, 102, "NW4R:Failed assertion wcslen( pIsbnNumber ) == 13");
++    if (petari_text_length(pIsbnNumber) != 13) {
++        nw4r::db::Panic(__FILE__, 102, "NW4R:Failed assertion petari_text_length( pIsbnNumber ) == 13");
+     }
+ 
+-    if (wcslen(pRegistNumber) != 10) {
+-        nw4r::db::Panic(__FILE__, 103, "NW4R:Failed assertion wcslen( pRegistNumber ) == 10");
++    if (petari_text_length(pRegistNumber) != 10) {
++        nw4r::db::Panic(__FILE__, 103, "NW4R:Failed assertion petari_text_length( pRegistNumber ) == 10");
+     }
+ 
+-    if (wcslen(pOtherNumber) != 7) {
+-        nw4r::db::Panic(__FILE__, 104, "NW4R:Failed assertion wcslen( pOtherNumber ) == 7");
++    if (petari_text_length(pOtherNumber) != 7) {
++        nw4r::db::Panic(__FILE__, 104, "NW4R:Failed assertion petari_text_length( pOtherNumber ) == 7");
+     }
+ 
+     nw4r::lyt::Pane* pRootPane = mpLayout->mpRootPane;
+diff --git a/src/Game/Screen/LayoutCoreUtil.cpp b/src/Game/Screen/LayoutCoreUtil.cpp
+--- a/src/Game/Screen/LayoutCoreUtil.cpp
++++ b/src/Game/Screen/LayoutCoreUtil.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/LayoutCoreUtil.hpp"
+ #include "Game/Screen/CustomTagProcessor.hpp"
+ #include "Game/Screen/ReplaceTagProcessor.hpp"
+@@ -8,7 +9,7 @@
+ #include <cstring>
+ #include <revolution/mtx.h>
+ 
+-static const wchar_t sDefaultMsg[] = L"XXXXXXXX";
++static const PetariChar16 sDefaultMsg[] = u"XXXXXXXX";
+ 
+ namespace LayoutCoreUtil {
+ 
+@@ -18,8 +19,8 @@
+         return pUserData;
+     }
+ 
+-    u16 setTextBoxMessage(nw4r::lyt::TextBox* pTextBox, const wchar_t* pMsg) {
+-        wchar_t buffer[512];
++    u16 setTextBoxMessage(nw4r::lyt::TextBox* pTextBox, const PetariChar16* pMsg) {
++        PetariChar16 buffer[512];
+         ReplaceTagProcessor::Replace(buffer, pMsg);
+         return pTextBox->SetString(buffer, 0, MR::getStringLengthWithMessageTag(buffer));
+     }
+@@ -47,7 +48,7 @@
+ 
+         pTextBox->mpTagProcessor = processor;
+ 
+-        const wchar_t* message = nullptr;
++        const PetariChar16* message = nullptr;
+         if (pMessageId != nullptr) {
+             message = MR::getLayoutMessageDirect(pMessageId);
+         }
+@@ -58,13 +59,13 @@
+         } else {
+             reallocateTextBoxMessage(pTextBox, allocSize - 1);
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+-            const wchar_t* message = ::sDefaultMsg;
++            const PetariChar16* message = ::sDefaultMsg;
+ #else
+             s32 maxNumChars = pTextBox->mSize.width / pTextBox->mFontSize.width;
+-            wchar_t message[] = L"XXXXXXXX";
++            PetariChar16 message[] = u"XXXXXXXX";
+ 
+             s32 end = maxNumChars <= 9 ? maxNumChars : 9;
+-            message[end] = L'\0';
++            message[end] = u'\0';
+ #endif
+             setTextBoxMessage(pTextBox, message);
+         }
+diff --git a/src/Game/Screen/Manual2P.cpp b/src/Game/Screen/Manual2P.cpp
+--- a/src/Game/Screen/Manual2P.cpp
++++ b/src/Game/Screen/Manual2P.cpp
+@@ -243,7 +243,7 @@
+         MR::setTextBoxGameMessageRecursive(this, "Title", messageID);
+     }
+ 
+-    MR::setTextBoxFormatRecursive(this, "PageNumber", L"%d/%d", mPageIndex + 1, mPageNum);
++    MR::setTextBoxFormatRecursive(this, "PageNumber", u"%d/%d", mPageIndex + 1, mPageNum);
+ 
+     if (mPageIndex == 0) {
+         ButtonPaneController* pPaneCtrl = mLeftPaneCtrl;
+diff --git a/src/Game/Screen/MessageTagSkipTagProcessor.cpp b/src/Game/Screen/MessageTagSkipTagProcessor.cpp
+--- a/src/Game/Screen/MessageTagSkipTagProcessor.cpp
++++ b/src/Game/Screen/MessageTagSkipTagProcessor.cpp
+@@ -1,9 +1,10 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/MessageTagSkipTagProcessor.hpp"
+ 
+-MessageEditorMessageTag::MessageEditorMessageTag(const nw4r::ut::PrintContext< wchar_t >* pContext) : mMessage(pContext->str) {
++MessageEditorMessageTag::MessageEditorMessageTag(const nw4r::ut::PrintContext< PetariChar16 >* pContext) : mMessage(pContext->str) {
+ }
+ 
+-MessageEditorMessageTag::MessageEditorMessageTag(const wchar_t* pMessage) : mMessage(pMessage) {
++MessageEditorMessageTag::MessageEditorMessageTag(const PetariChar16* pMessage) : mMessage(pMessage) {
+ }
+ 
+ u32 MessageEditorMessageTag::getTagLength() const {
+@@ -33,31 +34,31 @@
+     return pParam[1];
+ }
+ 
+-wchar_t* MessageEditorMessageTag::getParamPtr(int index) const {
++PetariChar16* MessageEditorMessageTag::getParamPtr(int index) const {
+     const u8* pParam = reinterpret_cast< const u8* >(mMessage) + index + 4;
+-    return const_cast< wchar_t* >(reinterpret_cast< const wchar_t* >(pParam));
++    return const_cast< PetariChar16* >(reinterpret_cast< const PetariChar16* >(pParam));
+ }
+ 
+-MessageTagSkipTagProcessor::MessageTagSkipTagProcessor() : nw4r::ut::TagProcessorBase< wchar_t >() {
++MessageTagSkipTagProcessor::MessageTagSkipTagProcessor() : nw4r::ut::TagProcessorBase< PetariChar16 >() {
+ }
+ 
+-nw4r::ut::TagProcessorBase< wchar_t >::Operation MessageTagSkipTagProcessor::CalcRect(nw4r::ut::Rect* pRect, u16 code, ContextType* pPrintContext) {
++nw4r::ut::TagProcessorBase< PetariChar16 >::Operation MessageTagSkipTagProcessor::CalcRect(nw4r::ut::Rect* pRect, u16 code, ContextType* pPrintContext) {
+     if (code != 0x1A) {
+-        return nw4r::ut::TagProcessorBase< wchar_t >::CalcRect(pRect, code, pPrintContext);
++        return nw4r::ut::TagProcessorBase< PetariChar16 >::CalcRect(pRect, code, pPrintContext);
+     } else {
+         return skipTag(pRect, pPrintContext, false);
+     }
+ }
+ 
+-nw4r::ut::TagProcessorBase< wchar_t >::Operation MessageTagSkipTagProcessor::Process(u16 code, ContextType* pPrintContext) {
++nw4r::ut::TagProcessorBase< PetariChar16 >::Operation MessageTagSkipTagProcessor::Process(u16 code, ContextType* pPrintContext) {
+     if (code != 0x1A) {
+-        return nw4r::ut::TagProcessorBase< wchar_t >::Process(code, pPrintContext);
++        return nw4r::ut::TagProcessorBase< PetariChar16 >::Process(code, pPrintContext);
+     } else {
+         return skipTag(nullptr, pPrintContext, false);
+     }
+ }
+ 
+-nw4r::ut::TagProcessorBase< wchar_t >::Operation MessageTagSkipTagProcessor::skipTag(nw4r::ut::Rect* pRect, ContextType* pPrintContext, bool param3) {
++nw4r::ut::TagProcessorBase< PetariChar16 >::Operation MessageTagSkipTagProcessor::skipTag(nw4r::ut::Rect* pRect, ContextType* pPrintContext, bool param3) {
+     MessageEditorMessageTag tag(pPrintContext);
+     pPrintContext->str += tag.getSkipLength();
+     return OPERATION_DEFAULT;
+diff --git a/src/Game/Screen/MiiConfirmIcon.cpp b/src/Game/Screen/MiiConfirmIcon.cpp
+--- a/src/Game/Screen/MiiConfirmIcon.cpp
++++ b/src/Game/Screen/MiiConfirmIcon.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/MiiConfirmIcon.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Util/LayoutUtil.hpp"
+@@ -16,7 +17,7 @@
+     initNerve(GET_NERVE_ANON(MiiConfirmIconNrvAppear));
+ }
+ 
+-void MiiConfirmIcon::appear(nw4r::lyt::TexMap* pTexMap, const wchar_t* pName) {
++void MiiConfirmIcon::appear(nw4r::lyt::TexMap* pTexMap, const PetariChar16* pName) {
+     MR::replacePaneTexture(this, "ShaMiiDummy", pTexMap, 0);
+     MR::replacePaneTexture(this, "PicMiiDummy", pTexMap, 0);
+     MR::setTextBoxMessageRecursive(this, "MiiName", pName);
+diff --git a/src/Game/Screen/MiiSelect.cpp b/src/Game/Screen/MiiSelect.cpp
+--- a/src/Game/Screen/MiiSelect.cpp
++++ b/src/Game/Screen/MiiSelect.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/MiiSelect.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Map/FileSelectFunc.hpp"
+@@ -56,7 +57,7 @@
+     updateButtons();
+     _1F8->invalidateAllIcon();
+     _1FC->invalidateAllIcon();
+-    MR::setTextBoxMessageRecursive(this, "TxtName", L"");
++    MR::setTextBoxMessageRecursive(this, "TxtName", u"");
+ }
+ 
+ void MiiSelect::disappear() {
+@@ -366,7 +367,7 @@
+     s32 v2 = (getIconNum() - 1) / 8;
+     s32 v1 = _1EC / 8;
+ 
+-    MR::setTextBoxFormatRecursive(this, "TxtPage", L"%d/%d", v1 + 1, v2 + 1);
++    MR::setTextBoxFormatRecursive(this, "TxtPage", u"%d/%d", v1 + 1, v2 + 1);
+ }
+ 
+ void MiiSelect::validateAllIcon() {
+@@ -461,8 +462,8 @@
+     }
+ 
+     inline void setPointedMiiName(MiiSelect* pHost, s32 index) {
+-        wchar_t name[RFL_NAME_LEN + 1];
+-        FileSelectFunc::copyMiiName(reinterpret_cast< u16* >(name), pHost->makeIconID(index));
++        PetariChar16 name[RFL_NAME_LEN + 1];
++        FileSelectFunc::copyMiiName(name, pHost->makeIconID(index));
+         MR::setTextBoxMessageRecursive(pHost, "TxtName", name);
+     }
+ 
+@@ -490,7 +491,7 @@
+         }
+ 
+         if (!isPointingAny) {
+-            MR::setTextBoxMessageRecursive(mHost, "TxtName", L"");
++            MR::setTextBoxMessageRecursive(mHost, "TxtName", u"");
+         }
+     }
+ 
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
+--- a/src/Game/Screen/PauseMenu.cpp
++++ b/src/Game/Screen/PauseMenu.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/PauseMenu.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Screen/ButtonPaneController.hpp"
+@@ -120,7 +121,7 @@
+     MR::setTextBoxNumberRecursive(this, "ShaPieceNum", starPieceNum);
+     MR::setTextBoxGameMessageRecursive(this, "ShaMario", "PlayerLeft");
+ 
+-    wchar_t starPieceMessage[3];
++    PetariChar16 starPieceMessage[3];
+ 
+     starPieceMessage[0] = MR::isStageAstroLocation() ? 0x57 : 0x3B;
+     starPieceMessage[1] = 0x40;
+diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.cpp
+--- a/src/Game/Screen/PowerStarList.cpp
++++ b/src/Game/Screen/PowerStarList.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/PowerStarList.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Map/FileSelectFunc.hpp"
+@@ -22,7 +23,6 @@
+ #include <nw4r/lyt/drawInfo.h>
+ #include <nw4r/lyt/pane.h>
+ 
+-extern "C" int swprintf(wchar_t* pBuffer, size_t length, const wchar_t* pFormat, ...);
+ 
+ #define MAX_PAGES 5
+ #define ITEMS_PER_PAGE 15
+@@ -243,7 +243,7 @@
+     initNerve(GET_NERVE(PowerStarList, PowerStarListNrvWait));
+ 
+     mMailMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(::cMailMessageID)) + FileSelectFunc::getMiiNameBufferSize();
+-    mMailMessage = new wchar_t[mMailMessageLength];
++    mMailMessage = new PetariChar16[mMailMessageLength];
+ }
+ 
+ void PowerStarList::calcAnim() {
+@@ -265,7 +265,7 @@
+     MR::setTextBoxArgNumberRecursive(this, pPaneName, mPageNo + 1, 0);
+     MR::setTextBoxArgNumberRecursive(this, pPaneName, mPageNum, 1);
+ 
+-    wchar_t pictureFont[256];
++    PetariChar16 pictureFont[256];
+     MR::addPictureFontTagPlayerIcon(pictureFont);
+     MR::setTextBoxMessageRecursive(this, "BlosBase", pictureFont);
+ 
+@@ -363,7 +363,7 @@
+     public:
+         TextBuffer(LayoutActor* pActor, const char* const* pPaneNames, s32 rowsPerPane)
+             : mActor(pActor), mPaneNames(pPaneNames), mRowsPerPane(rowsPerPane), mTail(mBuffer) {
+-            swprintf(mBuffer, ARRAY_SIZE(mBuffer), L"");
++            petari_text_format_checked(mBuffer, ARRAY_SIZE(mBuffer), u"");
+         }
+ 
+         void addNewLine(s32 row) {
+@@ -380,7 +380,7 @@
+             if (row - paneIndex * mRowsPerPane == 0) {
+                 MR::setTextBoxMessageRecursive(mActor, mPaneNames[paneIndex - 1], mBuffer);
+                 mTail = mBuffer;
+-                swprintf(mBuffer, ARRAY_SIZE(mBuffer), L"");
++                petari_text_format_checked(mBuffer, ARRAY_SIZE(mBuffer), u"");
+             }
+         }
+ 
+@@ -397,8 +397,8 @@
+         /* 0x000 */ LayoutActor* mActor;
+         /* 0x004 */ const char* const* mPaneNames;
+         /* 0x008 */ s32 mRowsPerPane;
+-        /* 0x00C */ wchar_t mBuffer[256];
+-        /* 0x20C */ wchar_t* mTail;
++        /* 0x00C */ PetariChar16 mBuffer[256];
++        /* 0x20C */ PetariChar16* mTail;
+     };
+ };  // namespace
+ 
+@@ -408,23 +408,23 @@
+     }
+ 
+     for (u32 idx = 0; idx < ARRAY_SIZE(::cGalaxyNamePaneTable); idx++) {
+-        MR::setTextBoxMessageRecursive(this, ::cGalaxyNamePaneTable[idx], L"");
++        MR::setTextBoxMessageRecursive(this, ::cGalaxyNamePaneTable[idx], u"");
+     }
+ 
+     for (u32 idx = 0; idx < ARRAY_SIZE(::cStarNumPaneTable); idx++) {
+-        MR::setTextBoxMessageRecursive(this, ::cStarNumPaneTable[idx], L"");
++        MR::setTextBoxMessageRecursive(this, ::cStarNumPaneTable[idx], u"");
+     }
+ 
+     for (u32 idx = 0; idx < ARRAY_SIZE(::cCoinPaneTable); idx++) {
+-        MR::setTextBoxMessageRecursive(this, ::cCoinPaneTable[idx], L"");
++        MR::setTextBoxMessageRecursive(this, ::cCoinPaneTable[idx], u"");
+     }
+ 
+     for (u32 idx = 0; idx < ARRAY_SIZE(::cCrownPaneTable); idx++) {
+-        MR::setTextBoxMessageRecursive(this, ::cCrownPaneTable[idx], L"");
++        MR::setTextBoxMessageRecursive(this, ::cCrownPaneTable[idx], u"");
+     }
+ 
+     for (u32 idx = 0; idx < ARRAY_SIZE(::cTimePaneTable); idx++) {
+-        MR::setTextBoxMessageRecursive(this, ::cTimePaneTable[idx], L"");
++        MR::setTextBoxMessageRecursive(this, ::cTimePaneTable[idx], u"");
+     }
+ 
+     for (u32 idx = 0; idx < ARRAY_SIZE(::cSeparatorPaneTable); idx++) {
+@@ -535,23 +535,23 @@
+     timeBuffer.finish(row);
+ }
+ 
+-wchar_t* PowerStarList::makeGalaxyNameText(wchar_t* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
++PetariChar16* PowerStarList::makeGalaxyNameText(PetariChar16* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
+     s32 offset;
+     if (isFirstLine) {
+-        const wchar_t* pName = MR::getGalaxyNameShortOnCurrentLanguage(pAccessor->getName());
+-        offset = swprintf(pBuffer, 0x100, pName);
++        const PetariChar16* pName = MR::getGalaxyNameShortOnCurrentLanguage(pAccessor->getName());
++        offset = petari_text_format_checked(pBuffer, 0x100, pName);
+     } else {
+-        const wchar_t* pName = MR::getGalaxyNameShortOnCurrentLanguage(pAccessor->getName());
+-        offset = swprintf(pBuffer, 0x100, L"%ls%s%ls", pBuffer, "\n", pName);
++        const PetariChar16* pName = MR::getGalaxyNameShortOnCurrentLanguage(pAccessor->getName());
++        offset = petari_text_format_checked(pBuffer, 0x100, u"%ls%s%ls", pBuffer, "\n", pName);
+     }
+ 
+     return pBuffer + offset;
+ }
+ 
+-wchar_t* PowerStarList::makeStarNumText(wchar_t* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
+-    wchar_t* pText = pBuffer;
++PetariChar16* PowerStarList::makeStarNumText(PetariChar16* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
++    PetariChar16* pText = pBuffer;
+     if (!isFirstLine) {
+-        *pText = L'\n';
++        *pText = u'\n';
+         pText++;
+     }
+ 
+@@ -561,87 +561,87 @@
+         if (!MR::isOnGameEventFlagPowerStarSuccess(pName, starId)) {
+             continue;
+         } else if (GameDataConst::isGrandStar(pName, starId)) {
+-            *pText = L'K';
++            *pText = u'K';
+             pText++;
+         } else if (GameDataConst::isPowerStarGreen(pName, starId)) {
+-            *pText = L'O';
++            *pText = u'O';
+             pText++;
+         } else if (GameDataConst::isPowerStarRed(pName, starId)) {
+-            *pText = L'S';
++            *pText = u'S';
+             pText++;
+         } else if (pAccessor->isCometStar(starId)) {
+-            *pText = L'e';
++            *pText = u'e';
+             pText++;
+         } else {
+-            *pText = L'7';
++            *pText = u'7';
+             pText++;
+         }
+     }
+ 
+-    *pText = L'\0';
++    *pText = u'\0';
+     return pText;
+ }
+ 
+-wchar_t* PowerStarList::makeCoinText(wchar_t* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
++PetariChar16* PowerStarList::makeCoinText(PetariChar16* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
+     if (!isFirstLine) {
+-        *pBuffer = L'\n';
++        *pBuffer = u'\n';
+         pBuffer++;
+     }
+ 
+     s32 coinScore = MR::getCoinBestScore(pAccessor->getName());
+ 
+-    pBuffer = MR::addPictureFontTag(pBuffer, L'A');
++    pBuffer = MR::addPictureFontTag(pBuffer, u'A');
+ 
+-    *pBuffer = coinScore / 100 + L'0';
++    *pBuffer = coinScore / 100 + u'0';
+ 
+     coinScore -= coinScore / 100 * 100;
+     s32 value = coinScore / 10;
+ 
+-    pBuffer[1] = value + L'0';
++    pBuffer[1] = value + u'0';
+     coinScore -= 10 * value;
+-    pBuffer[2] = coinScore + L'0';
+-    pBuffer[3] = L'\0';
++    pBuffer[2] = coinScore + u'0';
++    pBuffer[3] = u'\0';
+ 
+     return pBuffer + 3;
+ }
+ 
+-wchar_t* PowerStarList::makeCrownText(wchar_t* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
++PetariChar16* PowerStarList::makeCrownText(PetariChar16* pBuffer, const GalaxyStatusAccessor* pAccessor, bool isFirstLine) const {
+     if (!isFirstLine) {
+-        *pBuffer = L'\n';
++        *pBuffer = u'\n';
+         pBuffer++;
+     }
+ 
+     if (MR::isStarComplete(pAccessor->getName())) {
+-        *pBuffer = L'P';
++        *pBuffer = u'P';
+         pBuffer++;
+     }
+ 
+-    *pBuffer = L'\0';
++    *pBuffer = u'\0';
+     return pBuffer;
+ }
+ 
+-wchar_t* PowerStarList::makeRaceNameText(wchar_t* pBuffer, int raceId, bool isFirstLine) const {
++PetariChar16* PowerStarList::makeRaceNameText(PetariChar16* pBuffer, int raceId, bool isFirstLine) const {
+     s32 offset;
+     if (isFirstLine) {
+-        const wchar_t* pName = MR::getRaceNameOnCurrentLanguage(raceId);
+-        offset = swprintf(pBuffer, 0x100, pName);
++        const PetariChar16* pName = MR::getRaceNameOnCurrentLanguage(raceId);
++        offset = petari_text_format_checked(pBuffer, 0x100, pName);
+     } else {
+-        const wchar_t* pName = MR::getRaceNameOnCurrentLanguage(raceId);
+-        offset = swprintf(pBuffer, 0x100, L"%ls%s%ls", pBuffer, "\n", pName);
++        const PetariChar16* pName = MR::getRaceNameOnCurrentLanguage(raceId);
++        offset = petari_text_format_checked(pBuffer, 0x100, u"%ls%s%ls", pBuffer, "\n", pName);
+     }
+ 
+     return pBuffer + offset;
+ }
+ 
+-wchar_t* PowerStarList::makeRaceTimeText(wchar_t* pBuffer, int raceId, bool isFirstLine) const {
+-    wchar_t raceBest[10];
++PetariChar16* PowerStarList::makeRaceTimeText(PetariChar16* pBuffer, int raceId, bool isFirstLine) const {
++    PetariChar16 raceBest[10];
+     MR::makeRaceBestTimeString(raceBest, raceId);
+ 
+     s32 offset;
+     if (isFirstLine) {
+-        offset = swprintf(pBuffer, 0x100, raceBest);
++        offset = petari_text_format_checked(pBuffer, 0x100, raceBest);
+     } else {
+-        offset = swprintf(pBuffer, 0x100, L"%ls%s%ls", pBuffer, "\n", raceBest);
++        offset = petari_text_format_checked(pBuffer, 0x100, u"%ls%s%ls", pBuffer, "\n", raceBest);
+     }
+ 
+     return pBuffer + offset;
+@@ -703,25 +703,25 @@
+ 
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
+ void PowerStarList::setTotalPowerStarNumForMessageBoardCapture() {
+-    wchar_t message[256];
+-    wchar_t* pMessage;
+-    pMessage = MR::addPictureFontTag(MR::addPictureFontTag(message, L'7'), L'@');
++    PetariChar16 message[256];
++    PetariChar16* pMessage;
++    pMessage = MR::addPictureFontTag(MR::addPictureFontTag(message, u'7'), u'@');
+ 
+     s32 powerStarNum = MR::getPowerStarNum();
+     if (MR::getPowerStarNum() >= 100) {
+-        pMessage[0] = powerStarNum / 100 + L'0';
++        pMessage[0] = powerStarNum / 100 + u'0';
+         pMessage++;
+         powerStarNum -= powerStarNum / 100 * 100;
+     }
+ 
+     if (MR::getPowerStarNum() >= 10) {
+-        pMessage[0] = powerStarNum / 10 + L'0';
++        pMessage[0] = powerStarNum / 10 + u'0';
+         pMessage++;
+         powerStarNum -= powerStarNum / 10 * 10;
+     }
+ 
+-    pMessage[0] = powerStarNum + L'0';
+-    pMessage[1] = L'\0';
++    pMessage[0] = powerStarNum + u'0';
++    pMessage[1] = u'\0';
+ 
+     MR::setTextBoxMessageRecursive(this, "TxtStarTotal", message);
+ }
+@@ -852,8 +852,8 @@
+ 
+ void PowerStarList::exeCaptureSend() {
+     if (MR::isFirstStep(this)) {
+-        const wchar_t* pUserName = GameDataFunction::getUserName();
+-        const wchar_t* pMessage = MR::getGameMessageDirect(::cMailMessageID);
++        const PetariChar16* pUserName = GameDataFunction::getUserName();
++        const PetariChar16* pMessage = MR::getGameMessageDirect(::cMailMessageID);
+         ReplaceTagFunction::ReplaceArgs(mMailMessage, mMailMessageLength, pMessage, pUserName);
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
+         MR::SendMailObj sendMailObj = MR::SendMailObj("スターリスト");
+diff --git a/src/Game/Screen/PurpleCoinCounter.cpp b/src/Game/Screen/PurpleCoinCounter.cpp
+--- a/src/Game/Screen/PurpleCoinCounter.cpp
++++ b/src/Game/Screen/PurpleCoinCounter.cpp
+@@ -46,7 +46,7 @@
+ 
+     mInvalidCountUpFrame = 0;
+ 
+-    MR::setTextBoxFormatRecursive(this, "Counter", L"%03d", mPurpleCoinDisplayNum);
++    MR::setTextBoxFormatRecursive(this, "Counter", u"%03d", mPurpleCoinDisplayNum);
+     setNerve(GET_NERVE(PurpleCoinCounter, PurpleCoinCounterNrvAppear));
+     LayoutActor::appear();
+     MR::requestMovementOn(this);
+@@ -88,7 +88,7 @@
+         }
+     }
+ 
+-    MR::setTextBoxFormatRecursive(this, "Counter", L"%03d", mPurpleCoinDisplayNum);
++    MR::setTextBoxFormatRecursive(this, "Counter", u"%03d", mPurpleCoinDisplayNum);
+ }
+ 
+ void PurpleCoinCounter::exeAppear() {
+diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTagProcessor.cpp
+--- a/src/Game/Screen/ReplaceTagProcessor.cpp
++++ b/src/Game/Screen/ReplaceTagProcessor.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/ReplaceTagProcessor.hpp"
+ #include "Game/Screen/MessageTagSkipTagProcessor.hpp"
+ #include "Game/Util/EventUtil.hpp"
+@@ -5,13 +6,12 @@
+ #include "Game/Util/MessageUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
+ #include <cstdio>
+-extern "C" int swprintf(wchar_t*, size_t, const wchar_t*, ...);
+ 
+ namespace ReplaceTagProcessor {
+     namespace Impl {
+         struct GroupFunctionInfo {
+             u8 mGroup;
+-            u32 (*mFunction)(wchar_t*, const MessageEditorMessageTag&);
++            u32 (*mFunction)(PetariChar16*, const MessageEditorMessageTag&);
+         };
+ 
+         const GroupFunctionInfo sGroupFunctionTable[] = {{5, exeLocalizeGroup}, {9, exeRaceTimeGroup}, {3, exePictureGroup}, {0, nullptr}};
+@@ -30,7 +30,7 @@
+     namespace ImplArgs {
+         struct GroupFunctionInfo {
+             u8 mGroup;
+-            u32 (*mFunction)(wchar_t*, const MessageEditorMessageTag&, va_list);
++            u32 (*mFunction)(PetariChar16*, const MessageEditorMessageTag&, va_list);
+         };
+ 
+         const GroupFunctionInfo sGroupFunctionTable[] = {{7, exeStringGroup}, {6, exeNumberGroup}, {0, nullptr}};
+@@ -46,8 +46,8 @@
+         }
+     };  // namespace ImplArgs
+ 
+-    u32 Replace(wchar_t* pDst, const wchar_t* pSrc) {
+-        wchar_t* pStart = pDst;
++    u32 Replace(PetariChar16* pDst, const PetariChar16* pSrc) {
++        PetariChar16* pStart = pDst;
+         while (*pSrc != 0) {
+             if (MR::isMessageEditorNextTag(pSrc)) {
+                 *pDst = 0;
+@@ -60,7 +60,7 @@
+                 if (pInfo != nullptr) {
+                     pDst += pInfo->mFunction(pDst, tag);
+                 } else {
+-                    MR::copyMemory(pDst, pSrc, (tag.getSkipLength() + 1) * sizeof(wchar_t));
++                    MR::copyMemory(pDst, pSrc, (tag.getSkipLength() + 1) * sizeof(PetariChar16));
+                     pDst += tag.getSkipLength() + 1;
+                 }
+ 
+@@ -76,8 +76,8 @@
+         return pDst - pStart;
+     }
+ 
+-    u32 ReplaceArgs(wchar_t* pDst, const wchar_t* pSrc, va_list args) {
+-        wchar_t* pStart = pDst;
++    u32 ReplaceArgs(PetariChar16* pDst, const PetariChar16* pSrc, va_list args) {
++        PetariChar16* pStart = pDst;
+         while (*pSrc != 0) {
+             if (MR::isMessageEditorNextTag(pSrc)) {
+                 *pDst = 0;
+@@ -90,7 +90,7 @@
+                 if (pInfo != nullptr) {
+                     pDst += pInfo->mFunction(pDst, tag, args);
+                 } else {
+-                    MR::copyMemory(pDst, pSrc, (tag.getSkipLength() + 1) * sizeof(wchar_t));
++                    MR::copyMemory(pDst, pSrc, (tag.getSkipLength() + 1) * sizeof(PetariChar16));
+                     pDst += tag.getSkipLength() + 1;
+                 }
+ 
+@@ -106,7 +106,7 @@
+         return pDst - pStart;
+     }
+ 
+-    u32 exePictureGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag) {
++    u32 exePictureGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag) {
+         struct PictureTag {
+             u8 mLength;
+             u8 mGroup;
+@@ -115,7 +115,7 @@
+         tag.mLength = rTag.getTagLength() + 2;
+         tag.mGroup = rTag.getGroup();
+         tag.mTag = rTag.getTag();
+-        if (static_cast< wchar_t >(rTag.getTag() + 0x30) == 0x5B) {
++        if (static_cast< PetariChar16 >(rTag.getTag() + 0x30) == 0x5B) {
+             if (MR::isPlayerLuigi()) {
+                 tag.mTag = 0x1C;
+             } else {
+@@ -128,42 +128,44 @@
+         return rTag.getTagLength() / 2 + 1;
+     }
+ 
+-    u32 exeStringGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag, va_list args) {
++    u32 exeStringGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag, va_list args) {
+         va_list copy;
+-        const wchar_t* pString = nullptr;
+-        *copy = *args;
++        const PetariChar16* pString = nullptr;
++        va_copy(copy, args);
+         for (u32 i = 0; i <= rTag.getParam32(1); i++) {
+-            pString = va_arg(copy, const wchar_t*);
++            pString = va_arg(copy, const PetariChar16*);
+         }
+ 
+-        return swprintf(pDst, 0x100, L"%ls", pString);
++        va_end(copy);
++        return petari_text_format_checked(pDst, 0x100, u"%ls", pString);
+     }
+ 
+-    u32 exeNumberGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag, va_list args) {
++    u32 exeNumberGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag, va_list args) {
+         va_list copy;
+         int number = 0;
+-        *copy = *args;
++        va_copy(copy, args);
+         for (u32 i = 0; i <= rTag.getParam32(1); i++) {
+             number = va_arg(copy, int);
+         }
+ 
++        va_end(copy);
+         switch (rTag.getTag()) {
+         case 5:
+-            return swprintf(pDst, 0x100, L"%02d", number);
++            return petari_text_format_checked(pDst, 0x100, u"%02d", number);
+         case 6:
+-            return swprintf(pDst, 0x100, L"%03d", number);
++            return petari_text_format_checked(pDst, 0x100, u"%03d", number);
+         case 7:
+-            return swprintf(pDst, 0x100, L"%04d", number);
++            return petari_text_format_checked(pDst, 0x100, u"%04d", number);
+         case 8:
+-            return swprintf(pDst, 0x100, L"%05d", number);
++            return petari_text_format_checked(pDst, 0x100, u"%05d", number);
+         case 9:
+-            return swprintf(pDst, 0x100, L"%06d", number);
++            return petari_text_format_checked(pDst, 0x100, u"%06d", number);
+         default:
+-            return swprintf(pDst, 0x100, L"%d", number);
++            return petari_text_format_checked(pDst, 0x100, u"%d", number);
+         }
+     }
+ 
+-    u32 exeLocalizeGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag) {
++    u32 exeLocalizeGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag) {
+         switch (rTag.getTag()) {
+         case 0:
+             return exeLocalizeGroupPlayerName(pDst, rTag.getParam8(0));
+@@ -172,7 +174,7 @@
+         return 0;
+     }
+ 
+-    u32 exeLocalizeGroupPlayerName(wchar_t* pDst, u8 form) {
++    u32 exeLocalizeGroupPlayerName(PetariChar16* pDst, u8 form) {
+         char name[0x100];
+         if (MR::isPlayerLuigi()) {
+             snprintf(name, sizeof(name), "System_PlayerName1%02d", form);
+@@ -180,13 +182,13 @@
+             snprintf(name, sizeof(name), "System_PlayerName0%02d", form);
+         }
+ 
+-        const wchar_t* pMessage = MR::getGameMessageDirect(name);
++        const PetariChar16* pMessage = MR::getGameMessageDirect(name);
+         int length = MR::getStringLengthWithMessageTag(pMessage);
+         MR::copyString(pDst, pMessage, length + 1);
+         return length;
+     }
+ 
+-    u32 exeRaceTimeGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag) {
++    u32 exeRaceTimeGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag) {
+         if (rTag.getTag() == 5) {
+             MR::makeRaceCurrentTimeString(pDst);
+         } else {
+@@ -197,8 +199,8 @@
+     }
+ };  // namespace ReplaceTagProcessor
+ 
+-u32 ReplaceTagFunction::ReplaceArgs(wchar_t* pDst, s32 length, const wchar_t* pFormat, ...) {
+-    wchar_t buffer[0x200];
++u32 ReplaceTagFunction::ReplaceArgs(PetariChar16* pDst, s32 length, const PetariChar16* pFormat, ...) {
++    PetariChar16 buffer[0x200];
+     va_list args;
+     va_start(args, pFormat);
+     s32 result = ReplaceTagProcessor::ReplaceArgs(buffer, pFormat, args);
+diff --git a/src/Game/Screen/ScenarioSelectLayout.cpp b/src/Game/Screen/ScenarioSelectLayout.cpp
+--- a/src/Game/Screen/ScenarioSelectLayout.cpp
++++ b/src/Game/Screen/ScenarioSelectLayout.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/ScenarioSelectLayout.hpp"
+ #include "Game/Camera/CameraContext.hpp"
+ #include "Game/Effect/MultiEmitter.hpp"
+@@ -370,7 +371,7 @@
+ 
+     if (isPlacedCoin) {
+         const s32 bestScore = MR::getCoinBestScore(stageName, mSelectedScenarioNo);
+-        MR::setTextBoxFormatRecursive(this, "ShaCoinNum", L"%03d", bestScore);
++        MR::setTextBoxFormatRecursive(this, "ShaCoinNum", u"%03d", bestScore);
+     } else {
+         MR::setPaneAnimFrameAndStop(this, "BestScore", 0.0f, 0);
+     }
+@@ -378,7 +379,7 @@
+     MR::startPaneAnim(this, "BestTime", "SelectIn", 0);
+ 
+     if (::isCurrentStageRaceComplete(mSelectedScenarioNo)) {
+-        wchar_t bestTime[16];
++        PetariChar16 bestTime[16];
+         MR::makeRaceBestTimeString(bestTime, RaceManagerFunction::getRaceId(stageName, mSelectedScenarioNo));
+         MR::setTextBoxMessageRecursive(this, "ShaTime", bestTime);
+     } else {
+diff --git a/src/Game/Screen/StaffRoll.cpp b/src/Game/Screen/StaffRoll.cpp
+--- a/src/Game/Screen/StaffRoll.cpp
++++ b/src/Game/Screen/StaffRoll.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/StaffRoll.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Scene/SceneObjHolder.hpp"
+@@ -322,7 +323,7 @@
+         return false;
+     }
+ 
+-    wchar_t message[256];
++    PetariChar16 message[256];
+     MR::getMessageLine(message, ARRAY_SIZE(message), mMsg, mMsgLine);
+ 
+     return message[0] == '\0';
+@@ -638,13 +639,13 @@
+ 
+ void StaffRoll::makeLine() {
+     StaffRollLine* pLine;
+-    wchar_t message[256];
++    PetariChar16 message[256];
+     MR::getMessageLine(message, ARRAY_SIZE(message), mMsg, mMsgLine);
+-    wchar_t buffer[256] = {};
+-    const wchar_t* pMessage = message;
++    PetariChar16 buffer[256] = {};
++    const PetariChar16* pMessage = message;
+     s32 columnCount = 0;
+-    wchar_t columns[3][256] = {};
+-    wchar_t* pColumn = columns[0];
++    PetariChar16 columns[3][256] = {};
++    PetariChar16* pColumn = columns[0];
+ 
+     while (true) {
+         if (*pMessage == 0x1A) {
+@@ -659,12 +660,12 @@
+             continue;
+         }
+ 
+-        if (*pMessage != L'|' && *pMessage != L'\0') {
++        if (*pMessage != u'|' && *pMessage != u'\0') {
+             *pColumn++ = *pMessage;
+         } else {
+-            *pColumn = L'\0';
++            *pColumn = u'\0';
+             columnCount++;
+-            if (*pMessage == L'\0') {
++            if (*pMessage == u'\0') {
+                 break;
+             }
+ 
+diff --git a/src/Game/Screen/SysInfoWindow.cpp b/src/Game/Screen/SysInfoWindow.cpp
+--- a/src/Game/Screen/SysInfoWindow.cpp
++++ b/src/Game/Screen/SysInfoWindow.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Screen/SysInfoWindow.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Screen/IconAButton.hpp"
+@@ -247,7 +248,7 @@
+     MR::setTextBoxArgNumberRecursive(this, mTextParentPaneName, arg, param2);
+ }
+ 
+-void SysInfoWindow::setTextBoxArgString(const wchar_t* pArg, s32 param2) {
++void SysInfoWindow::setTextBoxArgString(const PetariChar16* pArg, s32 param2) {
+     MR::setTextBoxArgStringRecursive(this, mTextParentPaneName, pArg, param2);
+ }
+ 
+diff --git a/src/Game/System/GameDataFunction.cpp b/src/Game/System/GameDataFunction.cpp
+--- a/src/Game/System/GameDataFunction.cpp
++++ b/src/Game/System/GameDataFunction.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/System/GameDataFunction.hpp"
+ #include "Game/System/FindingLuigiEventScheduler.hpp"
+ #include "Game/System/GalaxyStatusAccessor.hpp"
+@@ -244,7 +245,7 @@
+         return ::getGameDataTemporaryInGalaxy()->mLast1upStarPieceNum;
+     }
+ 
+-    const wchar_t* getUserName() {
++    const PetariChar16* getUserName() {
+         return ::getSaveDataHandleSequence()->getCurrentUserFile()->mUserName;
+     }
+ 
+diff --git a/src/Game/System/GameSequenceFunction.cpp b/src/Game/System/GameSequenceFunction.cpp
+--- a/src/Game/System/GameSequenceFunction.cpp
++++ b/src/Game/System/GameSequenceFunction.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/System/GameSequenceFunction.hpp"
+ #include "Game/NWC24/NWC24Messenger.hpp"
+ #include "Game/System/FindingLuigiEventScheduler.hpp"
+@@ -260,7 +261,7 @@
+         ::getSaveDataHandleSequence()->tryNANDErrorSequence(code);
+     }
+ 
+-    void reserveUserName(const wchar_t* pUserName) {
++    void reserveUserName(const PetariChar16* pUserName) {
+         ::getSaveDataHandleSequence()->getCurrentUserFile()->setUserName(pUserName);
+     }
+ 
+diff --git a/src/Game/System/UserFile.cpp b/src/Game/System/UserFile.cpp
+--- a/src/Game/System/UserFile.cpp
++++ b/src/Game/System/UserFile.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/System/UserFile.hpp"
+ #include "Game/System/ConfigDataHolder.hpp"
+ #include "Game/System/GameDataHolder.hpp"
+@@ -11,9 +12,9 @@
+       mUserName(nullptr) {
+     mGameDataHolder = new GameDataHolder(this);
+     mConfigDataHolder = new ConfigDataHolder();
+-    mUserName = new wchar_t[USER_NAME_SIZE];
++    mUserName = new PetariChar16[USER_NAME_SIZE];
+ 
+-    MR::zeroMemory(mUserName, USER_NAME_SIZE * sizeof(wchar_t));
++    MR::zeroMemory(mUserName, USER_NAME_SIZE * sizeof(PetariChar16));
+ }
+ 
+ bool UserFile::isCreated() const {
+@@ -76,8 +77,8 @@
+     mConfigDataHolder->updateLastModified();
+ }
+ 
+-void UserFile::setUserName(const wchar_t* pUserName) {
+-    MR::copyMemory(mUserName, pUserName, USER_NAME_SIZE * sizeof(wchar_t));
++void UserFile::setUserName(const PetariChar16* pUserName) {
++    MR::copyMemory(mUserName, pUserName, USER_NAME_SIZE * sizeof(PetariChar16));
+ }
+ 
+ const char* UserFile::getGameDataName() const {
+diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
+--- a/src/Game/Util/LayoutUtil.cpp
++++ b/src/Game/Util/LayoutUtil.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Util/LayoutUtil.hpp"
+ #include "Game/Effect/MultiEmitter.hpp"
+ #include "Game/Scene/SceneFunction.hpp"
+@@ -31,7 +32,6 @@
+ 
+ template nw4r::lyt::PaneList::Iterator nw4r::lyt::PaneList::Iterator::operator++(int);
+ 
+-extern "C" int vswprintf(wchar_t*, size_t, const wchar_t*, va_list);
+ 
+ void LayoutUtil_FORCE_MATCH_SDATA2() {
+     (void)255.0f;
+@@ -209,16 +209,16 @@
+     setTextBoxMessageRecursive(pActor, pPaneName, getSystemMessageDirect(pMessageId));
+ }
+ 
+-void MR::setTextBoxMessageRecursive(LayoutActor* pActor, const char* pPaneName, const wchar_t* pMessage) {
++void MR::setTextBoxMessageRecursive(LayoutActor* pActor, const char* pPaneName, const PetariChar16* pMessage) {
+     executeTextBoxRecursive(pActor, pPaneName, TextBoxRecursiveSetMessage(pMessage));
+ }
+ 
+-void MR::setTextBoxFormatRecursive(LayoutActor* pActor, const char* pPaneName, const wchar_t* pFormat, ...) {
+-    wchar_t message[256];
++void MR::setTextBoxFormatRecursive(LayoutActor* pActor, const char* pPaneName, const PetariChar16* pFormat, ...) {
++    PetariChar16 message[256];
+     va_list list;
+ 
+     va_start(list, pFormat);
+-    vswprintf(message, ARRAY_SIZE(message), pFormat, list);
++    petari_text_vformat_checked(message, ARRAY_SIZE(message), pFormat, list);
+     va_end(list);
+ 
+     setTextBoxMessageRecursive(pActor, pPaneName, message);
+@@ -228,7 +228,7 @@
+     executeTextBoxRecursive(pActor, pPaneName, TextBoxRecursiveSetArgNumber(number, argIndex));
+ }
+ 
+-void MR::setTextBoxArgStringRecursive(LayoutActor* pActor, const char* pPaneName, const wchar_t* pMessage, s32 argIndex) {
++void MR::setTextBoxArgStringRecursive(LayoutActor* pActor, const char* pPaneName, const PetariChar16* pMessage, s32 argIndex) {
+     executeTextBoxRecursive(pActor, pPaneName, TextBoxRecursiveSetArgString(pMessage, argIndex));
+ }
+ 
+@@ -265,14 +265,14 @@
+ }
+ 
+ void MR::updateClearTimeTextBox(LayoutActor* pActor, const char* pPaneName, u32 step) {
+-    wchar_t clearTimeText[16];
++    PetariChar16 clearTimeText[16];
+ 
+     makeClearTimeString(clearTimeText, step);
+     setTextBoxMessageRecursive(pActor, pPaneName, clearTimeText);
+ }
+ 
+ void MR::updateMinuteAndSecondTextBox(LayoutActor* pActor, const char* pPaneName, u32 step) {
+-    wchar_t minuteAndSecondText[16];
++    PetariChar16 minuteAndSecondText[16];
+ 
+     makeMinuteAndSecondString(minuteAndSecondText, step);
+     setTextBoxMessageRecursive(pActor, pPaneName, minuteAndSecondText);
+@@ -867,11 +867,11 @@
+ }
+ 
+ void MR::setTextBoxNumberRecursive(LayoutActor* pActor, const char* pPaneName, s32 number) {
+-    setTextBoxFormatRecursive(pActor, pPaneName, L"%d", number);
++    setTextBoxFormatRecursive(pActor, pPaneName, u"%d", number);
+ }
+ 
+ void MR::clearTextBoxMessageRecursive(LayoutActor* pActor, const char* pPaneName) {
+-    setTextBoxMessageRecursive(pActor, pPaneName, L"");
++    setTextBoxMessageRecursive(pActor, pPaneName, u"");
+ }
+ 
+ IconAButton* MR::createAndSetupIconAButton(LayoutActor* pActor, bool connectToScene, bool connectToPause) {
+diff --git a/src/Game/Util/MessageUtil.cpp b/src/Game/Util/MessageUtil.cpp
+--- a/src/Game/Util/MessageUtil.cpp
++++ b/src/Game/Util/MessageUtil.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Util/MessageUtil.hpp"
+ #include "Game/Map/RaceManager.hpp"
+ #include "Game/NPC/TalkMessageInfo.hpp"
+@@ -10,46 +11,46 @@
+ 
+ #define MESSAGE_ID_BUFFER_SIZE 256
+ 
+-const wchar_t* MR::getSystemMessageDirect(const char* pMessageId) {
++const PetariChar16* MR::getSystemMessageDirect(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
+ 
+     MessageSystem::getSystemMessageDirect(&messageInfo, pMessageId);
+ 
+-    return reinterpret_cast< wchar_t* >(messageInfo._0);
++    return reinterpret_cast< PetariChar16* >(messageInfo._0);
+ }
+ 
+-const wchar_t* MR::getGameMessageDirect(const char* pMessageId) {
++const PetariChar16* MR::getGameMessageDirect(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
+ 
+     MessageSystem::getGameMessageDirect(&messageInfo, pMessageId);
+ 
+-    return reinterpret_cast< wchar_t* >(messageInfo._0);
++    return reinterpret_cast< PetariChar16* >(messageInfo._0);
+ }
+ 
+-const wchar_t* MR::getLayoutMessageDirect(const char* pMessageId) {
++const PetariChar16* MR::getLayoutMessageDirect(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
+ 
+     MessageSystem::getLayoutMessageDirect(&messageInfo, pMessageId);
+ 
+-    return reinterpret_cast< wchar_t* >(messageInfo._0);
++    return reinterpret_cast< PetariChar16* >(messageInfo._0);
+ }
+ 
+-const wchar_t* MR::getCurrentGalaxyNameOnCurrentLanguage() {
++const PetariChar16* MR::getCurrentGalaxyNameOnCurrentLanguage() {
+     return getGalaxyNameOnCurrentLanguage(getCurrentStageName());
+ }
+ 
+-const wchar_t* MR::getCurrentGalaxyNameShortOnCurrentLanguage() {
++const PetariChar16* MR::getCurrentGalaxyNameShortOnCurrentLanguage() {
+     return getGalaxyNameShortOnCurrentLanguage(getCurrentStageName());
+ }
+ 
+-const wchar_t* MR::getCurrentScenarioNameOnCurrentLanguage() {
++const PetariChar16* MR::getCurrentScenarioNameOnCurrentLanguage() {
+     s32 selectedScenarioNo = getCurrentSelectedScenarioNo();
+     s32 scenarioNo = selectedScenarioNo != -1 ? selectedScenarioNo : getCurrentScenarioNo();
+ 
+     return getScenarioNameOnCurrentLanguage(getCurrentStageName(), scenarioNo);
+ }
+ 
+-const wchar_t* MR::getRaceNameOnCurrentLanguage(int raceId) {
++const PetariChar16* MR::getRaceNameOnCurrentLanguage(int raceId) {
+     return getGameMessageDirect(RaceManagerFunction::getRaceMessageId(raceId));
+ }
+ 
+@@ -57,10 +58,10 @@
+     TalkMessageInfo messageInfo = TalkMessageInfo();
+ 
+     return MessageSystem::getGameMessageDirect(&messageInfo, pMessageId) &&
+-           getStringLengthWithMessageTag(reinterpret_cast< wchar_t* >(messageInfo._0)) != 0;
++           getStringLengthWithMessageTag(reinterpret_cast< PetariChar16* >(messageInfo._0)) != 0;
+ }
+ 
+-const wchar_t* MR::getMessageLine(wchar_t* pDst, u32 capacity, const wchar_t* pMessage, u32 line) {
++const PetariChar16* MR::getMessageLine(PetariChar16* pDst, u32 capacity, const PetariChar16* pMessage, u32 line) {
+     u32 currentLine = 0;
+ 
+     while (*pMessage != 0) {
+@@ -77,7 +78,7 @@
+                 break;
+             }
+         } else {
+-            if (*pMessage == L'\n') {
++            if (*pMessage == u'\n') {
+                 currentLine++;
+             }
+ 
+@@ -97,7 +98,7 @@
+             }
+         }
+ 
+-        if (*pMessage == L'\n' || *pMessage == 0) {
++        if (*pMessage == u'\n' || *pMessage == 0) {
+             break;
+         }
+ 
+@@ -113,7 +114,7 @@
+     return pDst;
+ }
+ 
+-s32 MR::countMessageLine(const wchar_t* pMessage) {
++s32 MR::countMessageLine(const PetariChar16* pMessage) {
+     s32 count = 1;
+ 
+     while (*pMessage != 0) {
+@@ -126,7 +127,7 @@
+                 break;
+             }
+         } else {
+-            if (*pMessage == L'\n') {
++            if (*pMessage == u'\n') {
+                 count++;
+             }
+ 
+@@ -137,7 +138,7 @@
+     return count;
+ }
+ 
+-s32 MR::countMessageChar(const wchar_t* pMessage) {
++s32 MR::countMessageChar(const PetariChar16* pMessage) {
+     if (pMessage == nullptr) {
+         return 0;
+     }
+@@ -163,7 +164,7 @@
+             }
+ #endif
+             else if (tag.getGroup() == 7) {
+-                count += countMessageChar(*reinterpret_cast< const wchar_t* const* >(tag.getParamPtr(0)));
++                count += countMessageChar(*reinterpret_cast< const PetariChar16* const* >(tag.getParamPtr(0)));
+             } else if (tag.isGroupTagId(1, 1)) {
+                 break;
+             }
+@@ -187,7 +188,7 @@
+     return count;
+ }
+ 
+-const wchar_t* MR::getNextMessagePage(const wchar_t* pMessage) {
++const PetariChar16* MR::getNextMessagePage(const PetariChar16* pMessage) {
+     while (*pMessage != 0) {
+         if (*pMessage == 0x1A) {
+             pMessage++;
+@@ -195,7 +196,7 @@
+             pMessage += tag.getSkipLength();
+ 
+             if (tag.isGroupTagId(1, 1)) {
+-                if (*pMessage == L'\n') {
++                if (*pMessage == u'\n') {
+                     pMessage++;
+                 }
+ 
+@@ -209,21 +210,21 @@
+     return nullptr;
+ }
+ 
+-const wchar_t* MR::getGalaxyNameOnCurrentLanguage(const char* pGalaxyName) {
++const PetariChar16* MR::getGalaxyNameOnCurrentLanguage(const char* pGalaxyName) {
+     char messageId[MESSAGE_ID_BUFFER_SIZE];
+     snprintf(messageId, sizeof(messageId), "GalaxyName_%s", pGalaxyName);
+ 
+     return getGameMessageDirect(messageId);
+ }
+ 
+-const wchar_t* MR::getGalaxyNameShortOnCurrentLanguage(const char* pGalaxyName) {
++const PetariChar16* MR::getGalaxyNameShortOnCurrentLanguage(const char* pGalaxyName) {
+     char messageId[MESSAGE_ID_BUFFER_SIZE];
+     snprintf(messageId, sizeof(messageId), "GalaxyNameShort_%s", pGalaxyName);
+ 
+     return getGameMessageDirect(messageId);
+ }
+ 
+-const wchar_t* MR::getScenarioNameOnCurrentLanguage(const char* pGalaxyName, s32 scenarioNo) {
++const PetariChar16* MR::getScenarioNameOnCurrentLanguage(const char* pGalaxyName, s32 scenarioNo) {
+     char messageId[MESSAGE_ID_BUFFER_SIZE];
+     snprintf(messageId, sizeof(messageId), "ScenarioName_%s%d", pGalaxyName, scenarioNo);
+ 
+diff --git a/src/Game/Util/ScreenUtil.cpp b/src/Game/Util/ScreenUtil.cpp
+--- a/src/Game/Util/ScreenUtil.cpp
++++ b/src/Game/Util/ScreenUtil.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include "Game/Scene/GameSceneFunction.hpp"
+ #include "Game/Scene/PlayTimerScene.hpp"
+@@ -462,12 +463,12 @@
+         ::appearInformationMessage(hasButtonLayout, true);
+     }
+ 
+-    void appearInformationMessage(const wchar_t* pMessage, bool hasButtonLayout) {
++    void appearInformationMessage(const PetariChar16* pMessage, bool hasButtonLayout) {
+         getGameSceneLayoutHolder()->mInformationMessage->setMessage(pMessage);
+         ::appearInformationMessage(hasButtonLayout, false);
+     }
+ 
+-    void setInformationMessageReplaceString(const wchar_t* pMessage, s32 param2) {
++    void setInformationMessageReplaceString(const PetariChar16* pMessage, s32 param2) {
+         getGameSceneLayoutHolder()->mInformationMessage->setReplaceString(pMessage, param2);
+     }
+ 
+diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
+--- a/src/Game/Util/StringUtil.cpp
++++ b/src/Game/Util/StringUtil.cpp
+@@ -5,7 +5,8 @@
+ #include <cctype>
+ #include <cstdarg>
+ #include <cstdio>
+-#include <wstring.h>
++#include <cstring>
++#include "compat/native_text.h"
+ 
+ #define CENTISEC_PER_SEC 100
+ #define SEC_PER_MIN 60
+@@ -16,7 +17,6 @@
+ 
+ extern "C" {
+ int strcasecmp(const char*, const char*);
+-int vswprintf(wchar_t*, size_t, const wchar_t*, va_list);
+ };
+ 
+ namespace MR {
+@@ -24,7 +24,7 @@
+         /* 0x00 */ u16 _0;
+         /* 0x02 */ u8 mDataSize;
+         /* 0x03 */ u8 _3;
+-        /* 0x04 */ wchar_t mBuffer[1];
++        /* 0x04 */ PetariChar16 mBuffer[1];
+     };
+ 
+     struct TagHeader {
+@@ -41,19 +41,19 @@
+         snprintf(pDst, size, "%s/%s", pParent, pChild);
+     }
+ 
+-    void makeDateString(wchar_t* pDst, s32 size, s32 year, s32 month, s32 day) {
+-        const wchar_t* pMessage = MR::getGameMessageDirect("System_Date000");
++    void makeDateString(PetariChar16* pDst, s32 size, s32 year, s32 month, s32 day) {
++        const PetariChar16* pMessage = MR::getGameMessageDirect("System_Date000");
+ 
+         ReplaceTagFunction::ReplaceArgs(pDst, size, pMessage, year, month, day);
+     }
+ 
+-    void makeTimeString(wchar_t* pDst, s32 size, s32 hour, s32 minute) {
+-        const wchar_t* pMessage = MR::getGameMessageDirect("System_Time002");
++    void makeTimeString(PetariChar16* pDst, s32 size, s32 hour, s32 minute) {
++        const PetariChar16* pMessage = MR::getGameMessageDirect("System_Time002");
+ 
+         ReplaceTagFunction::ReplaceArgs(pDst, size, pMessage, hour, minute);
+     }
+ 
+-    void makeClearTimeString(wchar_t* pDst, u32 frame) {
++    void makeClearTimeString(PetariChar16* pDst, u32 frame) {
+         s32 minute;
+         s32 second;
+         s32 centisecond;
+@@ -70,12 +70,12 @@
+             centisecond = ((signedFrame % FRAME_PER_SEC) * CENTISEC_PER_SEC) / FRAME_PER_SEC;
+         }
+ 
+-        const wchar_t* pMessage = MR::getGameMessageDirect("System_Time000");
++        const PetariChar16* pMessage = MR::getGameMessageDirect("System_Time000");
+ 
+         ReplaceTagFunction::ReplaceArgs(pDst, 9, pMessage, 0, minute, second, centisecond);
+     }
+ 
+-    void makeMinuteAndSecondString(wchar_t* pDst, u32 frame) {
++    void makeMinuteAndSecondString(PetariChar16* pDst, u32 frame) {
+         s32 minute;
+         s32 second;
+ 
+@@ -87,13 +87,13 @@
+             second = (frame % FRAME_PER_MIN) / FRAME_PER_SEC;
+         }
+ 
+-        const wchar_t* pMessage = MR::getGameMessageDirect("System_Time001");
++        const PetariChar16* pMessage = MR::getGameMessageDirect("System_Time001");
+ 
+         ReplaceTagFunction::ReplaceArgs(pDst, 16, pMessage, 0, minute, second);
+     }
+ 
+-    wchar_t* addNumberFontTag(wchar_t* pDst, int tag) {
+-        return MR::addNumberFontTag(pDst, L"%d", tag);
++    PetariChar16* addNumberFontTag(PetariChar16* pDst, int tag) {
++        return MR::addNumberFontTag(pDst, u"%d", tag);
+     }
+ 
+     char* removeExtensionString(char* pDst, u32 size, const char* pPath) {
+@@ -111,11 +111,11 @@
+         return pDirSeparator;
+     }
+ 
+-    void makeRaceBestTimeString(wchar_t* pDst, int raceId) {
++    void makeRaceBestTimeString(PetariChar16* pDst, int raceId) {
+         MR::makeClearTimeString(pDst, getRaceBestTime(raceId));
+     }
+ 
+-    void makeRaceCurrentTimeString(wchar_t* pDst) {
++    void makeRaceCurrentTimeString(PetariChar16* pDst) {
+         MR::makeClearTimeString(pDst, getRaceCurrentTime());
+     }
+ 
+@@ -123,18 +123,18 @@
+         strncpy(pDst, pSrc, num);
+     }
+ 
+-    void copyString(wchar_t* pDst, const wchar_t* pSrc, u32 num) {
+-        wcsncpy(pDst, pSrc, num);
++    void copyString(PetariChar16* pDst, const PetariChar16* pSrc, u32 num) {
++        petari_text_copy_n(pDst, pSrc, num);
+     }
+ 
+-    wchar_t* addPictureFontCode(wchar_t* pDst, int code) {
++    PetariChar16* addPictureFontCode(PetariChar16* pDst, int code) {
+         pDst[0] = code;
+         pDst[1] = '\0';
+ 
+         return &pDst[1];
+     }
+ 
+-    wchar_t* addPictureFontTag(wchar_t* pDst, int tag) {
++    PetariChar16* addPictureFontTag(PetariChar16* pDst, int tag) {
+         Tag* pTag = reinterpret_cast< Tag* >(pDst);
+ 
+         pTag->_0 = 26;
+@@ -146,34 +146,34 @@
+         return &pTag->mBuffer[1];
+     }
+ 
+-    wchar_t* addPictureFontTagPlayerIcon(wchar_t* pDst) {
++    PetariChar16* addPictureFontTagPlayerIcon(PetariChar16* pDst) {
+         int tag = isPlayerLuigi() ? 76 : 66;
+ 
+         return MR::addPictureFontTag(pDst, tag);
+     }
+ 
+-    wchar_t* addNewLine(wchar_t* pDst) {
++    PetariChar16* addNewLine(PetariChar16* pDst) {
+         pDst[0] = '\n';
+         pDst[1] = '\0';
+ 
+         return &pDst[1];
+     }
+ 
+-    wchar_t* addNumberFontTag(wchar_t* pDst, const wchar_t* pFmt, ...) {
++    PetariChar16* addNumberFontTag(PetariChar16* pDst, const PetariChar16* pFmt, ...) {
+         *pDst++ = 0x1A;
+         TagHeader* pTag = reinterpret_cast< TagHeader* >(pDst);
+-        pDst += sizeof(TagHeader) / sizeof(wchar_t);
++        pDst += sizeof(TagHeader) / sizeof(PetariChar16);
+ 
+         va_list args;
+         va_start(args, pFmt);
+ 
+-        int num = vswprintf(pDst, 256, pFmt, args);
++        int num = petari_text_vformat_checked(pDst, 256, pFmt, args);
+         va_end(args);
+ 
+         pDst += num;
+         pTag->mGroup = 10;
+         pTag->mTag = 0;
+-        pTag->mDataSize = num * sizeof(wchar_t) + sizeof(TagHeader) + sizeof(wchar_t);
++        pTag->mDataSize = num * sizeof(PetariChar16) + sizeof(TagHeader) + sizeof(PetariChar16);
+         *pDst = '\0';
+ 
+         return pDst;
+@@ -197,21 +197,15 @@
+         pDst[num] = '\0';
+     }
+ 
+-    int convertUTF16ToASCII(char* pDst, const wchar_t* pSrc, s32 num) {
++    int convertUTF16ToASCII(char* pDst, const PetariChar16* pSrc, s32 num) {
+         u32 i;
+ 
+         for (i = 0; i < num - 1; pDst++, pSrc++, i++) {
+-            const char* p = reinterpret_cast< const char* >(pSrc);
+-
+-            if (p[0] != '\0') {
+-                break;
+-            }
+-
+-            if (p[1] == '\0') {
++            if (*pSrc == 0 || *pSrc > 0xff) {
+                 break;
+             }
+ 
+-            *pDst = p[1];
++            *pDst = static_cast< char >(*pSrc);
+         }
+ 
+         *pDst = '\0';
+@@ -265,15 +259,15 @@
+         return pStr == nullptr || MR::isEqualString(pStr, "");
+     }
+ 
+-    bool isMessageEditorNextTag(const wchar_t* pStr) {
++    bool isMessageEditorNextTag(const PetariChar16* pStr) {
+         const Tag* pTag = reinterpret_cast< const Tag* >(pStr);
+         u8 v1 = pTag->_3;
+-        wchar_t v2 = pTag->mBuffer[0];
++        PetariChar16 v2 = pTag->mBuffer[0];
+ 
+         return v1 == 1 && v2 == 1;
+     }
+ 
+-    int getStringLengthWithMessageTag(const wchar_t* pMessage) {
++    int getStringLengthWithMessageTag(const PetariChar16* pMessage) {
+         int length = 0;
+ 
+         while (*pMessage != '\0') {
+diff --git a/src/Game/Util/TalkUtil.cpp b/src/Game/Util/TalkUtil.cpp
+--- a/src/Game/Util/TalkUtil.cpp
++++ b/src/Game/Util/TalkUtil.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "Game/Util/TalkUtil.hpp"
+ #include "Game/NPC/TalkMessageCtrl.hpp"
+ #include "Game/NPC/TalkMessageFunc.hpp"
+@@ -30,7 +31,7 @@
+         pCtrl->setMessageArg(arg);
+     }
+ 
+-    void setMessageArg(TalkMessageCtrl* pCtrl, const wchar_t* pArg) {
++    void setMessageArg(TalkMessageCtrl* pCtrl, const PetariChar16* pArg) {
+         CustomTagArg arg(pArg, CustomTagArg::Type_Char);
+         pCtrl->setMessageArg(arg);
+     }
+diff --git a/src/RVLFaceLib/RFL_DataUtility.c b/src/RVLFaceLib/RFL_DataUtility.c
+--- a/src/RVLFaceLib/RFL_DataUtility.c
++++ b/src/RVLFaceLib/RFL_DataUtility.c
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "RVLFaceLibInternal.h"
+ #include <cstdio>
+ 
+@@ -225,11 +226,11 @@
+     u8 height;
+     u8 build;
+ 
+-    memcpy(dst->name, src->personal.name, sizeof(wchar_t) * RFL_NAME_LEN);
++    memcpy(dst->name, src->personal.name, sizeof(PetariChar16) * RFL_NAME_LEN);
+     dst->name[RFL_NAME_LEN] = '\0';
+ 
+     memcpy(dst->creator, src->personal.creator,
+-           sizeof(wchar_t) * RFL_CREATOR_LEN);
++           sizeof(PetariChar16) * RFL_CREATOR_LEN);
+     // @bug Copy paste error
+     dst->name[RFL_CREATOR_LEN] = '\0';
+ 
+diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
+--- a/src/RVLFaceLib/RFL_Database.c
++++ b/src/RVLFaceLib/RFL_Database.c
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "RVLFaceLibInternal.h"
+ 
+ #define ASYNC_CRC_STEP 0x1400
+@@ -308,8 +309,8 @@
+     info->body.height = data->height;
+     info->body.build = data->build;
+ 
+-    memcpy(info->personal.name, data->name, RFL_NAME_LEN * sizeof(wchar_t));
+-    info->personal.name[RFL_NAME_LEN] = L'\0';
++    memcpy(info->personal.name, data->name, RFL_NAME_LEN * sizeof(PetariChar16));
++    info->personal.name[RFL_NAME_LEN] = u'\0';
+ 
+     memcpy(&info->createID, &data->createID, sizeof(RFLCreateID));
+ 
+@@ -325,14 +326,14 @@
+     convertRaw2InfoCore_(data, out);
+ 
+     memcpy(out->personal.creator, data->creatorName,
+-           RFL_CREATOR_LEN * sizeof(wchar_t));
++           RFL_CREATOR_LEN * sizeof(PetariChar16));
+     out->personal.creator[RFL_CREATOR_LEN] = '\0';
+ }
+ 
+ void RFLiConvertHRaw2Info(const RFLiHiddenCharData* data, RFLiCharInfo* out) {
+     convertRaw2InfoCore_((RFLiCharData*)data, out);
+ 
+-    memset(out->personal.creator, 0, RFL_CREATOR_LEN * sizeof(wchar_t));
++    memset(out->personal.creator, 0, RFL_CREATOR_LEN * sizeof(PetariChar16));
+     out->personal.creator[RFL_CREATOR_LEN] = '\0';
+ 
+     out->personal.bmonth = 0;
+@@ -390,7 +391,7 @@
+     data->height = info->body.height;
+     data->build = info->body.build;
+ 
+-    memcpy(data->name, info->personal.name, RFL_NAME_LEN * sizeof(wchar_t));
++    memcpy(data->name, info->personal.name, RFL_NAME_LEN * sizeof(PetariChar16));
+     memcpy(&data->createID, &info->createID, sizeof(RFLCreateID));
+ 
+     data->sex = info->personal.sex;
+@@ -404,7 +405,7 @@
+ static void RFLiConvertInfo2Raw(const RFLiCharInfo* info, RFLiCharData* out) {
+     convertInfo2RawCore_(info, out);
+     memcpy(out->creatorName, info->personal.creator,
+-           RFL_CREATOR_LEN * sizeof(wchar_t));
++           RFL_CREATOR_LEN * sizeof(PetariChar16));
+ }
+ 
+ static void RFLiConvertInfo2HRaw(const RFLiCharInfo* info, RFLiHiddenCharData* out) {
+@@ -415,7 +416,7 @@
+ static void RFLiConvertRaw2HRaw(const RFLiCharData* data, RFLiHiddenCharData* out) {
+     memset(out, 0, sizeof(RFLiHiddenCharData));
+     // Copy everything that also exists in hidden (just no creator name)
+-    memcpy(out, data, sizeof(RFLiCharData) - RFL_CREATOR_LEN * sizeof(wchar_t));
++    memcpy(out, data, sizeof(RFLiCharData) - RFL_CREATOR_LEN * sizeof(PetariChar16));
+     out->birthPadding = 0;
+ }
+ 
+@@ -601,7 +602,7 @@
+         return FALSE;
+     }
+ 
+-    return data->name[0] != L'\0';
++    return data->name[0] != u'\0';
+ }
+ 
+ BOOL RFLiIsValidName2(const RFLiCharInfo* info) {
+diff --git a/src/RVLFaceLib/RFL_MakeRandomFace.c b/src/RVLFaceLib/RFL_MakeRandomFace.c
+--- a/src/RVLFaceLib/RFL_MakeRandomFace.c
++++ b/src/RVLFaceLib/RFL_MakeRandomFace.c
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "RVLFaceLibInternal.h"
+ #include <cstdio>
+ 
+@@ -169,13 +170,13 @@
+     info->body.build = RFLi_MAX_BODY_BUILD / 2;
+ 
+     for (i = 0; i < RFL_NAME_LEN + 1; i++) {
+-        info->personal.name[i] = L'\0';
++        info->personal.name[i] = u'\0';
+     }
+-    wcsncpy(info->personal.name, L"no name",
+-            sizeof(L"no name") / sizeof(wchar_t) - 1);
++    petari_text_copy_n(info->personal.name, u"no name",
++            sizeof(u"no name") / sizeof(PetariChar16) - 1);
+ 
+     for (i = 0; i < RFL_CREATOR_LEN + 1; i++) {
+-        info->personal.creator[i] = L'\0';
++        info->personal.creator[i] = u'\0';
+     }
+ 
+     info->personal.sex = sex_;
+diff --git a/src/RVL_SDK/nwc24/NWC24MsgObj.c b/src/RVL_SDK/nwc24/NWC24MsgObj.c
+--- a/src/RVL_SDK/nwc24/NWC24MsgObj.c
++++ b/src/RVL_SDK/nwc24/NWC24MsgObj.c
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include <RVLFaceLib.h>
+ 
+ #include "revolution/nwc24.h"
+@@ -249,7 +250,7 @@
+     return NWC24_OK;
+ }
+ 
+-NWC24Err NWC24SetMsgAltName(NWC24MsgObj* pMsg, const u16* pName, u32 len) {
++NWC24Err NWC24SetMsgAltName(NWC24MsgObj* pMsg, const PetariChar16* pName, u32 len) {
+     NWC24iMsgObj* pMsgImpl = (NWC24iMsgObj*)pMsg;
+ 
+     if (!(pMsgImpl->flags & NWC24_MSGOBJ_INITIALIZED) || (pMsgImpl->flags & NWC24_MSGOBJ_DELIVERING)) {
+diff --git a/src/nw4r/lyt/lyt_layout.cpp b/src/nw4r/lyt/lyt_layout.cpp
+--- a/src/nw4r/lyt/lyt_layout.cpp
++++ b/src/nw4r/lyt/lyt_layout.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "nw4r/lyt/animation.h"
+ #include "nw4r/lyt/bounding.h"
+ #include "nw4r/lyt/common.h"
+@@ -16,7 +17,7 @@
+ namespace {
+     using namespace nw4r;
+     using namespace nw4r::lyt;
+-    void SetTagProcessorImpl(Pane* pPane, ut::TagProcessorBase< wchar_t >* pTagProcessor) {
++    void SetTagProcessorImpl(Pane* pPane, ut::TagProcessorBase< PetariChar16 >* pTagProcessor) {
+         if (TextBox* pTextBox = ut::DynamicCast< TextBox* >(pPane)) {
+             pTextBox->SetTagProcessor(pTagProcessor);
+         }
+@@ -320,7 +321,7 @@
+             return ut::Rect(0.0f, 0.0f, mLayoutSize.width, mLayoutSize.height);
+         }
+ 
+-        void Layout::SetTagProcessor(ut::TagProcessorBase< wchar_t >* pTagProcessor) {
++        void Layout::SetTagProcessor(ut::TagProcessorBase< PetariChar16 >* pTagProcessor) {
+             SetTagProcessorImpl(mpRootPane, pTagProcessor);
+         }
+         Pane* Layout::BuildPaneObj(s32 kind, const void* dataPtr, const ResBlockSet& resBlockSet) {
+diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
+--- a/src/nw4r/lyt/lyt_textBox.cpp
++++ b/src/nw4r/lyt/lyt_textBox.cpp
+@@ -7,7 +7,7 @@
+ #include "nw4r/ut/WideTextWriter.h"
+ #include <cstdio>
+ extern "C" {
+-#include <wstring.h>
++#include "compat/native_text.h"
+ }
+ 
+ namespace {
+@@ -31,16 +31,16 @@
+         NW4R_UT_RUNTIME_TYPEINFO_DEFINITION(TextBox, Pane);
+ 
+         TextBox::TextBox(const res::TextBox* pBlock, const ResBlockSet& resBlockSet) : Pane(pBlock) {
+-            u16 allocStrBufLen = static_cast< u16 >(pBlock->textBufBytes / sizeof(wchar_t));
++            u16 allocStrBufLen = static_cast< u16 >(pBlock->textBufBytes / sizeof(PetariChar16));
+             if (allocStrBufLen > 0) {
+                 allocStrBufLen -= 1;
+             }
+ 
+             Init(allocStrBufLen);
+ 
+-            if (pBlock->textStrBytes >= sizeof(wchar_t) && mTextBuf) {
+-                const wchar_t* const pBlockText = detail::ConvertOffsToPtr< wchar_t >(pBlock, pBlock->textStrOffset);
+-                const u16 resStrLen = static_cast< u16 >(pBlock->textStrBytes / sizeof(wchar_t) - 1);
++            if (pBlock->textStrBytes >= sizeof(PetariChar16) && mTextBuf) {
++                const PetariChar16* const pBlockText = detail::ConvertOffsToPtr< PetariChar16 >(pBlock, pBlock->textStrOffset);
++                const u16 resStrLen = static_cast< u16 >(pBlock->textStrBytes / sizeof(PetariChar16) - 1);
+                 SetString(pBlockText, 0, resStrLen);
+             }
+ 
+@@ -178,7 +178,7 @@
+                 return 0;
+             }
+ 
+-            return mTextBufBytes / sizeof(wchar_t) - 1;
++            return mTextBufBytes / sizeof(PetariChar16) - 1;
+         }
+ 
+         void TextBox::AllocStringBuffer(u16 len) {
+@@ -187,11 +187,11 @@
+             }
+ 
+             u16 chars = len + 1;
+-            u16 bytes = chars * sizeof(wchar_t);
++            u16 bytes = chars * sizeof(PetariChar16);
+ 
+             if (bytes > mTextBufBytes) {
+                 FreeStringBuffer();
+-                mTextBuf = static_cast< wchar_t* >(Layout::AllocMemory(bytes));
++                mTextBuf = static_cast< PetariChar16* >(Layout::AllocMemory(bytes));
+ 
+                 if (mTextBuf != NULL) {
+                     mTextBufBytes = bytes;
+@@ -209,11 +209,11 @@
+             mTextBufBytes = 0;
+         }
+ 
+-        u16 TextBox::SetString(const wchar_t* pStr, u16 pos) {
+-            return SetString(pStr, pos, wcslen(pStr));
++        u16 TextBox::SetString(const PetariChar16* pStr, u16 pos) {
++            return SetString(pStr, pos, petari_text_length(pStr));
+         }
+ 
+-        u16 TextBox::SetString(const wchar_t* pStr, u16 pos, u16 len) {
++        u16 TextBox::SetString(const PetariChar16* pStr, u16 pos, u16 len) {
+             if (mTextBuf == NULL) {
+                 return 0;
+             }
+@@ -224,10 +224,10 @@
+             }
+ 
+             const u16 chars = ut::Min< u16 >(len, maxlen - pos);
+-            memcpy(&mTextBuf[pos], pStr, chars * sizeof(wchar_t));
++            memcpy(&mTextBuf[pos], pStr, chars * sizeof(PetariChar16));
+ 
+             mTextLen = pos + chars;
+-            mTextBuf[mTextLen] = L'\0';
++            mTextBuf[mTextLen] = u'\0';
+ 
+             return chars;
+         }
+diff --git a/src/nw4r/ut/ut_CharStrmReader.cpp b/src/nw4r/ut/ut_CharStrmReader.cpp
+--- a/src/nw4r/ut/ut_CharStrmReader.cpp
++++ b/src/nw4r/ut/ut_CharStrmReader.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "nw4r/ut/CharStrmReader.h"
+ 
+ namespace nw4r {
+@@ -26,8 +27,8 @@
+         }
+ 
+         u16 CharStrmReader::ReadNextCharUTF16() {
+-            u16 code = GetChar< u16 >();
+-            StepStrm< u16 >();
++            u16 code = GetChar< PetariChar16 >();
++            StepStrm< PetariChar16 >();
+             return code;
+         }
+ 
+diff --git a/src/nw4r/ut/ut_TagProcessorBase.cpp b/src/nw4r/ut/ut_TagProcessorBase.cpp
+--- a/src/nw4r/ut/ut_TagProcessorBase.cpp
++++ b/src/nw4r/ut/ut_TagProcessorBase.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "nw4r/ut/CharWriter.h"
+ #include "nw4r/ut/TagProcessorBase.h"
+ #include "nw4r/ut/TextWriterBase.h"
+@@ -94,6 +95,6 @@
+         }
+ 
+         template class TagProcessorBase< char >;
+-        template class TagProcessorBase< wchar_t >;
++        template class TagProcessorBase< PetariChar16 >;
+     };  // namespace ut
+ };  // namespace nw4r
+diff --git a/src/nw4r/ut/ut_TextWriterBase.cpp b/src/nw4r/ut/ut_TextWriterBase.cpp
+--- a/src/nw4r/ut/ut_TextWriterBase.cpp
++++ b/src/nw4r/ut/ut_TextWriterBase.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_text.h"
+ #include "nw4r/math/constant.h"
+ #include "nw4r/ut/TextWriterBase.h"
+ #include "nw4r/ut/inlines.h"
+@@ -240,6 +241,6 @@
+         }
+ 
+         template class TextWriterBase< char >;
+-        template class TextWriterBase< wchar_t >;
++        template class TextWriterBase< PetariChar16 >;
+     };  // namespace ut
+ };  // namespace nw4r

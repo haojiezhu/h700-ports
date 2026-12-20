@@ -1,0 +1,51 @@
+--- a/src/JSystem/JAudio2/JASCalc.cpp
++++ b/src/JSystem/JAudio2/JASCalc.cpp
+@@ -43,6 +43,7 @@
+     }
+ }
+ 
++#ifdef __MWERKS__
+ void JASCalc::bcopyfast(const void* src, void* dest, u32 size) {
+     u32 copy1, copy2, copy3, copy4;
+     u32* usrc = (u32*)src;
+@@ -60,7 +61,9 @@
+         *udest++ = copy4;
+     }
+ }
+-
++#endif
++
++#ifdef __MWERKS__
+ void JASCalc::bcopy(const void* src, void* dest, u32 size) {
+     u32* usrc;
+     u32* udest;
+@@ -101,7 +104,9 @@
+         }
+     }
+ }
+-
++#endif
++
++#ifdef __MWERKS__
+ void JASCalc::bzerofast(void* dest, u32 size) {
+     u32* udest = (u32*)dest;
+ 
+@@ -112,7 +117,9 @@
+         *udest++ = 0;
+     }
+ }
+-
++#endif
++
++#ifdef __MWERKS__
+ void JASCalc::bzero(void* dest, u32 size) {
+     u32* udest;
+     u8* bdest = (u8*)dest;
+@@ -153,6 +160,7 @@
+         }
+     }
+ }
++#endif
+ 
+ void JASCalc_FORCE_MATCH_SDATA2() {
+     4503599627370496.0;

@@ -1,0 +1,28 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphBase/J3DTevs.hpp b/libs/JSystem/include/JSystem/J3DGraphBase/J3DTevs.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DTevs.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DTevs.hpp
+@@ -16,11 +16,12 @@
+ extern const J3DTevStageInfo j3dDefaultTevStageInfo;
+ extern const J3DIndTevStageInfo j3dDefaultIndTevStageInfo;
+ 
+-// doing this matches. figure out why
++extern const J3DTevSwapModeInfo j3dDefaultTevSwapMode;
++
+ namespace J3DTevsDefault {
+-    extern "C" J3DIndTevStageInfo j3dDefaultIndTevStageInfo;
+-    extern "C" J3DTevStageInfo j3dDefaultTevStageInfo;
+-    extern "C" J3DTevSwapModeInfo j3dDefaultTevSwapMode;
++    using ::j3dDefaultIndTevStageInfo;
++    using ::j3dDefaultTevStageInfo;
++    using ::j3dDefaultTevSwapMode;
+ }  // namespace J3DTevsDefault
+ extern const J3DFogInfo j3dDefaultFogInfo;
+ extern const J3DNBTScaleInfo j3dDefaultNBTScaleInfo;
+@@ -36,7 +37,6 @@
+ 
+ extern const J3DIndTexOrderInfo j3dDefaultIndTexOrderNull;
+ 
+-extern const J3DTevSwapModeInfo j3dDefaultTevSwapMode;
+ extern const J3DTevSwapModeTableInfo j3dDefaultTevSwapModeTable;
+ extern const J3DBlendInfo j3dDefaultBlendInfo;
+ extern const J3DColorChanInfo j3dDefaultColorChanInfo;

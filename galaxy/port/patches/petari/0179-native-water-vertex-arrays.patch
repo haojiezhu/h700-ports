@@ -1,0 +1,65 @@
+--- a/src/Game/Map/OceanBowl.cpp
++++ b/src/Game/Map/OceanBowl.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_vertex_sources.hpp"
+ #include "Game/Map/OceanBowl.hpp"
+ #include "Game/Map/OceanBowlBloomDrawer.hpp"
+ #include "Game/Map/OceanBowlPoint.hpp"
+@@ -252,6 +253,10 @@
+         f7 += ::sTexRate1;
+         f9 += ::sTexRate2;
+         f12 += _A98;
++    }
++
++    for (const f32* array : {mVtxTex0Array, mVtxTex1Array, mVtxTex2Array, mVtxTex3Array}) {
++        galaxy::compat::retain_vertex_floats(array, sizeof(f32) * 24 * 25 * 4);
+     }
+ }
+ 
+--- a/src/Game/Map/OceanRingPipe.cpp
++++ b/src/Game/Map/OceanRingPipe.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_vertex_sources.hpp"
+ #include "Game/Map/OceanRingPipe.hpp"
+ #include "Game/Map/Flag.hpp"
+ #include "Game/Map/OceanRing.hpp"
+@@ -141,4 +142,7 @@
+ 
+         MR::moveCoord(this, length);
+     }
++
++    galaxy::compat::retain_vertex_floats(_A0, sizeof(TVec3f) * _94);
++    galaxy::compat::retain_vertex_shorts(_A4, sizeof(TVec3s) * _94);
+ }
+--- a/src/Game/Map/WaterPlant.cpp
++++ b/src/Game/Map/WaterPlant.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_vertex_sources.hpp"
+ #include "Game/Map/WaterPlant.hpp"
+ #include "Game/Scene/SceneFunction.hpp"
+ #include "Game/Scene/SceneObjHolder.hpp"
+@@ -276,6 +277,7 @@
+     mPlantDTex = new JUTTexture(MR::loadTexFromArc("WaterPlant.arc", "WaterPlantD.bti"), 0);
+ 
+     MR::registerPreDrawFunction(MR::Functor(this, &WaterPlantDrawInit::initDraw), MR::DrawType_WaterPlant);
++    galaxy::compat::retain_vertex_floats(::gxArray, sizeof(::gxArray));
+ 
+     mSwingPosTable = new f32[::sSwingPosTableSize];
+     updateSwingPos();
+--- a/src/Game/Map/WaterRoad.cpp
++++ b/src/Game/Map/WaterRoad.cpp
+@@ -1,3 +1,4 @@
++#include "compat/native_vertex_sources.hpp"
+ #include "Game/Map/WaterRoad.hpp"
+ #include "Game/AudioLib/AudSoundObject.hpp"
+ #include "Game/LiveActor/HitSensor.hpp"
+@@ -172,6 +173,9 @@
+ 
+         front.set(MR::getRailDirection(pRoad));
+     }
++
++    galaxy::compat::retain_vertex_floats(mPoints, sizeof(TVec3f) * mNumPoints);
++    galaxy::compat::retain_vertex_shorts(mNormals, sizeof(TVec3s) * mNumPoints);
+ }
+ 
+ void WaterRoadModelInfo::initDisplayList() {

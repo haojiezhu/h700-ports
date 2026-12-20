@@ -1,0 +1,79 @@
+diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
+--- a/src/Game/Screen/BloomEffect.cpp
++++ b/src/Game/Screen/BloomEffect.cpp
+@@ -43,6 +43,41 @@
+     };
+     static const u32 sL1RoundPoints = 6;
+     static const u32 sL2RoundPoints = 12;
++
++    // Host bloom replacing the passes' EFB copies and draws; then the GX state the
++    // passes leave behind, in the order they leave it.
++    void nativePostDraw(const BloomEffect& rEffect) {
++        starlet::gx::EfbBloom bloom;
++        bloom.threshold = rEffect._20;
++        bloom.level1_weight = static_cast< u8 >(rEffect._18 * 255.0f);
++        bloom.level2_weight = static_cast< u8 >(rEffect._1C * 255.0f);
++        bloom.intensity = static_cast< u8 >(rEffect._14 * rEffect.getFadeIntensity());
++        for (u32 i = 0; i < bloom.level1.size(); i++) {
++            bloom.level1[i] = {rEffect._48[i][0][3], rEffect._48[i][1][3]};
++        }
++        for (u32 i = 0; i < bloom.level2.size(); i++) {
++            bloom.level2[i] = {rEffect._4C[i][0][3], rEffect._4C[i][1][3]};
++        }
++        galaxy::gx::end_bound_bloom(bloom);
++
++        GXRenderModeObj* pRenderObj = JUTVideo::getManager()->getRenderMode();
++        rEffect.initDraw();
++        GXSetCopyClear(Color8(0, 0, 0, 0xFF), 0xFFFFFF);
++        rEffect.initBlur(rEffect._34, 8, rEffect._1C);
++        GXSetArray(GX_TEX_MTX_ARRAY, &rEffect._4C[(ARRAY_SIZE(::sL2RadAndOfs) - 1) * ::sL2RoundPoints], sizeof(Mtx));
++        for (u32 i = 0; i < ::sL2RoundPoints; i++) {
++            GXLoadTexMtxIndx(i, ::sTexMtxID[i % 8], GX_MTX3x4);
++        }
++        GXSetNumTexGens(1);
++        GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
++        GXSetNumTevStages(1);
++        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
++        GXSetTevOp(GX_TEVSTAGE0, GX_MODULATE);
++        GXSetCopyFilter(GX_FALSE, pRenderObj->sample_pattern, GX_TRUE, pRenderObj->vfilter);
++        rEffect._3C->load(GX_TEXMAP0);
++        GXSetChanMatColor(GX_COLOR0A0, Color8(0xFF, 0xFF, 0xFF, 0xFF));
++        GXSetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
++    }
+     // static const f32 sBloomIntensity = _;
+     // static const f32 sMaskThreshold = _;
+     // static const ... sBlurType = _;
+@@ -110,18 +145,28 @@
+         return;
+     }
+ 
+-    {
+-        CopyFilterNegater copyFilterNegator;
+-        ImageEffectLocalUtil::capture(_24, 1, 0, GX_TF_RGBA8, false, 0);
+-    }
++    if (galaxy::gx::bound_bloom_available()) {
++        { CopyFilterNegater copyFilterNegator; }
++        galaxy::gx::begin_bound_bloom();
++        MR::fillScreenSetup(Color8(0, 0, 0, 0xFF).mGXColor);
++    } else {
++        {
++            CopyFilterNegater copyFilterNegator;
++            ImageEffectLocalUtil::capture(_24, 1, 0, GX_TF_RGBA8, false, 0);
++        }
+ 
+-    MR::fillScreen(Color8(0, 0, 0, 0xFF).mGXColor);
++        MR::fillScreen(Color8(0, 0, 0, 0xFF).mGXColor);
++    }
+     MR::loadViewMtx();
+     MR::loadProjectionMtx();
+     GXSetClipMode(GX_CLIP_ENABLE);
+ }
+ 
+ void BloomEffect::postDraw() const {
++    if (galaxy::gx::bound_bloom_open()) {
++        nativePostDraw(*this);
++        return;
++    }
+     if (!isVisible()) {
+         return;
+     }

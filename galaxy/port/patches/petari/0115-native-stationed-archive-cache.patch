@@ -1,0 +1,17 @@
+--- a/src/Game/System/HeapMemoryWatcher.cpp
++++ b/src/Game/System/HeapMemoryWatcher.cpp
+@@ -1,4 +1,5 @@
+ #include "platform/native_game_memory.hpp"
++#include "compat/native_archive.hpp"
+ #include "Game/System/HeapMemoryWatcher.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+@@ -78,6 +79,8 @@
+ }
+ 
+ void HeapMemoryWatcher::adjustStationedHeaps() {
++    galaxy::compat::materialize_heap_archive_resources(mStationedHeapNapa);
++    galaxy::compat::materialize_heap_archive_resources(mStationedHeapGDDR);
+     MR::adjustHeapSize(mStationedHeapNapa, 0);
+     MR::adjustHeapSize(mStationedHeapGDDR, 0);
+ }

@@ -1,0 +1,375 @@
+--- a/src/RVL_SDK/gx/GXFrameBuf.c
++++ b/src/RVL_SDK/gx/GXFrameBuf.c
+@@ -1,3 +1,6 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_state.h"
++#endif
+ #include "private/gen_reg.h"
+ #include "private/pe_reg.h"
+ #include "revolution/gx.h"
+@@ -6,6 +9,9 @@
+ #include "revolution/gx/shortcut_pe_reg.h"
+ 
+ void GXSetDispCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     gx->cpDispSrc = 0;
+     SC_PE_COPY_SRC_ADDR_SET_X(gx->cpDispSrc, left);
+     SC_PE_COPY_SRC_ADDR_SET_Y(gx->cpDispSrc, top);
+@@ -18,6 +24,9 @@
+ }
+ 
+ void GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     gx->cpTexSrc = 0;
+     SC_PE_COPY_SRC_ADDR_SET_X(gx->cpTexSrc, left);
+     SC_PE_COPY_SRC_ADDR_SET_Y(gx->cpTexSrc, top);
+@@ -30,6 +39,9 @@
+ }
+ 
+ void GXSetDispCopyDst(u16 wd, u16 ht) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u16 stride;
+ 
+     stride = (u16)(wd * VI_DISPLAY_PIX_SZ);
+@@ -39,6 +51,9 @@
+ }
+ 
+ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 rowTiles, colTiles, cmpTiles;
+     u32 peTexFmt;
+     u32 peTexFmtH;
+@@ -78,10 +93,16 @@
+ }
+ 
+ void GXSetDispCopyFrame2Field(GXCopyMode mode) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_PE_COPY_CMD_SET_INTERLACED(gx->cpDisp, mode);
+     SC_PE_COPY_CMD_SET_INTERLACED(gx->cpTex, GX_COPY_PROGRESSIVE);
+ }
+ void GXSetCopyClamp(GXFBClamp clamp) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GXBool clmpB, clmpT;
+ 
+     clmpT = ((clamp & GX_CLAMP_TOP) == GX_CLAMP_TOP);
+@@ -93,6 +114,20 @@
+     SC_PE_COPY_CMD_SET_CLAMP_TOP(gx->cpTex, clmpT);
+     SC_PE_COPY_CMD_SET_CLAMP_BOTTOM(gx->cpTex, clmpB);
+ }
++
++#if defined(GALAXY_NATIVE_GX)
++static u32 NativeCopyScale(f32 value) {
++    const f32 scaled = 256.0f / value;
++    if (!(isfinite(value) && value > 0.0f && isfinite(scaled) &&
++          scaled >= 0.0f && scaled < 4294967296.0f)) {
++        galaxy_gx_state_check(0);
++        return 0;
++    }
++    const u32 scale = (u32)scaled & 0x1ff;
++    if (!scale) galaxy_gx_state_check(0);
++    return scale;
++}
++#endif
+ 
+ static u32 __GXGetNumXfbLines(u32 efbHt, u32 iScale) {
+     u32 count, realHt, iScaleD;
+@@ -119,24 +154,51 @@
+ }
+ 
+ u16 GXGetNumXfbLines(u16 efbHeight, f32 yScale) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!(efbHeight != 0 && efbHeight <= 1024)) {
++        galaxy_gx_state_check(0);
++        return 0;
++    }
++#endif
+     u32 iScale;
++#if defined(GALAXY_NATIVE_GX)
++    iScale = NativeCopyScale(yScale);
++    if (!iScale) return 0;
++#else
+     iScale = (u32)(256.0f / yScale) & 0x1ff;
++#endif
+     return ((u16)__GXGetNumXfbLines((u32)efbHeight, iScale));
+ }
+ 
+ f32 GXGetYScaleFactor(u16 efbHeight, u16 xfbHeight) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!(efbHeight != 0 && efbHeight <= 1024 && xfbHeight != 0 && xfbHeight <= 1024)) {
++        galaxy_gx_state_check(0);
++        return 0;
++    }
++#endif
+     f32 fScale, yScale;
+     u32 iScale, tgtHt, realHt;
+ 
+     tgtHt = xfbHeight;
+     yScale = (f32)xfbHeight / (f32)efbHeight;
++#if defined(GALAXY_NATIVE_GX)
++    iScale = NativeCopyScale(yScale);
++    if (!iScale) return 0;
++#else
+     iScale = (u32)(256.0f / yScale) & 0x1ff;
++#endif
+     realHt = __GXGetNumXfbLines((u32)efbHeight, iScale);
+ 
+     while (realHt > xfbHeight) {
+         tgtHt--;
+         yScale = (f32)tgtHt / (f32)efbHeight;
++#if defined(GALAXY_NATIVE_GX)
++        iScale = NativeCopyScale(yScale);
++        if (!iScale) return 0;
++#else
+         iScale = (u32)(256.0f / yScale) & 0x1ff;
++#endif
+         realHt = __GXGetNumXfbLines((u32)efbHeight, iScale);
+     }
+ 
+@@ -145,7 +207,12 @@
+         fScale = yScale;
+         tgtHt++;
+         yScale = (f32)tgtHt / (f32)efbHeight;
++#if defined(GALAXY_NATIVE_GX)
++        iScale = NativeCopyScale(yScale);
++        if (!iScale) return 0;
++#else
+         iScale = (u32)(256.0f / yScale) & 0x1ff;
++#endif
+         realHt = __GXGetNumXfbLines((u32)efbHeight, iScale);
+     }
+ 
+@@ -158,7 +225,13 @@
+     u32 ht;
+     u32 reg;
+ 
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return 0;
++    iScale = NativeCopyScale(vscale);
++    if (!iScale) return 0;
++#else
+     iScale = (u32)(256.0f / vscale) & 0x1ff;
++#endif
+     enable = (iScale != 0x100);
+ 
+     reg = 0;
+@@ -174,6 +247,9 @@
+ }
+ 
+ void GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+     reg = 0;
+     SC_PE_COPY_CLEAR_COLOR_AR_SET_RED(reg, clear_clr.r);
+@@ -195,6 +271,9 @@
+ }
+ 
+ void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 msLoc[4];
+     u32 coeff0, coeff1;
+ 
+@@ -275,11 +354,15 @@
+ }
+ 
+ void GXSetDispCopyGamma(GXGamma gamma) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     SC_PE_COPY_CMD_SET_GAMMA(gx->cpDisp, gamma);
+ }
+ 
+ #define __GXVerifCopy(a, b) (void)0
+ 
++#if !defined(GALAXY_NATIVE_GX)
+ void GXCopyDisp(void* dest, GXBool clear) {
+     u32 reg;
+     u32 tempPeCtrl;
+@@ -402,7 +485,12 @@
+     BP_SENT();
+ }
+ 
++#endif
++
+ void GXClearBoundingBox(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 reg;
+ 
+     reg = PE_XBOUND(1023, 0, 0x55);
+--- a/src/RVL_SDK/gx/GXInit.c
++++ b/src/RVL_SDK/gx/GXInit.c
+@@ -1,3 +1,7 @@
++#if defined(GALAXY_NATIVE_GX)
++#include "graphics/native_gx_startup.h"
++#include "graphics/native_gx_state.h"
++#endif
+ #include "private/xf_mem.h"
+ #include "revolution/gx/GXCull.h"
+ #include "revolution/gx/GXEnum.h"
+@@ -15,6 +19,7 @@
+ #include "revolution/mtx.h"
+ #include "revolution/os.h"
+ 
++#if !defined(GALAXY_NATIVE_GX)
+ static GXFifoObj FifoObj;
+ static GXData gxData;
+ GXData* const __GXData = &gxData;
+@@ -24,7 +29,11 @@
+ volatile void* __peReg = NULL;
+ volatile void* __memReg = NULL;
+ 
++#endif
++
++#if !defined(GALAXY_NATIVE_GX)
+ static void EnableWriteGatherPipe(void);
++#endif
+ 
+ static GXTlutRegion* __GXDefaultTlutRegionCallback(u32);
+ static GXTexRegion* __GXDefaultTexRegionCallback(const GXTexObj*, GXTexMapID);
+@@ -35,7 +44,9 @@
+ const char* __GXVersion = "<< RVL_SDK - GX \trelease build: Dec 11 2007 01:34:15 (0x4199_60831) >>";
+ #endif
+ 
++#if !defined(GALAXY_NATIVE_GX)
+ static BOOL __GXShutdown(BOOL, u32);
++#endif
+ 
+ #define GX_TMEM_LO 0x00000
+ #define GX_TMEM_HI 0x80000
+@@ -44,6 +55,10 @@
+ 
+ static u16 DefaultTexData[] ATTRIBUTE_ALIGN(32) = {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+                                                             0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
++
++#if defined(GALAXY_NATIVE_GX)
++static const u8 NativeDefaultArray[32] ATTRIBUTE_ALIGN(32) = {0};
++#endif
+ 
+ static GXVtxAttrFmtList GXDefaultVATList[] = {
+     {GX_VA_POS, GX_POS_XYZ, GX_F32, 0},          {GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0}, {GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0},
+@@ -65,6 +80,7 @@
+     GX_TMEM_HI + 0x20000, GX_TMEM_LO + 0x30000, GX_TMEM_HI + 0x00000, GX_TMEM_LO + 0x50000, GX_TMEM_HI + 0x20000, GX_TMEM_LO + 0x70000,
+ };
+ 
++#if !defined(GALAXY_NATIVE_GX)
+ static OSShutdownFunctionInfo GXShutdownFuncInfo = {__GXShutdown, 127};
+ 
+ static void EnableWriteGatherPipe(void) {
+@@ -73,6 +89,8 @@
+     hid2 |= 0x40000000;
+     PPCMthid2(hid2);
+ }
++
++#endif
+ 
+ static GXTexRegion* __GXDefaultTexRegionCallback(const GXTexObj* t_obj, GXTexMapID id) {
+     GXTexFmt fmt;
+@@ -112,6 +130,7 @@
+     return &gx->TlutRegions[idx];
+ }
+ 
++#if !defined(GALAXY_NATIVE_GX)
+ static BOOL __GXShutdown(BOOL final, u32 event) {
+     static u32 peCount;
+     static OSTime time;
+@@ -165,7 +184,12 @@
+     return TRUE;
+ }
+ 
++#endif
++
+ void __GXInitRevisionBits(void) {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     u32 i;
+ 
+     for (i = 0; i < GX_MAX_VTXFMT; i++) {
+@@ -203,13 +227,21 @@
+     static u32 shutdownFuncRegistered = 0;
+     u32 i;
+ 
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return NULL;
++    GXFifoObj* native_fifo = galaxy_gx_startup_fifo(base, size);
++    if (!native_fifo || !galaxy_gx_startup_source(DefaultTexData, sizeof(DefaultTexData)) ||
++        !galaxy_gx_startup_source(NativeDefaultArray, sizeof(NativeDefaultArray))) return NULL;
++#else
+     OSRegisterVersion(__GXVersion);
++#endif
+     gx->inDispList = FALSE;
+     gx->dlSaveContext = TRUE;
+     gx->abtWaitPECopy = TRUE;
+     gx->tcsManEnab = 0;
+     gx->tevTcEnab = 0;
+     GXSetMisc(GX_MT_XF_FLUSH, GX_XF_FLUSH_NONE);
++#if !defined(GALAXY_NATIVE_GX)
+     __piReg = (void*)OSPhysicalToUncached(0x0c003000);
+     __cpReg = (void*)OSPhysicalToUncached(0x0c000000);
+     __peReg = (void*)OSPhysicalToUncached(0x0c001000);
+@@ -227,6 +259,8 @@
+ 
+     __GXPEInit();
+     EnableWriteGatherPipe();
++
++#endif
+ 
+     gx->genMode = 0;
+     SC_GEN_MODE_SET_RID(gx->genMode, 0);
+@@ -302,7 +336,9 @@
+ 
+     {
+         u32 reg = CP_REG_MEMPERFSEL(MEMPERF_ZERO);
++#if !defined(GALAXY_NATIVE_GX)
+         GX_CP_REG_WRITE_U16(CP_MEMPERF_SEL, reg);
++#endif
+ 
+         SC_CP_STAT_SEL_REG_SET_STALLPERF_SEL(gx->perfSel, STALLPERF_ZERO);
+         GX_WRITE_CP_STRM_REG(CP_STAT_SEL, 0, gx->perfSel);
+@@ -319,10 +355,17 @@
+     __GXSetIndirectMask(0);
+     __GXSetTmemConfig(2);
+     __GXInitGX();
++#if defined(GALAXY_NATIVE_GX)
++    return native_fifo;
++#else
+     return &FifoObj;
++#endif
+ }
+ 
+ void __GXInitGX() {
++#if defined(GALAXY_NATIVE_GX)
++    if (!galaxy_gx_sdk_guard()) return;
++#endif
+     GXRenderModeObj* rmode;
+     GXTexObj tex_obj;
+     Mtx identity_mtx;
+@@ -363,7 +406,11 @@
+     GXInvalidateVtxCache();
+ 
+     for (i = 9; i <= 24; i++) {
++#if defined(GALAXY_NATIVE_GX)
++        GXSetArray((GXAttr)i, NativeDefaultArray, 0);
++#else
+         GXSetArray((GXAttr)i, (void*)gx, 0);
++#endif
+     }
+ 
+     for (i = 0; i < 8; i++) {

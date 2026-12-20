@@ -1,0 +1,22 @@
+--- a/src/Game/Player/MarioShadow.cpp
++++ b/src/Game/Player/MarioShadow.cpp
+@@ -4,6 +4,8 @@
+ #include "Game/Util/CameraUtil.hpp"
+ #include "Game/Util/DirectDraw.hpp"
+ #include "Game/Util/DrawUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include "Game/Util/MapUtil.hpp"
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+@@ -89,7 +91,9 @@
+     _54 = 0;
+     _C = 255;
+     setMode(0);
+-    initCaptureTex();
++    if (MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(this, &CollisionShadow::initCaptureTex), "initCollisionShadowTexture")) {
++        MR::waitForEndFunctionAsyncExecute("initCollisionShadowTexture");
++    }
+     _58 = 128;
+     _5A = 3;
+     _60 = new (32) TVec3f[_58 * _5A];

@@ -1,0 +1,10 @@
+--- a/src/RVL_SDK/kpad/KPAD.c
++++ b/src/RVL_SDK/kpad/KPAD.c
+@@ -209,6 +209,7 @@
+ 
+ void KPADSetSensorHeight(s32 chan, f32 level) {
+     galaxy::platform::InputAccess access;
++    galaxy::platform::set_native_pointer_height(chan, level);
+     KPADInsideStatus* kp = &inside_kpads[chan];
+ 
+     kp->center_org.x = 0.0f;

@@ -1,0 +1,20 @@
+--- a/src/RVL_SDK/mtx/quat.c
++++ b/src/RVL_SDK/mtx/quat.c
+@@ -3,6 +3,8 @@
+ 
+ // clang-format off
+ 
++
++#ifdef __MWERKS__
+ void PSQUATMultiply
+ (
+     const register Quaternion *p,
+@@ -60,6 +62,8 @@
+ 
+     return dp;
+ }
++
++#endif
+ 
+ // clang-format on
+ 

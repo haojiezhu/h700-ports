@@ -1,0 +1,27 @@
+--- a/src/JSystem/J3DGraphBase/J3DSys.cpp
++++ b/src/JSystem/J3DGraphBase/J3DSys.cpp
+@@ -1,4 +1,6 @@
+ #include "JSystem/J3DGraphBase/J3DSys.hpp"
++#include "graphics/native_gx_startup.h"
++#include <stdexcept>
+ #include "JSystem/J3DGraphBase/J3DFifo.hpp"
+ #include "JSystem/J3DGraphBase/J3DTevs.hpp"
+ #include <revolution/gx/GXGeometry.h>
+@@ -10,7 +12,7 @@
+ Vec J3DSys::mCurrentS;
+ Vec J3DSys::mParentS;
+ 
+-static u8 NullTexData[0x10] ATTRIBUTE_ALIGN(32) = {0};
++static u8 NullTexData[0x20] ATTRIBUTE_ALIGN(32) = {0};
+ 
+ J3DTexCoordScaleInfo J3DSys::sTexCoordScaleTable[8];
+ 
+@@ -262,6 +264,8 @@
+ }
+ 
+ void J3DSys::reinitTexture() {
++    if (!galaxy_gx_startup_source(NullTexData, sizeof(NullTexData)))
++        throw std::runtime_error("invalid native J3D null texture registration");
+     GXTexObj texObj;
+     GXInitTexObj(&texObj, NullTexData, 4, 4, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+     GXLoadTexObj(&texObj, GX_TEXMAP0);

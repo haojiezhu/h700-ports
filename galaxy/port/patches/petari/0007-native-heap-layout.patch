@@ -1,0 +1,1233 @@
+diff --git a/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp b/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
+--- a/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRHeap.hpp
+@@ -82,7 +82,7 @@
+ 
+     JKRHeap* find(void*) const;
+     JKRHeap* findAllHeap(void*) const;
+-    void dispose_subroutine(u32, u32);
++    void dispose_subroutine(uintptr_t, uintptr_t);
+     s32 getTotalFreeSize();
+ 
+     u32 getMaxAllocatableSize(int alignment);
+@@ -100,7 +100,8 @@
+     }
+ 
+     JKRHeap* getParent() {
+-        return mChildTree.getParent()->getObject();
++        auto* parent = mChildTree.getParent();
++        return parent ? parent->getObject() : nullptr;
+     }
+ 
+     void lock() const {
+@@ -195,7 +196,7 @@
+     static u32 getAltAramStartAdr();
+ 
+     /* 0x806B70A8 */ static JKRHeap* sGameHeap;
+-    /* 0x806B70AC */ static JKRHeap* sCurrentHeap;
++    /* 0x806B70AC */ static thread_local JKRHeap* sCurrentHeap;
+     /* 0x806B70B0 */ static JKRHeap* sRootHeap;
+     static JKRHeap* sSystemHeap;
+ 
+@@ -229,11 +230,28 @@
+     /* 0x69 */ u8 _69;
+ };
+ 
+-void* operator new(std::size_t, int);
+-void* operator new(std::size_t, JKRHeap*);
+-void* operator new(std::size_t, JKRHeap*, int);
+-void* operator new[](std::size_t, int);
+-void* operator new[](std::size_t, JKRHeap*, int);
++void* operator new(std::size_t, int) noexcept;
++void* operator new(std::size_t, JKRHeap*) noexcept;
++void* operator new(std::size_t, JKRHeap*, int) noexcept;
++void* operator new[](std::size_t, int) noexcept;
++void* operator new[](std::size_t, JKRHeap*, int) noexcept;
++
++void operator delete(void*, int) noexcept;
++void operator delete(void*, JKRHeap*) noexcept;
++void operator delete(void*, JKRHeap*, int) noexcept;
++void operator delete[](void*, int) noexcept;
++void operator delete[](void*, JKRHeap*, int) noexcept;
++
++void* operator new(std::size_t, std::align_val_t, int) noexcept;
++void operator delete(void*, std::align_val_t, int) noexcept;
++void* operator new(std::size_t, std::align_val_t, JKRHeap*) noexcept;
++void operator delete(void*, std::align_val_t, JKRHeap*) noexcept;
++void* operator new(std::size_t, std::align_val_t, JKRHeap*, int) noexcept;
++void operator delete(void*, std::align_val_t, JKRHeap*, int) noexcept;
++void* operator new[](std::size_t, std::align_val_t, int) noexcept;
++void operator delete[](void*, std::align_val_t, int) noexcept;
++void* operator new[](std::size_t, std::align_val_t, JKRHeap*, int) noexcept;
++void operator delete[](void*, std::align_val_t, JKRHeap*, int) noexcept;
+ 
+ inline void* JKRAllocFromHeap(JKRHeap* pHeap, u32 size, int alignment) {
+     return JKRHeap::alloc(size, alignment, pHeap);
+diff --git a/libs/RVL_SDK/include/revolution/os/OSMutex.h b/libs/RVL_SDK/include/revolution/os/OSMutex.h
+--- a/libs/RVL_SDK/include/revolution/os/OSMutex.h
++++ b/libs/RVL_SDK/include/revolution/os/OSMutex.h
+@@ -7,12 +7,18 @@
+ 
+ #include "revolution/os/OSThread.h"
+ 
++#ifndef __MWERKS__
++#include <pthread.h>
++struct OSMutex { pthread_mutex_t native; };
++void OSDestroyMutex(OSMutex*);
++#else
+ struct OSMutex {
+     OSThreadQueue queue;
+     OSThread* thread;
+     s32 count;
+     OSMutexLink link;
+ };
++#endif
+ 
+ struct OSCond {
+     OSThreadQueue queue;
+diff --git a/src/Game/System/Overwrite.cpp b/src/Game/System/Overwrite.cpp
+--- a/src/Game/System/Overwrite.cpp
++++ b/src/Game/System/Overwrite.cpp
+@@ -108,63 +108,9 @@
+ void JKRSolidHeap::do_free(void* pMemory) {
+ }
+ 
+-s32 JKRExpHeap::adjustSize() {
+-    CMemBlock* pNext;
+-    JKRHeap* pParent = mChildTree.getParent()->getObject();
+-    if (pParent == nullptr) {
+-        return -1;
+-    }
+-
+-    lock();
+-    u8* pEnd = mStart;
+-    for (CMemBlock* pBlock = mHeadUsedList; pBlock != nullptr; pBlock = pBlock->mNext) {
+-        u8* pBlockEnd = reinterpret_cast< u8* >(pBlock + 1) + pBlock->mSize;
+-        if (pBlockEnd > pEnd) {
+-            pEnd = pBlockEnd;
+-        }
+-    }
+-
+-    if (pEnd == mEnd) {
+-        unlock();
+-        return -1;
+-    }
+-
+-    if (pParent->getHeapType() != 'EXPH') {
+-        unlock();
+-        return -1;
+-    }
+-
+-    for (CMemBlock* pBlock = mHeadFreeList; pBlock != nullptr; pBlock = pNext) {
+-        pNext = pBlock->mNext;
+-        if (reinterpret_cast< u8* >(pBlock) >= pEnd) {
+-            if (pNext != nullptr) {
+-                pNext = pNext->mNext;
+-            }
+-
+-            removeFreeBlock(pBlock);
+-        }
+-    }
+-
+-    if (mHeadFreeList == nullptr) {
+-        CMemBlock* pBlock = reinterpret_cast< CMemBlock* >(pEnd);
+-        pBlock->initiate(nullptr, nullptr, 0, 0, 0);
+-        mHeadFreeList = pBlock;
+-        mTailFreeList = pBlock;
+-        pEnd += sizeof(CMemBlock);
+-    }
+-
+-    u32 size = pEnd - reinterpret_cast< u8* >(this);
+-    pParent->resize(this, size);
+-    mEnd = pEnd;
+-    mSize = pEnd - mStart;
+-    unlock();
+-    return size;
+-}
+-
+-u32 JKRHeap::getMaxAllocatableSize(int alignment) {
+-    u32 address = reinterpret_cast< u32 >(getMaxFreeBlock());
+-    return ~(alignment - 1) & (getFreeSize() - ((alignment - 1) & (alignment - (address & 0xF))));
+-}
++
++
++
+ 
+ extern "C" void JUTWarningConsole_f(const char* pFormat, ...) {
+     va_list args;
+diff --git a/src/JSystem/JKernel/JKRDisposer.cpp b/src/JSystem/JKernel/JKRDisposer.cpp
+--- a/src/JSystem/JKernel/JKRDisposer.cpp
++++ b/src/JSystem/JKernel/JKRDisposer.cpp
+@@ -5,12 +5,16 @@
+     mHeap = JKRHeap::findFromRoot(this);
+ 
+     if (mHeap) {
++        mHeap->lock();
+         mHeap->mDisposerList.append(&mLink);
++        mHeap->unlock();
+     }
+ }
+ 
+ JKRDisposer::~JKRDisposer() {
+     if (mHeap) {
++        mHeap->lock();
+         mHeap->mDisposerList.remove(&mLink);
++        mHeap->unlock();
+     }
+ }
+diff --git a/src/JSystem/JKernel/JKRExpHeap.cpp b/src/JSystem/JKernel/JKRExpHeap.cpp
+--- a/src/JSystem/JKernel/JKRExpHeap.cpp
++++ b/src/JSystem/JKernel/JKRExpHeap.cpp
+@@ -1,102 +1,70 @@
+ #include "JSystem/JKernel/JKRExpHeap.hpp"
+-#include "JSystem/JUtility/JUTConsole.hpp"
+-#include "JSystem/JUtility/JUTException.hpp"
++#include "compat/native_heap.hpp"
++#include <climits>
++#include <cstdint>
+ #include <new>
+ 
+-extern "C" void JUTWarningConsole(const char*);
+-extern "C" void JUTReportConsole(const char*);
+-
+-static u32 DBfoundSize;
+-static u32 DBfoundOffset;
+-static JKRExpHeap::CMemBlock* DBfoundBlock;
+-static JKRExpHeap::CMemBlock* DBnewFreeBlock;
+-static JKRExpHeap::CMemBlock* DBnewUsedBlock;
++namespace {
++constexpr u32 block_alignment = alignof(JKRExpHeap::CMemBlock);
++constexpr u32 heap_reservation = (sizeof(JKRExpHeap) + 31u) & ~31u;
++uintptr_t address(const void* p) { return reinterpret_cast<uintptr_t>(p); }
++bool valid_content(const JKRExpHeap* heap, const void* p) {
++    return address(p) >= address(heap->mStart) + sizeof(JKRExpHeap::CMemBlock) &&
++           address(p) < address(heap->mEnd) && address(p) % block_alignment == 0;
++}
++}
++
++static thread_local u32 DBfoundSize;
++static thread_local u32 DBfoundOffset;
++static thread_local JKRExpHeap::CMemBlock* DBfoundBlock;
++static thread_local JKRExpHeap::CMemBlock* DBnewFreeBlock;
++static thread_local JKRExpHeap::CMemBlock* DBnewUsedBlock;
+ 
+ JKRExpHeap* JKRExpHeap::createRoot(int heapNum, bool errorFlag) {
+-    JKRExpHeap* heap = nullptr;
+-
+-    if (!JKRHeap::sRootHeap) {
+-        char* arena;
+-        u32 arenaSize;
+-        JKRHeap::initArena(&arena, &arenaSize, heapNum);
+-        char* area = arena + 0x90;
+-        u32 size = arenaSize - 0x90;
+-        heap = new (arena) JKRExpHeap(area, size, nullptr, errorFlag);
+-        JKRHeap::sRootHeap = heap;
+-    }
+-
+-    heap->mIsExternal = 1;
++    if (JKRHeap::sRootHeap) return nullptr;
++    char* arena = nullptr;
++    u32 arenaSize = 0;
++    if (!JKRHeap::initArena(&arena, &arenaSize, heapNum) ||
++        arenaSize < heap_reservation + sizeof(CMemBlock)) return nullptr;
++    auto* heap = new (arena) JKRExpHeap(arena + heap_reservation,
++                                      arenaSize - heap_reservation, nullptr, errorFlag);
++    JKRHeap::sRootHeap = heap;
++    heap->mIsExternal = true;
+     return heap;
+ }
+ 
+-JKRExpHeap* JKRExpHeap::create(u32 size, JKRHeap* pParent, bool errorFlag) {
+-    if (!pParent) {
+-        pParent = JKRHeap::sRootHeap;
+-    }
+-
+-    if (size == 0xFFFFFFFF) {
+-        size = pParent->getMaxAllocatableSize(0x10);
+-    }
+-
+-    u32 alignedSize = ALIGN_PREV(size, 0x10);
+-    u32 heapSize = ALIGN_NEXT(sizeof(JKRExpHeap), 0x10);
+-
+-    if (alignedSize < 0xA0) {
+-        return nullptr;
+-    }
+-
+-    u8* mem = static_cast< u8* >(JKRHeap::alloc(alignedSize, 16, pParent));
+-    u8* data = (mem + heapSize);
+-    if (mem == nullptr) {
+-        return nullptr;
+-    }
+-
+-    JKRExpHeap* heap = new (mem) JKRExpHeap(data, alignedSize - heapSize, pParent, errorFlag);
+-
+-    if (heap == nullptr) {
+-        JKRHeap::free(mem, nullptr);
+-        return nullptr;
+-    }
+-
+-    heap->mIsExternal = 0;
++JKRExpHeap* JKRExpHeap::create(u32 size, JKRHeap* parent, bool errorFlag) {
++    if (!parent) parent = JKRHeap::sRootHeap;
++    if (!parent) return nullptr;
++    if (size == UINT32_MAX) size = parent->getMaxAllocatableSize(32);
++    const u32 alignedSize = size & ~31u;
++    if (alignedSize < heap_reservation + sizeof(CMemBlock) || alignedSize > INT32_MAX) return nullptr;
++    auto* memory = static_cast<u8*>(parent->alloc(alignedSize, 32));
++    if (!memory) return nullptr;
++    auto* heap = new (memory) JKRExpHeap(memory + heap_reservation,
++                                       alignedSize - heap_reservation, parent, errorFlag);
++    heap->mIsExternal = false;
+     return heap;
+ }
+ 
+-JKRExpHeap* JKRExpHeap::create(void* ptr, u32 size, JKRHeap* pParent, bool errorFlag) {
+-    JKRHeap* parent;
+-
+-    if (pParent == nullptr) {
+-        parent = sRootHeap->find(ptr);
+-
+-        if (parent == nullptr) {
+-            return nullptr;
+-        }
+-    } else {
+-        parent = pParent;
+-    }
+-
+-    JKRExpHeap* heap = nullptr;
+-    u32 heapSize = ALIGN_NEXT(sizeof(JKRExpHeap), 0x10);
+-
+-    if (size < heapSize) {
+-        return nullptr;
+-    }
+-
+-    void* data = static_cast< u8* >(ptr) + heapSize;
+-    u32 alignSize = ALIGN_PREV(reinterpret_cast< u32 >(ptr) + size - reinterpret_cast< u32 >(data), 0x10);
+-    if (ptr != nullptr) {
+-        heap = new (ptr) JKRExpHeap(data, alignSize, parent, errorFlag);
+-    }
+-
+-    heap->mIsExternal = 1;
+-    heap->_70 = ptr;
++JKRExpHeap* JKRExpHeap::create(void* memory, u32 size, JKRHeap* parent, bool errorFlag) {
++    if (!memory || address(memory) % 32 || size > INT32_MAX ||
++        size < heap_reservation + sizeof(CMemBlock)) return nullptr;
++    if (!parent) parent = JKRHeap::findFromRoot(memory);
++    if (!parent) return nullptr;
++    const u32 dataSize = (size - heap_reservation) & ~31u;
++    if (dataSize < sizeof(CMemBlock)) return nullptr;
++    auto* heap = new (memory) JKRExpHeap(static_cast<u8*>(memory) + heap_reservation,
++                                       dataSize, parent, errorFlag);
++    heap->mIsExternal = true;
++    heap->_70 = memory;
+     heap->_74 = size;
+     return heap;
+ }
+ 
+ void JKRExpHeap::do_destroy() {
+     if (!mIsExternal) {
+-        JKRHeap* heap = mChildTree.getParent()->getObject();
++        JKRHeap* heap = getParent();
+ 
+         if (heap != nullptr) {
+             this->~JKRExpHeap();
+@@ -108,7 +76,10 @@
+ }
+ 
+ JKRExpHeap::JKRExpHeap(void* data, u32 size, JKRHeap* parent, bool error) : JKRHeap(data, size, parent, error) {
+-    CMemBlock* block = static_cast< CMemBlock* >(data);
++    CMemBlock* block = new (data) CMemBlock;
++    mIsExternal = true;
++    _70 = nullptr;
++    _74 = 0;
+ 
+     mAllocMode = 0;
+     mCurrentGroupId = 0xFF;
+@@ -124,48 +95,25 @@
+ }
+ 
+ void* JKRExpHeap::do_alloc(u32 size, int align) {
+-    void* ptr;
+-    OSLockMutex(&mMutex);
+-
+-    if (size < 4) {
+-        size = 4;
+-    }
+-
+-    if (align >= 0) {
+-        if (align <= 4) {
+-            ptr = allocFromHead(size);
+-        } else {
+-            ptr = allocFromHead(size, align);
+-        }
+-    } else {
+-        if (-align <= 4) {
+-            ptr = allocFromTail(size);
+-        } else {
+-            ptr = allocFromTail(size, -align);
+-        }
+-    }
+-
+-    if (ptr == nullptr) {
+-        JUTWarningConsole_f(":::cannot alloc memory (0x%x byte).\n", size);
+-
+-        if (JKRHeap::mErrorFlag == true) {
+-            if (JKRHeap::mErrorHandler) {
+-                (*JKRHeap::mErrorHandler)(this, size, align);
+-            }
+-        }
+-    }
+-
+-    OSUnlockMutex(&mMutex);
++    if (size > INT32_MAX - block_alignment || align == INT_MIN) return nullptr;
++    const unsigned requested = align < 0 ? static_cast<unsigned>(-align) : static_cast<unsigned>(align);
++    if (requested && (requested & (requested - 1))) return nullptr;
++    const unsigned alignment = requested < block_alignment ? block_alignment : requested;
++    size = size < block_alignment ? block_alignment : ALIGN_NEXT(size, block_alignment);
++    lock();
++    void* ptr = align < 0 ? allocFromTail(size, alignment) : allocFromHead(size, alignment);
++    unlock();
++    if (!ptr && mErrorFlag && mErrorHandler && galaxy::compat::heap_error_handler_enabled()) (*mErrorHandler)(this, size, align);
+     return ptr;
+ }
+ 
+ void* JKRExpHeap::allocFromHead(u32 size, int align) {
+-    u32 content;
++    uintptr_t content;
+     u32 blockSize;
+     u32 foundOffset;
+-    int foundSize;
+-
+-    size = ALIGN_NEXT(size, 4);
++    u32 foundSize;
++
++    size = ALIGN_NEXT(size, block_alignment);
+     foundSize = -1;
+     foundOffset = 0;
+     CMemBlock* foundBlock = nullptr;
+@@ -173,10 +121,10 @@
+     CMemBlock* newUsedBlock = nullptr;
+ 
+     for (CMemBlock* block = mHeadFreeList; block; block = block->mNext) {
+-        content = reinterpret_cast< u32 >(block->getContent());
++        content = reinterpret_cast< uintptr_t >(block->getContent());
+         blockSize = block->mSize;
+-        u32 offset = ALIGN_PREV(align + content - 1, align) - content;
+-        if (blockSize < size + offset) {
++        u32 offset = static_cast<u32>((-content) & (static_cast<uintptr_t>(align) - 1));
++        if (offset > blockSize || size > blockSize - offset) {
+             continue;
+         }
+ 
+@@ -231,8 +179,9 @@
+                 CMemBlock* prev = foundBlock->mPrev;
+                 CMemBlock* next = foundBlock->mNext;
+                 removeFreeBlock(foundBlock);
+-                newUsedBlock = reinterpret_cast< CMemBlock* >(reinterpret_cast< u32 >(foundBlock) + foundOffset);
+-                newUsedBlock->mSize = foundBlock->mSize - foundOffset;
++                const u32 remaining = foundBlock->mSize - foundOffset;
++                newUsedBlock = new (reinterpret_cast<u8*>(foundBlock) + foundOffset) CMemBlock;
++                newUsedBlock->mSize = remaining;
+                 newFreeBlock = newUsedBlock->allocFore(size, mCurrentGroupId, static_cast< u8 >(foundOffset), 0, 0);
+                 if (newFreeBlock) {
+                     setFreeBlock(newFreeBlock, prev, next);
+@@ -258,8 +207,8 @@
+ }
+ 
+ void* JKRExpHeap::allocFromHead(u32 size) {
+-    size = ALIGN_NEXT(size, 4);
+-    s32 foundSize = -1;
++    size = ALIGN_NEXT(size, block_alignment);
++    u32 foundSize = UINT32_MAX;
+     CMemBlock* foundBlock = nullptr;
+     CMemBlock* newBlock = nullptr;
+     for (CMemBlock* block = mHeadFreeList; block; block = block->mNext) {
+@@ -300,21 +249,23 @@
+     CMemBlock* foundBlock = nullptr;
+     CMemBlock* newBlock = nullptr;
+     u32 usedSize;
+-    u32 start;
++    uintptr_t start;
+ 
+     for (CMemBlock* block = mTailFreeList; block; block = block->mPrev) {
+-        start = ALIGN_PREV(reinterpret_cast< u32 >(block->getContent()) + block->mSize - size, align);
+-        usedSize = reinterpret_cast< u32 >(block->getContent()) + block->mSize - start;
++        if (block->mSize < size) continue;
++        start = (address(block->getContent()) + block->mSize - size) & ~(static_cast<uintptr_t>(align) - 1);
++        usedSize = reinterpret_cast< uintptr_t >(block->getContent()) + block->mSize - start;
+         if (block->mSize >= usedSize) {
+             foundBlock = block;
+             offset = block->mSize - usedSize;
+-            newBlock = reinterpret_cast< CMemBlock* >(start) - 1;
++            newBlock = reinterpret_cast< CMemBlock* >(start - sizeof(CMemBlock));
+             break;
+         }
+     }
+ 
+     if (foundBlock != nullptr) {
+         if (offset >= sizeof(CMemBlock)) {
++            new (newBlock) CMemBlock;
+             newBlock->initiate(nullptr, nullptr, usedSize, mCurrentGroupId, -0x80);
+             foundBlock->mSize = foundBlock->mSize - usedSize - sizeof(CMemBlock);
+             appendUsedList(newBlock);
+@@ -322,12 +273,14 @@
+         } else {
+             if (offset != 0) {
+                 removeFreeBlock(foundBlock);
+-                newBlock->initiate(nullptr, nullptr, usedSize, mCurrentGroupId, offset | 0x80);
++                new (newBlock) CMemBlock;
++            newBlock->initiate(nullptr, nullptr, usedSize, mCurrentGroupId, offset | 0x80);
+                 appendUsedList(newBlock);
+                 return newBlock->getContent();
+             } else {
+                 removeFreeBlock(foundBlock);
+-                newBlock->initiate(nullptr, nullptr, usedSize, mCurrentGroupId, -0x80);
++                new (newBlock) CMemBlock;
++            newBlock->initiate(nullptr, nullptr, usedSize, mCurrentGroupId, -0x80);
+                 appendUsedList(newBlock);
+                 return newBlock->getContent();
+             }
+@@ -338,7 +291,7 @@
+ }
+ 
+ void* JKRExpHeap::allocFromTail(u32 size) {
+-    size = ALIGN_NEXT(size, 4);
++    size = ALIGN_NEXT(size, block_alignment);
+     CMemBlock* foundBlock = nullptr;
+     CMemBlock* freeBlock = nullptr;
+     CMemBlock* usedBlock = nullptr;
+@@ -370,7 +323,7 @@
+ 
+ void JKRExpHeap::do_free(void* ptr) {
+     lock();
+-    if (mStart <= ptr && ptr <= mEnd) {
++    if (valid_content(this, ptr)) {
+         CMemBlock* block = CMemBlock::getHeapBlock(ptr);
+         if (block) {
+             block->free(this);
+@@ -382,7 +335,7 @@
+ void JKRExpHeap::do_freeAll() {
+     lock();
+     JKRHeap::callAllDisposer();
+-    mHeadFreeList = reinterpret_cast< CMemBlock* >(mStart);
++    mHeadFreeList = new (mStart) CMemBlock;
+     mTailFreeList = mHeadFreeList;
+     mHeadFreeList->initiate(nullptr, nullptr, mSize - sizeof(CMemBlock), 0, 0);
+     mHeadUsedList = nullptr;
+@@ -417,24 +370,25 @@
+ }
+ 
+ s32 JKRExpHeap::do_resize(void* ptr, u32 size) {
+-    u32 end;
++    uintptr_t end;
+     CMemBlock* foundBlock;
+ 
+     lock();
++    if (!valid_content(this, ptr) || size > INT32_MAX - block_alignment) { unlock(); return -1; }
+     CMemBlock* block = CMemBlock::getHeapBlock(ptr);
+-    if (block == nullptr || ptr < mStart || mEnd < ptr) {
++    if (block == nullptr) {
+         unlock();
+         return -1;
+     }
+ 
+-    size = ALIGN_NEXT(size, 4);
++    size = size < block_alignment ? block_alignment : ALIGN_NEXT(size, block_alignment);
+     if (size == block->mSize) {
+         unlock();
+         return size;
+     }
+ 
+     if (size > block->mSize) {
+-        end = reinterpret_cast< u32 >(block + 1);
++        end = reinterpret_cast< uintptr_t >(block + 1);
+         end += block->mSize;
+         foundBlock = nullptr;
+         for (CMemBlock* freeBlock = mHeadFreeList; freeBlock; freeBlock = freeBlock->mNext) {
+@@ -477,8 +431,9 @@
+ 
+ s32 JKRExpHeap::do_getSize(void* ptr) {
+     lock();
++    if (!valid_content(this, ptr)) { unlock(); return -1; }
+     CMemBlock* block = CMemBlock::getHeapBlock(ptr);
+-    if (!block || ptr < mStart || mEnd < ptr) {
++    if (!block) {
+         unlock();
+         return -1;
+     }
+@@ -509,7 +464,7 @@
+         }
+     }
+     unlock();
+-    return res;
++    return res ? res->getContent() : nullptr;
+ }
+ 
+ s32 JKRExpHeap::do_getTotalFreeSize() {
+@@ -545,11 +500,11 @@
+ 
+ void JKRExpHeap::appendUsedList(JKRExpHeap::CMemBlock* newBlock) {
+     if (!newBlock) {
+-        JUTException::panic(__FILE__, 1568, "bad appendUsedList\n");
++        galaxy::compat::heap_panic(__FILE__, 1568, "bad appendUsedList\n");
+     }
+ 
+     CMemBlock* block = mTailUsedList;
+-    newBlock->mMagic = 'HM';
++    newBlock->mMagic = 0x484d;
+ 
+     if (block) {
+         block->mNext = newBlock;
+@@ -629,6 +584,7 @@
+         newBlock = reinterpret_cast< CMemBlock* >(reinterpret_cast< u8* >(newBlock) - (block->mFlags & 0x7f));
+         size += (block->mFlags & 0x7f);
+         blockEnd = reinterpret_cast< u8* >(newBlock) + size;
++        new (newBlock) CMemBlock;
+         newBlock->mGroupId = 0;
+         newBlock->mFlags = 0;
+         newBlock->mSize = size;
+@@ -641,14 +597,14 @@
+         return;
+     }
+ 
+-    if (mHeadFreeList >= blockEnd) {
++    if (address(mHeadFreeList) >= address(blockEnd)) {
+         newBlock->initiate(nullptr, nullptr, size, 0, 0);
+         setFreeBlock(newBlock, nullptr, mHeadFreeList);
+         joinTwoBlocks(newBlock);
+         return;
+     }
+ 
+-    if (mTailFreeList <= newBlock) {
++    if (address(mTailFreeList) <= address(newBlock)) {
+         newBlock->initiate(nullptr, nullptr, size, 0, 0);
+         setFreeBlock(newBlock, mTailFreeList, nullptr);
+         joinTwoBlocks(newBlock->mPrev);
+@@ -656,7 +612,7 @@
+     }
+ 
+     for (CMemBlock* freeBlock = mHeadFreeList; freeBlock; freeBlock = freeBlock->mNext) {
+-        if (freeBlock >= newBlock || newBlock >= freeBlock->mNext) {
++        if (address(freeBlock) >= address(newBlock) || address(newBlock) >= address(freeBlock->mNext)) {
+             continue;
+         }
+         newBlock->mNext = freeBlock->mNext;
+@@ -671,15 +627,16 @@
+ }
+ 
+ void JKRExpHeap::joinTwoBlocks(CMemBlock* block) {
+-    u32 endAddr = reinterpret_cast< u32 >(block + 1) + block->mSize;
++    uintptr_t endAddr = reinterpret_cast< uintptr_t >(block + 1) + block->mSize;
+     CMemBlock* next = block->mNext;
+-    u32 nextAddr = reinterpret_cast< u32 >(next) - (next->mFlags & 0x7f);
++    if (!next) return;
++    uintptr_t nextAddr = reinterpret_cast< uintptr_t >(next) - (next->mFlags & 0x7f);
+     if (endAddr > nextAddr) {
+-        JUTWarningConsole_f(":::Heap may be broken. (block = %x)", block);
++        galaxy::compat::heap_report(":::Heap may be broken. (block = %p)", static_cast<void*>(block));
+ 
+         JKRHeap* heap = JKRGetCurrentHeap();
+         heap->dump();
+-        JUTException::panic(__FILE__, 1820, "Bad Block\n");
++        galaxy::compat::heap_panic(__FILE__, 1820, "Bad Block\n");
+     }
+ 
+     if (endAddr == nextAddr) {
+@@ -694,25 +651,25 @@
+     int totalBytes = 0;
+     bool ok = true;
+     for (CMemBlock* block = mHeadUsedList; block; block = block->mNext) {
+-        if (block->mMagic != 'HM') {
++        if (block->mMagic != 0x484d) {
+             ok = false;
+-            JUTWarningConsole_f(":::addr %08x: bad heap signature. (%c%c)\n", block, (block->mMagic >> 8), (block->mMagic & 0xff));
++            galaxy::compat::heap_report(":::addr %p: bad heap signature. (%c%c)\n", static_cast<void*>(block), (block->mMagic >> 8), (block->mMagic & 0xff));
+         }
+ 
+         if (block->mNext) {
+-            if (block->mNext->mMagic != 'HM') {
++            if (block->mNext->mMagic != 0x484d) {
+                 ok = false;
+-                JUTWarningConsole_f(":::addr %08x: bad next pointer (%08x)\nabort\n", block, block->mNext);
++                galaxy::compat::heap_report(":::addr %p: bad next pointer (%p)\nabort\n", static_cast<void*>(block), static_cast<void*>(block->mNext));
+                 break;
+             }
+             if (block->mNext->mPrev != block) {
+                 ok = false;
+-                JUTWarningConsole_f(":::addr %08x: bad previous pointer (%08x)\n", block->mNext, block->mNext->mPrev);
++                galaxy::compat::heap_report(":::addr %p: bad previous pointer (%p)\n", static_cast<void*>(block->mNext), static_cast<void*>(block->mNext->mPrev));
+             }
+         } else {
+             if (mTailUsedList != block) {
+                 ok = false;
+-                JUTWarningConsole_f(":::addr %08x: bad used list(REV) (%08x)\n", block, mTailUsedList);
++                galaxy::compat::heap_report(":::addr %p: bad used list(REV) (%p)\n", static_cast<void*>(block), static_cast<void*>(mTailUsedList));
+             }
+         }
+         totalBytes += sizeof(CMemBlock) + block->mSize + block->getAlignment();
+@@ -723,28 +680,28 @@
+         if (block->mNext) {
+             if (block->mNext->mPrev != block) {
+                 ok = false;
+-                JUTWarningConsole_f(":::addr %08x: bad previous pointer (%08x)\n", block->mNext, block->mNext->mPrev);
+-            }
+-
+-            if (reinterpret_cast< u32 >(block) + block->mSize + sizeof(CMemBlock) > reinterpret_cast< u32 >(block->mNext)) {
++                galaxy::compat::heap_report(":::addr %p: bad previous pointer (%p)\n", static_cast<void*>(block->mNext), static_cast<void*>(block->mNext->mPrev));
++            }
++
++            if (reinterpret_cast< uintptr_t >(block) + block->mSize + sizeof(CMemBlock) > reinterpret_cast< uintptr_t >(block->mNext)) {
+                 ok = false;
+-                JUTWarningConsole_f(":::addr %08x: bad block size (%08x)\n", block, block->mSize);
++                galaxy::compat::heap_report(":::addr %p: bad block size (%08x)\n", static_cast<void*>(block), block->mSize);
+             }
+         } else {
+             if (mTailFreeList != block) {
+                 ok = false;
+-                JUTWarningConsole_f(":::addr %08x: bad used list(REV) (%08x)\n", block, mTailFreeList);
++                galaxy::compat::heap_report(":::addr %p: bad used list(REV) (%p)\n", static_cast<void*>(block), static_cast<void*>(mTailFreeList));
+             }
+         }
+     }
+ 
+     if (totalBytes != mSize) {
+         ok = false;
+-        JUTWarningConsole_f(":::bad total memory block size (%08X, %08X)\n", mSize, totalBytes);
++        galaxy::compat::heap_report(":::bad total memory block size (%08X, %08X)\n", mSize, totalBytes);
+     }
+ 
+     if (!ok) {
+-        JUTWarningConsole(":::there is some error in this heap!\n");
++        galaxy::compat::heap_report(":::there is some error in this heap!\n");
+     }
+ 
+     unlock();
+@@ -758,36 +715,36 @@
+     u32 usedCount = 0;
+     u32 freeCount = 0;
+ 
+-    JUTReportConsole(" attr  address:   size    gid aln   prev_ptr next_ptr\n");
+-    JUTReportConsole("(Used Blocks)\n");
++    galaxy::compat::heap_report(" attr  address:   size    gid aln   prev_ptr next_ptr\n");
++    galaxy::compat::heap_report("(Used Blocks)\n");
+     if (!mHeadUsedList) {
+-        JUTReportConsole(" NONE\n");
++        galaxy::compat::heap_report(" NONE\n");
+     }
+ 
+     for (CMemBlock* block = mHeadUsedList; block; block = block->mNext) {
+-        if (block->mMagic != 'HM') {
+-            JUTReportConsole_f("xxxxx %08x: --------  --- ---  (-------- --------)\nabort\n", block);
++        if (block->mMagic != 0x484d) {
++            galaxy::compat::heap_report("xxxxx %p: --------  --- ---  (-------- --------)\nabort\n", static_cast<void*>(block));
+             break;
+         }
+ 
+-        JUTReportConsole_f("%s %08x: %08x  %3d %3d  (%08x %08x)\n", block->isTempMemBlock() ? " temp" : "alloc", block->getContent(), block->mSize,
+-                           block->mGroupId, block->getAlignment(), block->mPrev, block->mNext);
++        galaxy::compat::heap_report("%s %p: %08x  %3d %3d  (%p %p)\n", block->isTempMemBlock() ? " temp" : "alloc", block->getContent(), block->mSize,
++                           block->mGroupId, block->getAlignment(), static_cast<void*>(block->mPrev), static_cast<void*>(block->mNext));
+         usedBytes += sizeof(CMemBlock) + block->mSize + block->getAlignment();
+         usedCount++;
+     }
+ 
+-    JUTReportConsole("(Free Blocks)\n");
++    galaxy::compat::heap_report("(Free Blocks)\n");
+     if (!mHeadFreeList) {
+-        JUTReportConsole(" NONE\n");
++        galaxy::compat::heap_report(" NONE\n");
+     }
+ 
+     for (CMemBlock* block = mHeadFreeList; block; block = block->mNext) {
+-        JUTReportConsole_f("%s %08x: %08x  %3d %3d  (%08x %08x)\n", " free", block->getContent(), block->mSize, block->mGroupId,
+-                           block->getAlignment(), block->mPrev, block->mNext);
++        galaxy::compat::heap_report("%s %p: %08x  %3d %3d  (%p %p)\n", " free", block->getContent(), block->mSize, block->mGroupId,
++                           block->getAlignment(), static_cast<void*>(block->mPrev), static_cast<void*>(block->mNext));
+         freeCount++;
+     }
+ 
+-    JUTReportConsole_f("%d / %d bytes (%6.2f%%) used (U:%d F:%d)\n", usedBytes, mSize,
++    galaxy::compat::heap_report("%d / %d bytes (%6.2f%%) used (U:%d F:%d)\n", usedBytes, mSize,
+                        (static_cast< f32 >(usedBytes) / static_cast< f32 >(mSize)) * 100.0f, usedCount, freeCount);
+     unlock();
+     return result;
+@@ -799,57 +756,57 @@
+     u32 usedBytes = 0;
+     u32 usedCount = 0;
+     u32 freeCount = 0;
+-    JUTReportConsole(" attr  address:   size    gid aln   prev_ptr next_ptr\n");
+-    JUTReportConsole("(Used Blocks)\n");
++    galaxy::compat::heap_report(" attr  address:   size    gid aln   prev_ptr next_ptr\n");
++    galaxy::compat::heap_report("(Used Blocks)\n");
+ 
+     if (mHeadUsedList == nullptr) {
+-        JUTReportConsole(" NONE\n");
++        galaxy::compat::heap_report(" NONE\n");
+     } else {
+         CMemBlock* previousBlock = nullptr;
+         while (true) {
+-            CMemBlock* block = reinterpret_cast< CMemBlock* >(0xffffffff);
++            CMemBlock* block = reinterpret_cast< CMemBlock* >(UINTPTR_MAX);
+             for (CMemBlock* iterBlock = mHeadUsedList; iterBlock; iterBlock = iterBlock->mNext) {
+-                if (previousBlock < iterBlock && iterBlock < block) {
++                if (address(previousBlock) < address(iterBlock) && address(iterBlock) < address(block)) {
+                     block = iterBlock;
+                 }
+             }
+ 
+-            if (reinterpret_cast< u32 >(block) == 0xffffffff) {
++            if (address(block) == UINTPTR_MAX) {
+                 break;
+             }
+ 
+-            if (block->mMagic != 'HM') {
+-                JUTReportConsole_f("xxxxx %08x: --------  --- ---  (-------- --------)\nabort\n", previousBlock);
++            if (block->mMagic != 0x484d) {
++                galaxy::compat::heap_report("xxxxx %p: --------  --- ---  (-------- --------)\nabort\n", static_cast<void*>(previousBlock));
+                 break;
+             }
+ 
+-            JUTReportConsole_f("%s %08x: %08x  %3d %3d  (%08x %08x)\n", block->isTempMemBlock() ? " temp" : "alloc", block->getContent(),
+-                               block->mSize, block->mGroupId, block->getAlignment(), block->mPrev, block->mNext);
++            galaxy::compat::heap_report("%s %p: %08x  %3d %3d  (%p %p)\n", block->isTempMemBlock() ? " temp" : "alloc", block->getContent(),
++                               block->mSize, block->mGroupId, block->getAlignment(), static_cast<void*>(block->mPrev), static_cast<void*>(block->mNext));
+             usedBytes += sizeof(CMemBlock) + block->mSize + block->getAlignment();
+             usedCount++;
+             previousBlock = block;
+         }
+     }
+ 
+-    JUTReportConsole("(Free Blocks)\n");
++    galaxy::compat::heap_report("(Free Blocks)\n");
+     if (mHeadFreeList == nullptr) {
+-        JUTReportConsole(" NONE\n");
++        galaxy::compat::heap_report(" NONE\n");
+     }
+ 
+     for (CMemBlock* block = mHeadFreeList; block; block = block->mNext) {
+-        JUTReportConsole_f("%s %08x: %08x  %3d %3d  (%08x %08x)\n", " free", block->getContent(), block->mSize, block->mGroupId,
+-                           block->getAlignment(), block->mPrev, block->mNext);
++        galaxy::compat::heap_report("%s %p: %08x  %3d %3d  (%p %p)\n", " free", block->getContent(), block->mSize, block->mGroupId,
++                           block->getAlignment(), static_cast<void*>(block->mPrev), static_cast<void*>(block->mNext));
+         freeCount++;
+     }
+ 
+-    JUTReportConsole_f("%d / %d bytes (%6.2f%%) used (U:%d F:%d)\n", usedBytes, mSize,
++    galaxy::compat::heap_report("%d / %d bytes (%6.2f%%) used (U:%d F:%d)\n", usedBytes, mSize,
+                        (static_cast< f32 >(usedBytes) / static_cast< f32 >(mSize)) * 100.0f, usedCount, freeCount);
+     unlock();
+     return result;
+ }
+ 
+ void JKRExpHeap::CMemBlock::initiate(CMemBlock* prev, CMemBlock* next, u32 size, u8 groupID, u8 align) {
+-    mMagic = 'HM';
++    mMagic = 0x484d;
+     mFlags = align;
+     mGroupId = groupID;
+     mSize = size;
+@@ -861,24 +818,22 @@
+     CMemBlock* block = nullptr;
+     mGroupId = group_1;
+     mFlags = align_1;
+-
+-    if (mSize >= size + sizeof(CMemBlock)) {
+-        block = reinterpret_cast< CMemBlock* >(reinterpret_cast< u32 >(this) + size);
+-        block[1].mGroupId = group_2;
+-        block[1].mFlags = align_2;
+-        block[1].mSize = mSize - (size + sizeof(CMemBlock));
++    if (size <= mSize && mSize - size >= sizeof(CMemBlock)) {
++        const u32 remainder = mSize - size - sizeof(CMemBlock);
++        block = new (static_cast<u8*>(getContent()) + size) CMemBlock;
++        block->mGroupId = group_2;
++        block->mFlags = align_2;
++        block->mSize = remainder;
+         mSize = size;
+-        block++;
+-    }
+-
++    }
+     return block;
+ }
+ 
+ JKRExpHeap::CMemBlock* JKRExpHeap::CMemBlock::allocBack(u32 size, u8 group_1, u8 align_1, u8 group_2, u8 align_2) {
+     CMemBlock* block = nullptr;
+ 
+-    if (mSize >= size + sizeof(CMemBlock)) {
+-        block = reinterpret_cast< CMemBlock* >(reinterpret_cast< u32 >(this) + mSize - size);
++    if (size <= mSize && mSize - size >= sizeof(CMemBlock)) {
++        block = new (reinterpret_cast<u8*>(this) + mSize - size) CMemBlock;
+         block->mGroupId = group_2;
+         block->mFlags = align_2 | 0x80;
+         block->mSize = size;
+@@ -895,9 +850,9 @@
+ 
+ JKRExpHeap::CMemBlock* JKRExpHeap::CMemBlock::getHeapBlock(void* ptr) {
+     if (ptr != nullptr) {
+-        CMemBlock* block = static_cast< CMemBlock* >(ptr) - 1;
+-
+-        if (block->mMagic == 'HM') {
++        CMemBlock* block = reinterpret_cast<CMemBlock*>(address(ptr) - sizeof(CMemBlock));
++
++        if (block->mMagic == 0x484d) {
+             return block;
+         }
+     }
+@@ -905,19 +860,8 @@
+     return nullptr;
+ }
+ 
+-static void dumpDebugInfo() {
+-    JUTReportConsole("+---------------JKRExpHeap\n");
+-    JUTReportConsole("|         Align Group  size    ( prev , next )\n");
+-    JUTReportConsole("| ---- FreeFirst\n");
+-    JUTReportConsole("| %08x  ");
+-    JUTReportConsole("%2x  %3d  %6x  (%08x %08x)\n");
+-    JUTReportConsole("| ---- FreeLast\n");
+-    JUTReportConsole("| ---- UsedFirst\n");
+-    JUTReportConsole("| ---- UsedLast\n");
+-    JUTReportConsole("+---------------End\n");
+-}
+-
+ void JKRExpHeap::state_register(JKRHeap::TState* p, u32 id) const {
++    lock();
+     setState_u32ID_(p, id);
+     if (id <= 0xff) {
+         setState_uUsedSize_(p, getUsedSize(id));
+@@ -929,13 +873,14 @@
+     for (CMemBlock* block = mHeadUsedList; block; block = block->mNext) {
+         if (id <= 0xff) {
+             if (block->mGroupId == id) {
+-                checkCode += reinterpret_cast< u32 >(block) * 3;
++                checkCode += static_cast<u32>(address(block) ^ (address(block) >> 32)) * 3;
+             }
+         } else {
+-            checkCode += reinterpret_cast< u32 >(block) * 3;
++            checkCode += static_cast<u32>(address(block) ^ (address(block) >> 32)) * 3;
+         }
+     }
+     setState_u32CheckCode_(p, checkCode);
++    unlock();
+ }
+ 
+ bool JKRExpHeap::state_compare(JKRHeap::TState const& r1, JKRHeap::TState const& r2) const {
+@@ -952,9 +897,65 @@
+ }
+ 
+ u8 JKRExpHeap::do_getCurrentGroupId() {
+-    return mCurrentGroupId;
++    lock();
++    const u8 group = mCurrentGroupId;
++    unlock();
++    return group;
+ }
+ 
+ u32 JKRExpHeap::getHeapType() {
+     return 'EXPH';
+ }
++
++s32 JKRExpHeap::adjustSize() {
++    CMemBlock* pNext;
++    JKRHeap* pParent = getParent();
++    if (pParent == nullptr || mIsExternal) {
++        return -1;
++    }
++
++    lock();
++    u8* pEnd = mStart;
++    for (CMemBlock* pBlock = mHeadUsedList; pBlock != nullptr; pBlock = pBlock->mNext) {
++        u8* pBlockEnd = reinterpret_cast< u8* >(pBlock + 1) + pBlock->mSize;
++        if (pBlockEnd > pEnd) {
++            pEnd = pBlockEnd;
++        }
++    }
++
++    if (pEnd == mEnd) {
++        unlock();
++        return -1;
++    }
++
++    if (pParent->getHeapType() != 'EXPH') {
++        unlock();
++        return -1;
++    }
++
++    for (CMemBlock* pBlock = mHeadFreeList; pBlock != nullptr; pBlock = pNext) {
++        pNext = pBlock->mNext;
++        if (reinterpret_cast< u8* >(pBlock) >= pEnd) {
++            if (pNext != nullptr) {
++                pNext = pNext->mNext;
++            }
++
++            removeFreeBlock(pBlock);
++        }
++    }
++
++    if (mHeadFreeList == nullptr) {
++        CMemBlock* pBlock = new (pEnd) CMemBlock;
++        pBlock->initiate(nullptr, nullptr, 0, 0, 0);
++        mHeadFreeList = pBlock;
++        mTailFreeList = pBlock;
++        pEnd += sizeof(CMemBlock);
++    }
++
++    u32 size = pEnd - reinterpret_cast< u8* >(this);
++    pParent->resize(this, size);
++    mEnd = pEnd;
++    mSize = pEnd - mStart;
++    unlock();
++    return size;
++}
+diff --git a/src/JSystem/JKernel/JKRHeap.cpp b/src/JSystem/JKernel/JKRHeap.cpp
+--- a/src/JSystem/JKernel/JKRHeap.cpp
++++ b/src/JSystem/JKernel/JKRHeap.cpp
+@@ -1,9 +1,9 @@
+ #include "JSystem/JKernel/JKRHeap.hpp"
+-#include "JSystem/JUtility/JUTException.hpp"
+-#include <revolution/os/OSBootInfo.h>
++#include "compat/native_heap.hpp"
++#include <cstring>
+ 
+ JKRHeap* JKRHeap::sSystemHeap;
+-JKRHeap* JKRHeap::sCurrentHeap;
++thread_local JKRHeap* JKRHeap::sCurrentHeap;
+ JKRHeap* JKRHeap::sRootHeap;
+ JKRErrorHandler JKRHeap::mErrorHandler;
+ 
+@@ -51,45 +51,17 @@
+ }
+ 
+ JKRHeap::~JKRHeap() {
+-    mChildTree.getParent()->removeChild(&mChildTree);
+-    JSUTree< JKRHeap >* nextRootHeap = sRootHeap->mChildTree.getFirstChild();
+-
+-    if (sCurrentHeap == this)
+-        sCurrentHeap = !nextRootHeap ? sRootHeap : nextRootHeap->getObject();
+-
+-    if (sSystemHeap == this)
+-        sSystemHeap = !nextRootHeap ? sRootHeap : nextRootHeap->getObject();
+-}
+-
+-bool JKRHeap::initArena(char** memory, u32* size, int maxHeaps) {
+-    void *ramStart, *ramEnd, *arenaStart;
+-
+-    void* arenaLo = OSGetArenaLo();
+-    void* arenaHi = OSGetArenaHi();
+-
+-    OSReport("original arenaLo = %p arenaHi = %p\n", arenaLo, arenaHi);
+-
+-    if (arenaLo == arenaHi) {
+-        return false;
+-    }
+-
+-    arenaStart = OSInitAlloc(arenaLo, arenaHi, maxHeaps);
+-    OSBootInfo* code = (OSBootInfo*)OSPhysicalToCached(0);
+-    ramStart = (void*)(((u32)arenaStart + 31) & 0xFFFFFFE0);
+-    ramEnd = (void*)((u32)arenaHi & 0xFFFFFFE0);
+-
+-    JKRHeap::mCodeStart = code;
+-    JKRHeap::mCodeEnd = ramStart;
+-    JKRHeap::mUserRamStart = ramStart;
+-    JKRHeap::mUserRamEnd = ramEnd;
+-    JKRHeap::mMemorySize = code->memorySize;
+-
+-    OSSetArenaLo(ramEnd);
+-    OSSetArenaHi(ramEnd);
+-
+-    *memory = (char*)ramStart;
+-    *size = (u32)ramEnd - (u32)ramStart;
+-    return true;
++    JKRHeap* parent = getParent();
++    if (parent) parent->mChildTree.removeChild(&mChildTree);
++    if (sCurrentHeap == this) sCurrentHeap = parent;
++    if (sSystemHeap == this) sSystemHeap = parent;
++    if (sRootHeap == this) sRootHeap = nullptr;
++    if (sGameHeap == this) sGameHeap = nullptr;
++    OSDestroyMutex(&mMutex);
++}
++
++bool JKRHeap::initArena(char** memory, u32* size, int) {
++    return galaxy::compat::take_heap_arena(memory, size);
+ }
+ 
+ JKRHeap* JKRHeap::becomeSystemHeap() {
+@@ -141,9 +113,12 @@
+ }
+ 
+ void JKRHeap::callAllDisposer() {
++    lock();
++    while (auto* child = mChildTree.getFirstChild()) child->getObject()->destroy();
+     while (mDisposerList.mHead != nullptr) {
+         reinterpret_cast< JKRDisposer* >(mDisposerList.mHead->mData)->~JKRDisposer();
+     }
++    unlock();
+ }
+ 
+ void JKRHeap::freeAll() {
+@@ -177,15 +152,11 @@
+         return nullptr;
+     }
+ 
+-    if ((void*)root->mStart <= pData && pData < (void*)root->mEnd) {
+-        return root->find(pData);
+-    }
+-
+     return root->findAllHeap(pData);
+ }
+ 
+ JKRHeap* JKRHeap::find(void* pData) const {
+-    if (mStart <= pData && pData < mEnd) {
++    if (reinterpret_cast<uintptr_t>(mStart) <= reinterpret_cast<uintptr_t>(pData) && reinterpret_cast<uintptr_t>(pData) < reinterpret_cast<uintptr_t>(mEnd)) {
+         const JSUTree< JKRHeap >& tree = mChildTree;
+ 
+         if (tree.getNumChildren() != 0) {
+@@ -215,49 +186,43 @@
+         }
+     }
+ 
+-    if (mStart <= ptr && ptr < mEnd) {
++    if (reinterpret_cast<uintptr_t>(mStart) <= reinterpret_cast<uintptr_t>(ptr) && reinterpret_cast<uintptr_t>(ptr) < reinterpret_cast<uintptr_t>(mEnd)) {
+         return const_cast< JKRHeap* >(this);
+     }
+ 
+     return nullptr;
+ }
+ 
+-void JKRHeap::dispose_subroutine(u32 start, u32 end) {
+-    JSUListIterator< JKRDisposer > it(mDisposerList.getFirst());
+-    JSUListIterator< JKRDisposer > last_it;
+-
+-    JSULink< JKRDisposer >* link;
+-    while ((link = it.mLink) != nullptr) {
+-        JKRDisposer* disp = link->getObject();
+-
+-        if (reinterpret_cast< void* >(start) <= disp && disp < reinterpret_cast< void* >(end)) {
+-            disp->~JKRDisposer();
+-
+-            if (last_it == nullptr) {
+-                it = mDisposerList.getFirst();
+-            } else {
+-                it = last_it;
+-                it++;
+-            }
+-        } else {
+-            last_it = it;
+-            it++;
+-        }
+-    }
++void JKRHeap::dispose_subroutine(uintptr_t start, uintptr_t end) {
++    lock();
++    for (;;) {
++        JKRDisposer* found = nullptr;
++        for (auto* link = mDisposerList.getFirst(); link; link = link->getNext()) {
++            auto* disposer = link->getObject();
++            const uintptr_t address = reinterpret_cast<uintptr_t>(disposer);
++            if (start <= address && address < end) { found = disposer; break; }
++        }
++        if (!found) break;
++        found->~JKRDisposer();
++    }
++    unlock();
+ }
+ 
+ bool JKRHeap::dispose(void* ptr, u32 size) {
+-    u32 begin = (u32)ptr;
+-    u32 end = (u32)ptr + size;
++    uintptr_t begin = reinterpret_cast<uintptr_t>(ptr);
++    if (size > UINTPTR_MAX - begin) return false;
++    uintptr_t end = begin + size;
+     dispose_subroutine(begin, end);
+     return false;
+ }
+ 
+ void JKRHeap::dispose(void* begin, void* end) {
+-    dispose_subroutine((u32)begin, (u32)end);
++    dispose_subroutine(reinterpret_cast<uintptr_t>(begin), reinterpret_cast<uintptr_t>(end));
+ }
+ 
+ void JKRHeap::dispose() {
++    lock();
++    while (auto* child = mChildTree.getFirstChild()) child->getObject()->destroy();
+     const JSUList< JKRDisposer >& list = mDisposerList;
+     JSUListIterator< JKRDisposer > iterator;
+ 
+@@ -265,23 +230,15 @@
+         iterator = list.getFirst();
+         iterator->~JKRDisposer();
+     }
++    unlock();
+ }
+ 
+ void JKRHeap::copyMemory(void* pDst, void* pSrc, u32 size) {
+-    u32 count = (size + 3) / 4;
+-    u32* dst_32 = (u32*)pDst;
+-    u32* src_32 = (u32*)pSrc;
+-
+-    while (count > 0) {
+-        *dst_32 = *src_32;
+-        dst_32++;
+-        src_32++;
+-        count--;
+-    }
++    std::memmove(pDst, pSrc, size);
+ }
+ 
+ void JKRDefaultMemoryErrorRoutine(void* pHeap, u32 size, int alignment) {
+-    JUTException::panic(__FILE__, 0x355, "abort\n");
++    galaxy::compat::heap_panic(__FILE__, 0x355, "out of heap memory");
+ }
+ 
+ JKRErrorHandler JKRHeap::setErrorHandler(JKRErrorHandler errorHandler) {
+@@ -295,38 +252,6 @@
+     return prev;
+ }
+ 
+-void* operator new(u32 size) {
+-    return JKRHeap::alloc(size, 4, nullptr);
+-}
+-
+-void* operator new(u32 size, int align) {
+-    return JKRHeap::alloc(size, align, nullptr);
+-}
+-
+-void* operator new(u32 size, JKRHeap* pHeap, int align) {
+-    return JKRHeap::alloc(size, align, pHeap);
+-}
+-
+-void* operator new[](u32 size) {
+-    return JKRHeap::alloc(size, 4, nullptr);
+-}
+-
+-void* operator new[](u32 size, int align) {
+-    return JKRHeap::alloc(size, align, nullptr);
+-}
+-
+-void* operator new[](u32 size, JKRHeap* pHeap, int align) {
+-    return JKRHeap::alloc(size, align, pHeap);
+-}
+-
+-void operator delete(void* pData) {
+-    JKRHeap::free(pData, nullptr);
+-}
+-
+-void operator delete[](void* pData) {
+-    JKRHeap::free(pData, nullptr);
+-}
+-
+ void JKRHeap::state_register(TState*, u32) const {
+     return;
+ }
+@@ -358,3 +283,14 @@
+ bool JKRHeap::dump_sort() {
+     return true;
+ }
++
++u32 JKRHeap::getMaxAllocatableSize(int alignment) {
++    if (alignment <= 0 || (alignment & (alignment - 1))) return 0;
++    lock();
++    const uintptr_t address = reinterpret_cast<uintptr_t>(getMaxFreeBlock());
++    const u32 size = getFreeSize();
++    const uintptr_t padding = (-address) & (static_cast<uintptr_t>(alignment) - 1);
++    const u32 result = padding <= size ? static_cast<u32>((size - padding) & ~(static_cast<uintptr_t>(alignment) - 1)) : 0;
++    unlock();
++    return result;
++}

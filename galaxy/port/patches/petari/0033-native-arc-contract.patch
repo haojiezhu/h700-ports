@@ -1,0 +1,148 @@
+diff --git a/libs/RVL_SDK/include/revolution/arc.h b/libs/RVL_SDK/include/revolution/arc.h
+--- a/libs/RVL_SDK/include/revolution/arc.h
++++ b/libs/RVL_SDK/include/revolution/arc.h
+@@ -23,6 +23,10 @@
+     /* 0x10 */ char* FSTStringStart;
+     /* 0x14 */ u32 FSTLength;
+     /* 0x18 */ u32 currDir;
++    u32 archiveSize;
++    u32 fstOffset;
++    u32 fileOffset;
++    u32 nativeTag;
+ } ARCHandle;
+ 
+ typedef struct {
+@@ -46,6 +50,8 @@
+ } ARCDirEntry;
+ 
+ BOOL ARCInitHandle(void*, ARCHandle*);
++BOOL ARCInitHandleBounded(void*, u32, ARCHandle*);
++BOOL ARCOpen(ARCHandle*, const char*, ARCFileInfo*);
+ BOOL ARCFastOpen(ARCHandle*, s32, ARCFileInfo*);
+ s32 ARCConvertPathToEntrynum(ARCHandle*, const char*);
+ void* ARCGetStartAddrInMem(ARCFileInfo*);
+diff --git a/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h b/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h
+--- a/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h
++++ b/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h
+@@ -40,6 +40,7 @@
+             virtual ut::Font* GetFont(const char *);
+ 
+             bool Attach(void *, const char *);
++            bool Attach(void *, u32, const char *);
+ 
+             ARCHandle mArcHandle;
+             void* mArcBuf;
+diff --git a/src/nw4r/lyt/lyt_arcResourceAccessor.cpp b/src/nw4r/lyt/lyt_arcResourceAccessor.cpp
+--- a/src/nw4r/lyt/lyt_arcResourceAccessor.cpp
++++ b/src/nw4r/lyt/lyt_arcResourceAccessor.cpp
+@@ -1,24 +1,33 @@
+ #include "nw4r/lyt/arcResourceAccessor.h"
+ #include <cstdio>
+-#include <extras.h>
++#include <cstring>
++#include "compat/native_archive.hpp"
+ #include <revolution/arc.h>
+ 
+ namespace {
++    bool SameName(const char* a, const char* b) {
++        while (*a && *b) {
++            const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
++            if (lower(*a++) != lower(*b++)) return false;
++        }
++        return *a == *b;
++    }
++
+     s32 FindNameResource(ARCHandle* pHandle, const char* pResName) {
+         s32 entryNum = -1;
+-        ARCDir dir;
+-        ARCOpenDir(pHandle, ".", &dir);
++        ARCDir dir{};
++        if (!ARCOpenDir(pHandle, ".", &dir)) return -1;
+         ARCDirEntry dirEntry;
+         while (ARCReadDir(&dir, &dirEntry)) {
+             if (dirEntry.isDir) {
+-                ARCChangeDir(pHandle, dirEntry.name);
++                if (!ARCChangeDir(pHandle, dirEntry.name)) continue;
+                 entryNum = FindNameResource(pHandle, pResName);
+                 ARCChangeDir(pHandle, "..");
+                 if (entryNum != -1) {
+                     break;
+                 }
+             } else {
+-                if (0 == stricmp(pResName, dirEntry.name)) {
++                if (SameName(pResName, dirEntry.name)) {
+                     entryNum = dirEntry.entryNum;
+                     break;
+                 }
+@@ -30,6 +39,13 @@
+     }
+ 
+     void* GetResourceSub(ARCHandle* pHandle, const char* pRoot, nw4r::lyt::ResType resType, const char* pName, u32* pSize) {
++        if (pSize) *pSize = 0;
++        if (!pName || strnlen(pName, 4097) > 4096) return nullptr;
++        struct RestoreDirectory {
++            ARCHandle* handle;
++            u32 current;
++            ~RestoreDirectory() { handle->currDir = current; }
++        } restore{pHandle, pHandle->currDir};
+         s32 entryNum = -1;
+         if (-1 != ARCConvertPathToEntrynum(pHandle, pRoot)) {
+             if (ARCChangeDir(pHandle, pRoot)) {
+@@ -56,8 +72,8 @@
+         }
+ 
+         if (entryNum != -1) {
+-            ARCFileInfo fileInfo;
+-            ARCFastOpen(pHandle, entryNum, &fileInfo);
++            ARCFileInfo fileInfo{};
++            if (!ARCFastOpen(pHandle, entryNum, &fileInfo)) return nullptr;
+             void* res = ARCGetStartAddrInMem(&fileInfo);
+             if (pSize) {
+                 *pSize = ARCGetLength(&fileInfo);
+@@ -84,22 +100,30 @@
+             }
+         };  // namespace detail
+ 
+-        ArcResourceAccessor::ArcResourceAccessor() : mArcBuf(nullptr) {
++        ArcResourceAccessor::ArcResourceAccessor() : mArcHandle{}, mArcBuf(nullptr), mResRootDir{} {
+         }
+ 
+         bool ArcResourceAccessor::Attach(void* pArchive, const char* pRoot) {
+-            BOOL succcess = ARCInitHandle(pArchive, &mArcHandle);
+-            if (!succcess) {
+-                return false;
+-            }
++            return Attach(pArchive, galaxy::compat::resolve_native_resource_size(pArchive), pRoot);
++        }
+ 
++        bool ArcResourceAccessor::Attach(void* pArchive, u32 size, const char* pRoot) {
++            mArcBuf = nullptr;
++            mArcHandle = {};
++            mResRootDir[0] = 0;
++            if (!pRoot || strnlen(pRoot, sizeof(mResRootDir)) >= sizeof(mResRootDir)) return false;
++            ARCHandle handle{};
++            if (!ARCInitHandleBounded(pArchive, size, &handle) || !ARCChangeDir(&handle, pRoot)) return false;
++            handle.currDir = 0;
++            mArcHandle = handle;
+             mArcBuf = pArchive;
+-            strncpy(mResRootDir, pRoot, 127);
+-            mResRootDir[127] = '\0';
++            strcpy(mResRootDir, pRoot);
+             return true;
+         }
+ 
+         void* ArcResourceAccessor::GetResource(ResType type, const char* pName, u32* pSize) {
++            if (pSize) *pSize = 0;
++            if (!mArcBuf) return nullptr;
+             return GetResourceSub(&mArcHandle, mResRootDir, type, pName, pSize);
+         }
+ 
+@@ -108,6 +132,8 @@
+         }
+ 
+         ArcResourceAccessor::~ArcResourceAccessor() {
++            mArcBuf = nullptr;
++            mArcHandle = {};
+         }
+     };  // namespace lyt
+ };  // namespace nw4r

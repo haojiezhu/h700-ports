@@ -1,0 +1,120 @@
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
+--- a/src/Game/Screen/PauseMenu.cpp
++++ b/src/Game/Screen/PauseMenu.cpp
+@@ -55,16 +55,58 @@ namespace {
+             u"Ramasse les \u00c9clats beaucoup plus loin",
+             u"Ramasse tous les \u00c9clats d'\u00c9toile \u00e0 l'\u00e9cran",
+         },
++        {
++            u"Zeige auf Sternenstaub, um ihn zu sammeln",
++            u"Sammelt Sternenstaub nahe am Zeiger",
++            u"Sammelt Sternenstaub weiter entfernt",
++            u"Sammelt Sternenstaub viel weiter entfernt",
++            u"Sammelt allen Sternenstaub im Bild",
++        },
++        {
++            u"Punta le Astroschegge per raccoglierle",
++            u"Raccoglie Astroschegge vicino al puntatore",
++            u"Raccoglie Astroschegge pi\u00f9 lontano",
++            u"Raccoglie Astroschegge molto pi\u00f9 lontano",
++            u"Raccoglie tutte le Astroschegge a schermo",
++        },
++        {
++            u"Wijs Sterrenstukjes aan om ze te pakken",
++            u"Pakt Sterrenstukjes dicht bij de aanwijzer",
++            u"Pakt Sterrenstukjes verder weg",
++            u"Pakt Sterrenstukjes veel verder weg",
++            u"Pakt alle Sterrenstukjes op het scherm",
++        },
++        {
++            u"Pointe les Fragments pour les ramasser",
++            u"Ramasse les Fragments d'\u00c9toile pr\u00e8s du curseur",
++            u"Ramasse les Fragments d'\u00c9toile plus loin",
++            u"Ramasse les Fragments beaucoup plus loin",
++            u"Ramasse tous les Fragments \u00e0 l'\u00e9cran",
++        },
++    };
++    const PetariChar16* cOptionTitles[] = {
++        u"Star Bit Reach", u"Alcance de Trozos", u"Port\u00e9e des \u00c9clats", u"Sternenstaub-Reichweite",
++        u"Portata Astroschegge", u"Bereik Sterrenstukjes", u"Port\u00e9e des Fragments",
++    };
++    const PetariChar16* cOptionOpenTexts[] = {u"Options", u"Opciones", u"Options", u"Optionen", u"Opzioni", u"Opties"};
++    const PetariChar16* cOptionBackTexts[] = {u"Back", u"Volver", u"Retour", u"Zur\u00fcck", u"Indietro", u"Terug"};
++    const PetariChar16* cOptionLanguageTexts[] = {
++        u"Language: English", u"Idioma: Espa\u00f1ol", u"Langue : Fran\u00e7ais",
++        u"Sprache: Deutsch", u"Lingua: Italiano", u"Taal: Nederlands",
+     };
+-    const PetariChar16* cOptionTitles[] = {u"Star Bit Reach", u"Alcance de Trozos", u"Port\u00e9e des \u00c9clats"};
+-    const PetariChar16* cOptionOpenTexts[] = {u"Options", u"Opciones", u"Options"};
+-    const PetariChar16* cOptionBackTexts[] = {u"Back", u"Volver", u"Retour"};
+-    const PetariChar16* cOptionLanguageTexts[] = {u"Language: English", u"Idioma: Espa\u00f1ol", u"Langue : Fran\u00e7ais"};
+     const PetariChar16* cOptionRestartTexts[] = {
+         u"Restart the game to apply",
+         u"Reinicia el juego para aplicar",
+         u"Red\u00e9marre le jeu pour appliquer",
++        u"Spiel neu starten zum \u00dcbernehmen",
++        u"Riavvia il gioco per applicare",
++        u"Start het spel opnieuw om toe te passen",
+     };
++    // The Star Bit's French name differs between the USA and PAL discs.
++    s32 getOptionTermRow() {
++        galaxy::platform::Language language = galaxy::platform::language();
++        return language == galaxy::platform::Language::french && galaxy::platform::european_disc() ? 6 : static_cast< s32 >(language);
++    }
+     const f32 cOptionStarPointRadius = 24.0f;
+     const u8 cOptionStarOffAlpha = 70;
+ };  // namespace
+@@ -541,7 +583,7 @@ void PauseMenuOptions::init(const JMapInfoIter& rIter) {
+     MR::hidePaneRecursive(this, "ShaStarF");
+     MR::hidePaneRecursive(this, "ShaStarG");
+     s32 language = static_cast< s32 >(galaxy::platform::language());
+-    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", cOptionTitles[language]);
++    MR::setTextBoxMessageRecursive(this, "ShaStageTitle", cOptionTitles[getOptionTermRow()]);
+ 
+     mOpenButton = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
+     mOpenButton->_22 = false;
+@@ -596,7 +638,7 @@ void PauseMenuOptions::updateLevel() {
+         MR::setPaneAlpha(this, cOptionStarPicNames[i], i < mLevel ? 255 : cOptionStarOffAlpha);
+     }
+ 
+-    MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionLevelTexts[static_cast< s32 >(galaxy::platform::language())][mLevel - 1]);
++    MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionLevelTexts[getOptionTermRow()][mLevel - 1]);
+ }
+ 
+ void PauseMenuOptions::updateLanguage() {
+@@ -644,11 +686,11 @@ void PauseMenuOptions::exeSelecting() {
+         }
+ 
+         if (mOpenButton->isDecidedWait()) {
+-            s32 next = (static_cast< s32 >(galaxy::platform::next_language()) + 1) % galaxy::platform::language_count;
+-            galaxy::platform::set_next_language(static_cast< galaxy::platform::Language >(next));
++            galaxy::platform::Language next = galaxy::platform::language_after(galaxy::platform::next_language());
++            galaxy::platform::set_next_language(next);
+             mOpenButton->forceToWait();
+             updateLanguage();
+-            MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionRestartTexts[next]);
++            MR::setTextBoxMessageRecursive(this, "ScenarioTitle", cOptionRestartTexts[static_cast< s32 >(next)]);
+         }
+ 
+         return;
+diff --git a/src/Game/System/Language.cpp b/src/Game/System/Language.cpp
+--- a/src/Game/System/Language.cpp
++++ b/src/Game/System/Language.cpp
+@@ -5,6 +5,7 @@
+ #include "Game/Util/StringUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
+ #include <revolution/sc.h>
++#include "platform/native_system.hpp"
+ 
+ #if (VERSION == RMGJ01)
+ #define SCLanguage2GameLanguageTableIndex 0
+@@ -141,7 +142,8 @@ u32 MR::getDecidedLanguageFromIPL() {
+         }
+     }
+ 
+-    return ::cSCLanguage2GameLanguageTable[SCLanguage2GameLanguageTableIndex][i];
++    // One build plays both discs, and the game's language folders differ between them.
++    return ::cSCLanguage2GameLanguageTable[galaxy::platform::european_disc() ? 2 : SCLanguage2GameLanguageTableIndex][i];
+ }
+ 
+ u32 MR::getLanguage() {

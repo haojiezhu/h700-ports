@@ -1,0 +1,153 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JASChannel.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASChannel.hpp
+@@ -71,13 +71,11 @@
+         /* 0x8 */ f32 mChannel;
+     };
+ 
+-    union MixConfig {
++    struct MixConfig {
+         u16 whole;
+-        struct {
+-            u8 upper : 8;
+-            u8 lower0 : 4;
+-            u8 lower1 : 4;
+-        };
++        u8 upper() const { return whole >> 8; }
++        u8 lower0() const { return (whole >> 4) & 15; }
++        u8 lower1() const { return whole & 15; }
+     };
+ 
+     JASChannel(Callback, void*);
+--- a/src/JSystem/JAudio2/JASChannel.cpp
++++ b/src/JSystem/JAudio2/JASChannel.cpp
+@@ -230,21 +230,15 @@
+     }
+ 
+     for (u8 i = 0; i < 6; i++) {
+-        MixConfig mix_config = mMixConfig[i];
++        u8 route = mMixConfig[i].upper();
+         u32 output_mode = JASDriver::getOutputMode();
+         if (output_mode == 0) {
+-            switch (mix_config.upper) {
+-            case 8:
+-                mix_config.upper = 11;
+-                break;
+-            case 9:
+-                mix_config.upper = 2;
+-                break;
+-            }
+-        } else if (output_mode == 1 && mix_config.upper == 8) {
+-            mix_config.upper = 11;
++            if (route == 8) route = 11;
++            else if (route == 9) route = 2;
++        } else if (output_mode == 1 && route == 8) {
++            route = 11;
+         }
+-        i_channel->setBusConnect(i, mix_config.upper);
++        i_channel->setBusConnect(i, route);
+     }
+ 
+     JASOscillator::EffectParams effect_params;
+@@ -256,7 +250,7 @@
+     }
+     mVibrate.resetCounter();
+     mTremolo.resetCounter();
+-    u16 mixer_volume[6];
++    u16 mixer_volume[6] = {};
+     updateEffectorParam(i_channel, mixer_volume, effect_params);
+     for (u8 i = 0; i < 6; i++) {
+         i_channel->setMixerInitVolume(i, mixer_volume[i]);
+@@ -327,7 +321,7 @@
+         }
+     }
+ 
+-    u16 mixer_volume[6];
++    u16 mixer_volume[6] = {};
+     updateEffectorParam(i_channel, mixer_volume, effect_params);
+     for (u8 i = 0; i < 6; i++) {
+         i_channel->setMixerVolume(i, mixer_volume[i]);
+@@ -364,13 +358,13 @@
+     for (u32 i = 0; i < 6; i++) {
+         f32 volume = i_volume;
+         MixConfig config = mMixConfig[i];
+-        if (config.upper == 0) {
++        if (config.upper() == 0) {
+             i_volumeOut[i] = 0;
+         } else {
+             f32 scale;
+ 
+-            if (config.lower0 != 0) {
+-                switch (config.lower0) {
++            if (config.lower0() != 0) {
++                switch (config.lower0()) {
+                 case 1:
+                     scale = i_pan;
+                     break;
+@@ -391,7 +385,7 @@
+                     break;
+                 }
+ 
+-                switch (config.lower0) {
++                switch (config.lower0()) {
+                 case 2:
+                 case 6:
+                     volume *= scale;
+@@ -406,8 +400,8 @@
+                 }
+             }
+ 
+-            if (config.lower1 != 0) {
+-                switch (config.lower1) {
++            if (config.lower1() != 0) {
++                switch (config.lower1()) {
+                 case 1:
+                     scale = i_pan;
+                     break;
+@@ -428,7 +422,7 @@
+                     break;
+                 }
+ 
+-                switch (config.lower1) {
++                switch (config.lower1()) {
+                 case 3:
+                 case 7:
+                     volume *= JMASinRadian((scale * 0.34776f + 0.32612f) * JGeometry::TUtil< f32 >::PI() * 0.5f);
+--- a/src/JSystem/JAudio2/JASDSPInterface.cpp
++++ b/src/JSystem/JAudio2/JASDSPInterface.cpp
+@@ -1,4 +1,5 @@
+ #include "platform/native_dsp.hpp"
++#include <stdexcept>
+ #include "JSystem/JAudio2/JASDSPInterface.hpp"
+ #include "JSystem/JAudio2/JASCalc.hpp"
+ #include "JSystem/JAudio2/JASCriticalSection.hpp"
+@@ -271,6 +272,7 @@
+ }
+ 
+ void JASDsp::TChannel::setMixerInitVolume(u8 param_0, s16 param_1) {
++    if (param_0 >= 6) throw std::invalid_argument("native JAS mixer index out of range");
+     u16* tmp = _10[param_0];
+     tmp[2] = param_1;
+     tmp[1] = param_1;
+@@ -278,6 +280,7 @@
+ }
+ 
+ void JASDsp::TChannel::setMixerVolume(u8 param_0, s16 param_1) {
++    if (param_0 >= 6) throw std::invalid_argument("native JAS mixer index out of range");
+     u16* tmp;
+     if (mForcedStop == 0) {
+         tmp = _10[param_0];
+@@ -335,6 +338,14 @@
+ }
+ 
+ void JASDsp::TChannel::setBusConnect(u8 param_0, u8 param_1) {
++    if (param_0 >= 6) throw std::invalid_argument("native JAS mixer index out of range");
++    // Dolby mode marks bus 0 with route 0xFF. The console reads past the table; a positional
++    // voice never reads its sends.
++    if (param_1 == 0xFF && _58) {
++        _10[param_0][0] = 0;
++        return;
++    }
++    if (param_1 >= 12) throw std::invalid_argument("native JAS bus route out of range");
+     u16* tmp = _10[param_0];
+     static u16 const connect_table[12] = {
+         0x0000, 0x0D00, 0x0D60, 0x0DC0, 0x0E20, 0x0E80, 0x0EE0, 0x0CA0, 0x0F40, 0x0FA0, 0x0B00, 0x09A0,

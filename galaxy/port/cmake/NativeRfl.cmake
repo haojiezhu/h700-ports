@@ -1,0 +1,28 @@
+file(GLOB petari_rfl_sources CONFIGURE_DEPENDS "${PETARI_SOURCE_DIR}/src/RVLFaceLib/*.c")
+add_library(petari_native_rfl STATIC ${petari_rfl_sources}
+    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_rfl_wire.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_rfl_storage.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_rfl_resources.cpp")
+target_link_libraries(petari_native_rfl PUBLIC petari_native_exp_heap petari_native_system
+    petari_native_alarm petari_native_heap galaxy_assets galaxy_native_gx_sdk)
+target_compile_options(petari_native_rfl PRIVATE -ffunction-sections -fdata-sections -Werror=pointer-to-int-cast -Werror=int-to-pointer-cast)
+set_property(TARGET petari_native_rfl PROPERTY C_STANDARD 11)
+if(BUILD_TESTING)
+    add_executable(petari_native_rfl_storage_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_rfl_storage_tests.cpp")
+    target_link_libraries(petari_native_rfl_storage_test PRIVATE petari_native_rfl petari_native_diagnostics)
+    if(APPLE)
+        target_link_options(petari_native_rfl_storage_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(petari_native_rfl_storage_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME petari_native_rfl_storage COMMAND petari_native_rfl_storage_test)
+    add_executable(petari_native_rfl_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_rfl_tests.cpp")
+    target_link_libraries(petari_native_rfl_test PRIVATE petari_native_rfl petari_native_diagnostics)
+    if(APPLE)
+        target_link_options(petari_native_rfl_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(petari_native_rfl_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME petari_native_rfl COMMAND petari_native_rfl_test)
+    set_tests_properties(petari_native_rfl PROPERTIES TIMEOUT 30)
+endif()

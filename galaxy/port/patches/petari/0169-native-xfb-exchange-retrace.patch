@@ -1,0 +1,13 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -187,6 +187,10 @@
+     do {
+         if (nextIdx >= 3 || nextIdx < 0) {
+             nextIdx = 0;
++        }
++        // The retrace that changes the displayed buffer is dispatched on this thread, not by an interrupt.
++        if (nextIdx == ::getDisplayingXfbIndex()) {
++            VIWaitForRetrace();
+         }
+     } while (nextIdx == ::getDisplayingXfbIndex());
+     pXfbMgr->mDrawingXfbIndex = nextIdx;

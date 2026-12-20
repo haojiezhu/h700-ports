@@ -1,0 +1,41 @@
+--- a/src/Game/Util/DrawUtil.cpp
++++ b/src/Game/Util/DrawUtil.cpp
+@@ -1,4 +1,9 @@
+ #include "Game/Util/DrawUtil.hpp"
++#ifndef __MWERKS__
++#include "graphics/native_gx_startup.h"
++#include "graphics/native_gx_writer.h"
++#include <stdexcept>
++#endif
+ #include "Game/Scene/GameSceneFunction.hpp"
+ #include "Game/Screen/ScreenAlphaCapture.hpp"
+ #include "Game/Util/CameraUtil.hpp"
+@@ -146,6 +151,10 @@
+         GXSetChanCtrl(GX_COLOR1A1, GX_FALSE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+         GXSetNumTexGens(1);
+         GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
++#ifndef __MWERKS__
++        if (!galaxy_gx_startup_source(sTexImgObj, sizeof(sTexImgObj)))
++            throw std::runtime_error("invalid native utility depth texture registration");
++#endif
+         GXInitTexObj(&::clear_z_tobj, sTexImgObj, 4, 4, GX_TF_Z24X8, GX_REPEAT, GX_REPEAT, GX_FALSE);
+         GXInitTexObjLOD(&::clear_z_tobj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+         GXLoadTexObj(&::clear_z_tobj, GX_TEXMAP0);
+@@ -170,6 +179,7 @@
+         GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+         GXSetCullMode(GX_CULL_BACK);
+ 
++#ifdef __MWERKS__
+         GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+         {
+             GXPosition2u16(0, 0);
+@@ -185,6 +195,9 @@
+             GXTexCoord2u8(0, 1);
+         }
+         GXEnd();
++#else
++        galaxy_gx_clear_efb(0, 0, width, height, 0, 0, 0, 0);
++#endif
+ 
+         GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z24X8, 0);
+         GXSetZCompLoc(GX_TRUE);

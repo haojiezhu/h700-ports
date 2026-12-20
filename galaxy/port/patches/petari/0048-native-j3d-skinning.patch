@@ -1,0 +1,18 @@
+--- a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
+@@ -177,6 +177,7 @@
+ 
+ static f32 J3DUnit01[] = {0.0f, 1.0f};
+ 
++#ifdef __MWERKS__
+ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
+     __REGISTER MtxPtr weightAnmMtx;
+     __REGISTER MtxPtr worldMtx;
+@@ -303,6 +304,7 @@
+         }
+     }
+ }
++#endif
+ 
+ void J3DMtxBuffer::calcDrawMtx(u32 mdlFlag, Vec const& param_1, Mtx const& param_2) {
+     Mtx *sp24, *sp20;

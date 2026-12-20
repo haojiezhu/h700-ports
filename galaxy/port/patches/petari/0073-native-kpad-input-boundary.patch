@@ -1,0 +1,22 @@
+--- a/src/RVL_SDK/kpad/KPAD.c
++++ b/src/RVL_SDK/kpad/KPAD.c
+@@ -2,6 +2,7 @@
+ #include "revolution/mtx.h"
+ #include <cmath>
+ #include <cstdio>
++#include <string.h>
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+ static const char* __KPADVersion = "<< RVL_SDK - KPAD \trelease build: Aug 29 2007 11:54:56 (0x4200_60422) >>";
+@@ -1153,7 +1154,11 @@
+ // Preserve the SDK compiler's halfword copies for WPAD status structures.
+ #pragma push
+ #pragma legacy_struct_alignment on
++#ifdef __MWERKS__
+ s32 KPADRead(s32 chan, KPADStatus samplingBufs[], u32 length) {
++#else
++extern "C" s32 PetariKPADRead(s32 chan, KPADStatus samplingBufs[], u32 length) {
++#endif
+     KPADTmpStatus* tp = (KPADTmpStatus*)samplingBufs;
+     KPADUnifiedWpadStatus uwStatus;
+     KPADInsideStatus* kp = &inside_kpads[chan];

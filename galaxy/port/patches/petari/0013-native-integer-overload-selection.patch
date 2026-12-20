@@ -1,0 +1,881 @@
+diff --git a/src/Game/Demo/AstroDomeDemoStarter.cpp b/src/Game/Demo/AstroDomeDemoStarter.cpp
+--- a/src/Game/Demo/AstroDomeDemoStarter.cpp
++++ b/src/Game/Demo/AstroDomeDemoStarter.cpp
+@@ -134,7 +134,7 @@
+         MR::setBaseTRMtx(this, _94);
+         MR::showModel(this);
+         MR::startBck(this, "Appear");
+-        MR::startBckPlayer("SpinDriverWait", 20L);
++        MR::startBckPlayer("SpinDriverWait", s32{20});
+         MR::startSound(this, "SE_OJ_S_SPIN_DRV_APPEAR");
+     }
+ 
+diff --git a/src/Game/Enemy/Jellyfish.cpp b/src/Game/Enemy/Jellyfish.cpp
+--- a/src/Game/Enemy/Jellyfish.cpp
++++ b/src/Game/Enemy/Jellyfish.cpp
+@@ -398,7 +398,7 @@
+     if (MR::isStep(this, 280)) {
+         s32 randomVal;
+         if (isNerve(GET_NERVE(Jellyfish, JellyfishNrvWait))) {
+-            randomVal = MR::getRandom(0l, 3l);
++            randomVal = MR::getRandom(s32{0}, s32{3});
+         } else {
+             randomVal = 0;
+         }
+diff --git a/src/Game/Enemy/JellyfishElectric.cpp b/src/Game/Enemy/JellyfishElectric.cpp
+--- a/src/Game/Enemy/JellyfishElectric.cpp
++++ b/src/Game/Enemy/JellyfishElectric.cpp
+@@ -330,7 +330,7 @@
+         s32 rand;
+ 
+         if (isNerve(GET_NERVE(JellyfishElectric, JellyfishElectricNrvWait))) {
+-            rand = MR::getRandom(0l, 3l);
++            rand = MR::getRandom(s32{0}, s32{3});
+         } else {
+             rand = 0;
+         }
+diff --git a/src/Game/Enemy/KirairaChain.cpp b/src/Game/Enemy/KirairaChain.cpp
+--- a/src/Game/Enemy/KirairaChain.cpp
++++ b/src/Game/Enemy/KirairaChain.cpp
+@@ -191,11 +191,11 @@
+ 
+ void KirairaChain::control() {
+     if (mAccelTimer <= 0) {
+-        mAccelPointIdx = MR::getRandom(0L, mPointCount - 1);
++        mAccelPointIdx = MR::getRandom(s32{0}, mPointCount - 1);
+         if (MR::isExistRail(mHost)) {
+-            mAccelTimer = MR::getRandom(3L, 10L);
++            mAccelTimer = MR::getRandom(s32{3}, s32{10});
+         } else {
+-            mAccelTimer = MR::getRandom(5L, 10L);
++            mAccelTimer = MR::getRandom(s32{5}, s32{10});
+         }
+ 
+         mAccel.set< f32 >(MR::getRandom(-0.3f, 0.3f), MR::getRandom(-0.3f, 0.3f), MR::getRandom(-0.3f, 0.3f));
+diff --git a/src/Game/Enemy/Meramera.cpp b/src/Game/Enemy/Meramera.cpp
+--- a/src/Game/Enemy/Meramera.cpp
++++ b/src/Game/Enemy/Meramera.cpp
+@@ -727,7 +727,7 @@
+ }
+ 
+ bool Meramera::tryRunaway() {
+-    if (MR::isGreaterStep(this, MR::getRandom(0L, 0L) + ::sRunawayTime)) {
++    if (MR::isGreaterStep(this, MR::getRandom(s32{0}, s32{0}) + ::sRunawayTime)) {
+         setNerve(GET_NERVE(Meramera, MerameraNrvRunaway));
+         return true;
+     }
+@@ -1094,7 +1094,7 @@
+ 
+                 MR::startSound(this, "SE_EM_MERAMERA_JUMP");
+ 
+-                mRunawayTimer = MR::getRandom(0L, 10L) + 30;
++                mRunawayTimer = MR::getRandom(s32{0}, s32{10}) + 30;
+             }
+         }
+ 
+diff --git a/src/Game/Enemy/Metbo.cpp b/src/Game/Enemy/Metbo.cpp
+--- a/src/Game/Enemy/Metbo.cpp
++++ b/src/Game/Enemy/Metbo.cpp
+@@ -190,7 +190,7 @@
+         TVec3f upVec;
+         f32 angle;
+         MR::calcUpVec(&upVec, this);
+-        if (MR::getRandom(0l, 2l)) {
++        if (MR::getRandom(s32{0}, s32{2})) {
+             angle = -1.0f;
+         } else {
+             angle = 1.0f;
+@@ -202,7 +202,7 @@
+     v.add(_B0, mPosition);
+     moveOrFall(::sWalkAroundParam, &v);
+     if (!trySearch() && MR::isStep(this, ::sStepForWalkAround)) {
+-        if (MR::getRandom(0l, 2l)) {
++        if (MR::getRandom(s32{0}, s32{2})) {
+             setNerve(GET_NERVE(Metbo, MetboNrvWait));
+         } else {
+             setNerve(GET_NERVE(Metbo, MetboNrvWalkAround));
+@@ -257,7 +257,7 @@
+     }
+ 
+     bool isNear = MR::isNearPlayer(this, 1200.0f) == false;
+-    if (isNear || MR::isBindedWallOfMoveLimit(this) || MR::isStep(this, ::sStepForChaseMax) || !MR::getRandom(0l, 50l)) {
++    if (isNear || MR::isBindedWallOfMoveLimit(this) || MR::isStep(this, ::sStepForChaseMax) || !MR::getRandom(s32{0}, s32{50})) {
+         setNerve(GET_NERVE(Metbo, MetboNrvRest));
+     }
+ }
+diff --git a/src/Game/Enemy/Unizo.cpp b/src/Game/Enemy/Unizo.cpp
+--- a/src/Game/Enemy/Unizo.cpp
++++ b/src/Game/Enemy/Unizo.cpp
+@@ -205,7 +205,7 @@
+     initNerve(GET_NERVE(Unizo, UnizoNrvWait));
+     MR::onCalcGravity(this);
+     MR::startBtp(this, "Blink");
+-    mBlinkFrame = MR::getRandom(100L, 200L);
++    mBlinkFrame = MR::getRandom(s32{100}, s32{200});
+     MR::addToAttributeGroupSearchTurtle(this);
+     MR::declareStarPiece(this, ::sStarPieceNum);
+     mAnimScaleController = new AnimScaleController(nullptr);
+diff --git a/src/Game/Map/FileSelectItem.cpp b/src/Game/Map/FileSelectItem.cpp
+--- a/src/Game/Map/FileSelectItem.cpp
++++ b/src/Game/Map/FileSelectItem.cpp
+@@ -656,7 +656,7 @@
+ }
+ 
+ void FileSelectItem::playPointedME() {
+-    switch (MR::getRandom(0l, 5l)) {
++    switch (MR::getRandom(s32{0}, s32{5})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_HIT_GALAXY1");
+ 
+@@ -681,7 +681,7 @@
+ }
+ 
+ void FileSelectItem::playPointedNotUsingME() {
+-    switch (MR::getRandom(0l, 5l)) {
++    switch (MR::getRandom(s32{0}, s32{5})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_HIT_GALAXY_N1");
+ 
+@@ -826,7 +826,7 @@
+ 
+     void BlinkController::exeOpen() {
+         if (MR::isFirstStep(this)) {
+-            _C = MR::getRandom(180l, 300l);
++            _C = MR::getRandom(s32{180}, s32{300});
+             _10 = 0;
+         }
+ 
+diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
+--- a/src/Game/Map/FileSelector.cpp
++++ b/src/Game/Map/FileSelector.cpp
+@@ -873,7 +873,7 @@
+ }
+ 
+ void FileSelector::playSelectedME() {
+-    switch (MR::getRandom(0L, 4L)) {
++    switch (MR::getRandom(s32{0}, s32{4})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_SELECT1");
+         break;
+diff --git a/src/Game/Map/RaceRail.cpp b/src/Game/Map/RaceRail.cpp
+--- a/src/Game/Map/RaceRail.cpp
++++ b/src/Game/Map/RaceRail.cpp
+@@ -130,20 +130,20 @@
+         MR::getFirstPolyOnLineToWaterSurface(&pos, nullptr, s, grav * 1000.0f);
+         pos -= grav * 15.0f;
+         MR::makeMtxFrontUpPos(&mtx, MR::getRailDirection(this), -grav, pos);
+-        MR::startBckPlayer("SwimDrift", 1L);
++        MR::startBckPlayer("SwimDrift", s32{1});
+         break;
+     }
+     case RaceID_TeresaPhantom: {
+         pos = mPosition;
+         MR::convertPosOnGround(&pos, grav * 1000.0f);
+         MR::makeMtxFrontUpPos(&mtx, MR::getRailDirection(this), -grav, pos);
+-        MR::startBckPlayer("BattleWait", 1L);
++        MR::startBckPlayer("BattleWait", s32{1});
+         break;
+     }
+     case RaceID_TeresaDeathPromenade: {
+         pos = mPosition;
+         MR::makeMtxFrontUpPos(&mtx, MR::getRailDirection(this), -grav, pos);
+-        MR::startBckPlayer("Wait", 1L);
++        MR::startBckPlayer("Wait", s32{1});
+         MR::onFollowDemoEffect();
+         break;
+     }
+@@ -163,14 +163,14 @@
+     case RaceID_TeresaPhantom:
+     case RaceID_SurfingTrial:
+     case RaceID_SurfingChallenge:
+-        MR::startBckPlayer("Watch", 0L);
++        MR::startBckPlayer("Watch", s32{0});
+         break;
+     case RaceID_TeresaDeathPromenade:
+         MR::onFollowDemoEffect();
+         if (pRaceManager->mRank != 1) {
+-            MR::startBckPlayer("Sad", 0L);
++            MR::startBckPlayer("Sad", s32{0});
+         } else {
+-            MR::startBckPlayer("Wait", 0L);
++            MR::startBckPlayer("Wait", s32{0});
+         }
+         break;
+     }
+diff --git a/src/Game/Map/SeaGull.cpp b/src/Game/Map/SeaGull.cpp
+--- a/src/Game/Map/SeaGull.cpp
++++ b/src/Game/Map/SeaGull.cpp
+@@ -15,7 +15,7 @@
+ };  // namespace NrvSeaGull
+ 
+ SeaGull::SeaGull(SeaGullGroup* pGroup)
+-    : LiveActor("カモメ"), mSeaGullGroup(pGroup), mPointIndex(), mIsReverse(), mTargetUpdateTimer(MR::getRandom(0L, 180L)), mTargetPosition(),
++    : LiveActor("カモメ"), mSeaGullGroup(pGroup), mPointIndex(), mIsReverse(), mTargetUpdateTimer(MR::getRandom(s32{0}, s32{180})), mTargetPosition(),
+       mUp(0.0f, 1.0f, 0.0f), mFront(0.0f, 0.0f, 1.0f), mBankedUp(0.0f, 1.0f, 0.0f), mSide(1.0f, 0.0f, 0.0f), mHoverTimer(), mBankAngle(),
+       mGlideTimer(), mLiftTimer(), mChirpTimer() {
+ }
+@@ -55,14 +55,14 @@
+ 
+     initNerve(GET_NERVE(SeaGull, SeaGullNrvHoverFront));
+     initSound(4, false);
+-    mChirpTimer = MR::getRandom(60L, 480L);
++    mChirpTimer = MR::getRandom(s32{60}, s32{480});
+     MR::invalidateClipping(this);
+     makeActorAppeared();
+ }
+ 
+ void SeaGull::exeHoverFront() {
+     if (MR::isFirstStep(this)) {
+-        mHoverTimer = MR::getRandom(0L, 60L);
++        mHoverTimer = MR::getRandom(s32{0}, s32{60});
+     }
+ 
+     mBankAngle *= 0.995f;
+@@ -87,7 +87,7 @@
+ 
+ void SeaGull::exeHoverLeft() {
+     if (MR::isFirstStep(this)) {
+-        mHoverTimer = MR::getRandom(60L, 120L);
++        mHoverTimer = MR::getRandom(s32{60}, s32{120});
+     }
+ 
+     mBankAngle -= 0.1f;
+@@ -99,7 +99,7 @@
+ 
+ void SeaGull::exeHoverRight() {
+     if (MR::isFirstStep(this)) {
+-        mHoverTimer = MR::getRandom(60L, 120L);
++        mHoverTimer = MR::getRandom(s32{60}, s32{120});
+     }
+ 
+     mBankAngle += 0.1f;
+@@ -134,7 +134,7 @@
+ 
+     if (mChirpTimer <= 0) {
+         MR::startSound(this, "SE_OJ_SEAGULL_CHIRP");
+-        mChirpTimer = MR::getRandom(60L, 480L);
++        mChirpTimer = MR::getRandom(s32{60}, s32{480});
+     } else {
+         mChirpTimer--;
+     }
+@@ -177,7 +177,7 @@
+         mLiftTimer--;
+ 
+         if (mLiftTimer <= 0) {
+-            mGlideTimer = MR::getRandom(60L, 300L);
++            mGlideTimer = MR::getRandom(s32{60}, s32{300});
+         }
+     } else {
+         mVelocity.y -= 0.005f;
+@@ -191,7 +191,7 @@
+             mGlideTimer--;
+ 
+             if (height > 500.0f || mGlideTimer <= 0) {
+-                mLiftTimer = MR::getRandom(30L, 180L);
++                mLiftTimer = MR::getRandom(s32{30}, s32{180});
+             }
+         }
+     }
+diff --git a/src/Game/Map/SphereSelector.cpp b/src/Game/Map/SphereSelector.cpp
+--- a/src/Game/Map/SphereSelector.cpp
++++ b/src/Game/Map/SphereSelector.cpp
+@@ -114,7 +114,7 @@
+ }
+ 
+ void SphereSelector::playSelectedME() {
+-    switch (MR::getRandom(0L, 4L)) {
++    switch (MR::getRandom(s32{0}, s32{4})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_SELECT1");
+         break;
+@@ -131,7 +131,7 @@
+ }
+ 
+ void SphereSelector::playCanceledME() {
+-    switch (MR::getRandom(0L, 4L)) {
++    switch (MR::getRandom(s32{0}, s32{4})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_CALCEL1");
+         break;
+diff --git a/src/Game/MapObj/AssemblyBlock.cpp b/src/Game/MapObj/AssemblyBlock.cpp
+--- a/src/Game/MapObj/AssemblyBlock.cpp
++++ b/src/Game/MapObj/AssemblyBlock.cpp
+@@ -103,7 +103,7 @@
+     MR::getJMapInfoArg1NoInit(rIter, &mTimer);
+     MR::getJMapInfoArg7NoInit(rIter, &mObjArg7);
+ 
+-    if (MR::getRandom(0l, 2l)) {
++    if (MR::getRandom(s32{0}, s32{2})) {
+         mFloatRotateSpeed = ::sFloatRotSpeedNoSign;
+     } else {
+         mFloatRotateSpeed = -::sFloatRotSpeedNoSign;
+diff --git a/src/Game/MapObj/AstroDomeBlueStar.cpp b/src/Game/MapObj/AstroDomeBlueStar.cpp
+--- a/src/Game/MapObj/AstroDomeBlueStar.cpp
++++ b/src/Game/MapObj/AstroDomeBlueStar.cpp
+@@ -373,7 +373,7 @@
+         MR::emitEffect(mCaptureActor, "LightGrow");
+         MR::emitEffect(mCaptureActor, "LightSplash");
+ 
+-        MR::startBckPlayer("SpaceStruggle", 20L);
++        MR::startBckPlayer("SpaceStruggle", s32{20});
+ 
+         mBindStartMtx.set(mHostMtx);
+ 
+@@ -414,7 +414,7 @@
+ 
+         MR::deleteEffect(mCaptureActor, "LightSplash");
+ 
+-        MR::startBckPlayer("SpaceWait", 20L);
++        MR::startBckPlayer("SpaceWait", s32{20});
+ 
+         mCaptureActor->setPosAll(mPosition);
+ 
+diff --git a/src/Game/MapObj/DriftWood.cpp b/src/Game/MapObj/DriftWood.cpp
+--- a/src/Game/MapObj/DriftWood.cpp
++++ b/src/Game/MapObj/DriftWood.cpp
+@@ -48,7 +48,7 @@
+     MR::moveCoordAndTransToNearestRailPos(this);
+     mRailDirection.set(MR::getRailDirection(this));
+     getSensor(nullptr)->setType(ATYPE_EYE);
+-    mWaveSoundTimer = MR::getRandom(30l, 90l);
++    mWaveSoundTimer = MR::getRandom(s32{30}, s32{90});
+     f32 radius = 0.0f;
+     MR::calcModelBoundingRadius(&radius, this);
+     MR::initAndSetRailClipping(&mRailClipping, this, 100.0f, radius);
+@@ -67,7 +67,7 @@
+ 
+     if (mWaveSoundTimer <= 0) {
+         MR::startSound(this, "SE_OJ_DRIFT_WOOD_WAVE");
+-        mWaveSoundTimer = MR::getRandom(30l, 90l);
++        mWaveSoundTimer = MR::getRandom(s32{30}, s32{90});
+     } else {
+         mWaveSoundTimer--;
+     }
+diff --git a/src/Game/MapObj/EarthenPipe.cpp b/src/Game/MapObj/EarthenPipe.cpp
+--- a/src/Game/MapObj/EarthenPipe.cpp
++++ b/src/Game/MapObj/EarthenPipe.cpp
+@@ -307,7 +307,7 @@
+ 
+         MR::startSound(mHostActor, "SE_PM_JUMP_M");
+         MR::startSound(mHostActor, "SE_PV_JUMP_JOY");
+-        MR::startBckPlayer("EarthenPipeJump", 0L);
++        MR::startBckPlayer("EarthenPipeJump", s32{0});
+         MR::endBindAndPlayerForceWeakGravityJumpInputOff(this, v4);
+         mHostActor = nullptr;
+         _B0->tryHideDown();
+diff --git a/src/Game/MapObj/MiniatureGalaxy.cpp b/src/Game/MapObj/MiniatureGalaxy.cpp
+--- a/src/Game/MapObj/MiniatureGalaxy.cpp
++++ b/src/Game/MapObj/MiniatureGalaxy.cpp
+@@ -574,7 +574,7 @@
+ }
+ 
+ void MiniatureGalaxy::playPointedME() {
+-    switch (MR::getRandom(0l, 5l)) {
++    switch (MR::getRandom(s32{0}, s32{5})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_HIT_GALAXY1");
+ 
+@@ -599,7 +599,7 @@
+ }
+ 
+ void MiniatureGalaxy::playNeedStarME() {
+-    switch (MR::getRandom(0l, 5l)) {
++    switch (MR::getRandom(s32{0}, s32{5})) {
+     case 0:
+         MR::startSystemME("ME_ASTRO_DOME_HIT_GALAXY_N1");
+ 
+diff --git a/src/Game/MapObj/PalmIsland.cpp b/src/Game/MapObj/PalmIsland.cpp
+--- a/src/Game/MapObj/PalmIsland.cpp
++++ b/src/Game/MapObj/PalmIsland.cpp
+@@ -39,7 +39,7 @@
+     initEffectKeeper(0, nullptr, false);
+     initSound(2, false);
+     MR::setClippingTypeSphereContainsModelBoundingBox(this, 100.0f);
+-    _8C = MR::getRandom(0l, 60);
++    _8C = MR::getRandom(s32{0}, 60);
+     initNerve(GET_NERVE(PalmIsland, PalmIslandNrvWait));
+     makeActorAppeared();
+ }
+diff --git a/src/Game/MapObj/PhantomShipBoxFloater.cpp b/src/Game/MapObj/PhantomShipBoxFloater.cpp
+--- a/src/Game/MapObj/PhantomShipBoxFloater.cpp
++++ b/src/Game/MapObj/PhantomShipBoxFloater.cpp
+@@ -30,7 +30,7 @@
+     initEffectKeeper(0, nullptr, false);
+     MR::setEffectHostSRT(this, ::cEffectName, &mFloaterOffset, nullptr, nullptr);
+     initSound(4, false);
+-    mRippleSeCounter = MR::getRandom(20l, 90l);
++    mRippleSeCounter = MR::getRandom(s32{20}, s32{90});
+     initHitSensor(1);
+     MR::initCollisionParts(this, mObjectName, MR::addBodyMessageSensorMapObj(this), nullptr);
+     MR::setClippingTypeSphereContainsModelBoundingBox(this, 100.0f);
+@@ -121,7 +121,7 @@
+ void PhantomShipBoxFloater::playRippleSe() {
+     if (--mRippleSeCounter <= 0) {
+         MR::startSound(this, "SE_OJ_BOX_FLOATER_RIPPLE");
+-        mRippleSeCounter = MR::getRandom(20l, 90l);
++        mRippleSeCounter = MR::getRandom(s32{20}, s32{90});
+     }
+ }
+ 
+diff --git a/src/Game/MapObj/PlantGroup.cpp b/src/Game/MapObj/PlantGroup.cpp
+--- a/src/Game/MapObj/PlantGroup.cpp
++++ b/src/Game/MapObj/PlantGroup.cpp
+@@ -110,7 +110,7 @@
+     }
+ 
+     MR::tryRegisterDemoCast(this, rIter);
+-    mHintTimer = MR::getRandom(3L, 10L) * 10;
++    mHintTimer = MR::getRandom(s32{3}, s32{10}) * 10;
+ }
+ 
+ void PlantGroup::makeActorAppeared() {
+@@ -152,7 +152,7 @@
+     }
+ 
+     for (s32 i = 0; i < mMemberCount; i++) {
+-        s32 index = MR::getRandom(0L, i + 1);
++        s32 index = MR::getRandom(s32{0}, i + 1);
+         bool hasItem = mMembers[i]->mHasItem;
+         mMembers[i]->mHasItem = mMembers[index]->mHasItem;
+         mMembers[index]->mHasItem = hasItem;
+diff --git a/src/Game/MapObj/PowerStar.cpp b/src/Game/MapObj/PowerStar.cpp
+--- a/src/Game/MapObj/PowerStar.cpp
++++ b/src/Game/MapObj/PowerStar.cpp
+@@ -711,7 +711,7 @@
+     }
+ 
+     if (MR::isStep(this, 1)) {
+-        MR::startBckPlayer(MR::isStageKoopaVs3() ? "DemoKoopaGrandStarVs3" : "DemoKoopaGrandStar", 0L);
++        MR::startBckPlayer(MR::isStageKoopaVs3() ? "DemoKoopaGrandStarVs3" : "DemoKoopaGrandStar", s32{0});
+     }
+ 
+     if (MR::isStageKoopaVs3()) {
+@@ -825,7 +825,7 @@
+ 
+         MR::hideModelIfShown(this);
+ 
+-        MR::startBckPlayer(mIsGrandStar ? "GrandStarGet" : "PowerStarGet", 0L);
++        MR::startBckPlayer(mIsGrandStar ? "GrandStarGet" : "PowerStarGet", s32{0});
+ 
+         mBaseMtx.setTrans(mPosition);
+ 
+diff --git a/src/Game/MapObj/PunchBox.cpp b/src/Game/MapObj/PunchBox.cpp
+--- a/src/Game/MapObj/PunchBox.cpp
++++ b/src/Game/MapObj/PunchBox.cpp
+@@ -59,7 +59,7 @@
+     mCoinCount = arg0;
+     _94 = 1;
+     _90 = 0;
+-    _92 = MR::getRandom(0l, 31l);
++    _92 = MR::getRandom(s32{0}, s32{31});
+     _8C = 0;
+ 
+     setNerve(GET_NERVE(PunchBox, PunchBoxNrvWait));
+diff --git a/src/Game/MapObj/SpringWaterFloaterSpot.cpp b/src/Game/MapObj/SpringWaterFloaterSpot.cpp
+--- a/src/Game/MapObj/SpringWaterFloaterSpot.cpp
++++ b/src/Game/MapObj/SpringWaterFloaterSpot.cpp
+@@ -187,14 +187,14 @@
+ 
+         MR::startSound(this, "SE_OJ_SPR_FLOATER_FLOAT_ED");
+ 
+-        mFloatTimer = MR::getRandom(60l, 120l);
++        mFloatTimer = MR::getRandom(s32{60}, s32{120});
+     }
+ 
+     mFloatTimer--;
+ 
+     if (mFloatTimer <= 0) {
+         MR::startSound(this, "SE_OJ_SPR_FLOATER_RIPPLE");
+-        mFloatTimer = MR::getRandom(60l, 120l);
++        mFloatTimer = MR::getRandom(s32{60}, s32{120});
+     }
+ 
+     if (isNeedsForBound()) {
+diff --git a/src/Game/MapObj/WaterPressureBullet.cpp b/src/Game/MapObj/WaterPressureBullet.cpp
+--- a/src/Game/MapObj/WaterPressureBullet.cpp
++++ b/src/Game/MapObj/WaterPressureBullet.cpp
+@@ -47,7 +47,7 @@
+ 
+ void WaterPressureBullet::kill() {
+     if (MR::isPlayerInRush() && mHostActor != nullptr) {
+-        MR::startBckPlayer("GCaptureBreak", 0L);
++        MR::startBckPlayer("GCaptureBreak", s32{0});
+         MR::endBindAndPlayerJumpWithRollLanding(this, mVelocity, 0);
+         mHostActor = nullptr;
+         endHostCamera();
+@@ -160,7 +160,7 @@
+ 
+ void WaterPressureBullet::exeSpinKill() {
+     if (MR::isFirstStep(this)) {
+-        MR::startBckPlayer("Spin2nd", 0L);
++        MR::startBckPlayer("Spin2nd", s32{0});
+         mVelocity.zero();
+         MR::invalidateHitSensors(this);
+ 
+@@ -260,7 +260,7 @@
+ 
+     mHostActor = pSensor->mHost;
+     MR::startBckWithInterpole(this, "Touch", 0);
+-    MR::startBckPlayer("WaterBulletStart", 2L);
++    MR::startBckPlayer("WaterBulletStart", s32{2});
+     startHostCamera();
+     MR::setShadowDropLength(this, nullptr, 2000.0f);
+ 
+diff --git a/src/Game/NPC/Rosetta.cpp b/src/Game/NPC/Rosetta.cpp
+--- a/src/Game/NPC/Rosetta.cpp
++++ b/src/Game/NPC/Rosetta.cpp
+@@ -147,7 +147,7 @@
+     mTurnJointCtrl->update();
+ 
+     if (mMsgCtrl != nullptr && MR::isTalkStart(mMsgCtrl)) {
+-        switch (MR::getRandom(0l, 3l)) {
++        switch (MR::getRandom(s32{0}, s32{3})) {
+         case 0:
+             mParam._1C = "TalkA";
+             break;
+@@ -161,7 +161,7 @@
+     }
+ 
+     if (MR::isIntervalStep(this, ::sWaitActionInterval)) {
+-        switch (MR::getRandom(0l, 2l)) {
++        switch (MR::getRandom(s32{0}, s32{2})) {
+         case 0:
+             mParam._14 = "WaitA";
+             break;
+diff --git a/src/Game/NPC/Tico.cpp b/src/Game/NPC/Tico.cpp
+--- a/src/Game/NPC/Tico.cpp
++++ b/src/Game/NPC/Tico.cpp
+@@ -301,7 +301,7 @@
+ void Tico::exeDelight() {
+     if (MR::isFirstStep(this)) {
+         MR::startAction(this, mReactionParam.mReactionActionName);
+-        MR::resetAndForwardNode(_174, MR::getRandom(0l, 5l));
++        MR::resetAndForwardNode(_174, MR::getRandom(s32{0}, s32{5}));
+     }
+ 
+     MR::tryTalkForce(_174);
+diff --git a/src/Game/NPC/TicoRail.cpp b/src/Game/NPC/TicoRail.cpp
+--- a/src/Game/NPC/TicoRail.cpp
++++ b/src/Game/NPC/TicoRail.cpp
+@@ -65,7 +65,7 @@
+     MR::setBrkFrameAndStop(this, color);
+     AstroDemoFunction::tryRegisterGrandStarReturnAndSimpleCast(this, rIter);
+     AstroDemoFunction::tryRegisterDemo(this, "バトラーグリーンドライバ説明", rIter);
+-    s32 rand = MR::getRandom(0l, 2l);
++    s32 rand = MR::getRandom(s32{0}, s32{2});
+ 
+     if (rand == 0) {
+         initNerve(GET_NERVE(TicoRail, TicoRailNrvWait));
+@@ -107,7 +107,7 @@
+     MR::rotateVecDegree(&_8C, up, rotate);
+ 
+     if (MR::isStep(this, 160)) {
+-        if (MR::getRandom(0l, 2l) != 0) {
++        if (MR::getRandom(s32{0}, s32{2}) != 0) {
+             setNerve(GET_NERVE(TicoRail, TicoRailNrvMoveSign));
+         } else {
+             setNerve(GET_NERVE(TicoRail, TicoRailNrvMoveSignAndTurn));
+@@ -184,7 +184,7 @@
+         MR::startBck(this, "Talk");
+     }
+ 
+-    if (!MR::isBckPlaying(this, "Reaction") && MR::getRandom(0l, 60l) == 0) {
++    if (!MR::isBckPlaying(this, "Reaction") && MR::getRandom(s32{0}, s32{60}) == 0) {
+         MR::startBckWithInterpole(this, "Reaction", 5);
+     }
+ 
+@@ -234,7 +234,7 @@
+         return true;
+     }
+ 
+-    return MR::isGreaterEqualStep(this, step) && MR::getRandom(0l, 300l) == 0;
++    return MR::isGreaterEqualStep(this, step) && MR::getRandom(s32{0}, s32{300}) == 0;
+ }
+ 
+ void TicoRail::kill() {
+@@ -288,7 +288,7 @@
+         return false;
+     }
+ 
+-    if (MR::getRandom(0, 2l) == 0) {
++    if (MR::getRandom(0, s32{2}) == 0) {
+         return false;
+     }
+ 
+diff --git a/src/Game/Player/MarioActorEye.cpp b/src/Game/Player/MarioActorEye.cpp
+--- a/src/Game/Player/MarioActorEye.cpp
++++ b/src/Game/Player/MarioActorEye.cpp
+@@ -84,14 +84,14 @@
+     if (_B68) {
+         _B68 = 0;
+         _B72 = 0;
+-        _B74 = MR::getRandom(60L, 360L);
++        _B74 = MR::getRandom(s32{60}, s32{360});
+         _B6A = 0;
+     }
+ 
+     if (_B72) {
+         _B72--;
+         _B6A = ::sBlinkStates[9 - _B72];
+-        _B74 = MR::getRandom(60L, 360L);
++        _B74 = MR::getRandom(s32{60}, s32{360});
+         return;
+     }
+ 
+diff --git a/src/Game/Player/MarioActorGravity.cpp b/src/Game/Player/MarioActorGravity.cpp
+--- a/src/Game/Player/MarioActorGravity.cpp
++++ b/src/Game/Player/MarioActorGravity.cpp
+@@ -84,7 +84,7 @@
+         _240 = rVec;
+         mMario->setGravityVec(rVec);
+         mMario->setHeadVec(-rVec);
+-        mMario->setFrontVecKeepUp(head, 1UL);
++        mMario->setFrontVecKeepUp(head, u32{1});
+         setBlendMtxTimer(2);
+ 
+         _38C = 5;
+diff --git a/src/Game/Player/MarioActorSensor.cpp b/src/Game/Player/MarioActorSensor.cpp
+--- a/src/Game/Player/MarioActorSensor.cpp
++++ b/src/Game/Player/MarioActorSensor.cpp
+@@ -231,7 +231,7 @@
+         _988 = 0;
+         trampleJump(getConst().getTable()->mTrampleBegoma, getConst().getTable()->mTrampleLong);
+         changeAnimationNonStop("ヘリコプタージャンプ");
+-        mMario->startPadVib(2UL);
++        mMario->startPadVib(u32{2});
+         playSound("ヘリコプタージャンプ", -1);
+         mMario->startRotationTask(4);
+         mMario->_430 = 11;
+@@ -322,7 +322,7 @@
+ 
+     playSound("声踏み", -1);
+     playEffect("ふみつぶし");
+-    mMario->startPadVib(0UL);
++    mMario->startPadVib(u32{0});
+     mMario->mMovementStates._2F = false;
+     mMario->mMovementStates._22 = false;
+     mMario->mMovementStates._3E = 0;
+diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioActorSpecialDraw.cpp
+--- a/src/Game/Player/MarioActorSpecialDraw.cpp
++++ b/src/Game/Player/MarioActorSpecialDraw.cpp
+@@ -816,8 +816,8 @@
+     u8* previous = mMaskTextures[_B88]->mImage;
+     _B88 = 1 - _B88;
+     u8* image = mMaskTextures[_B88]->mImage;
+-    u8 x = MR::getRandom(0L, 8L);
+-    u8 y = MR::getRandom(0L, 8L);
++    u8 x = MR::getRandom(s32{0}, s32{8});
++    u8 y = MR::getRandom(s32{0}, s32{8});
+     s32 index = x + y * 8;
+     image[index] = 0xF0;
+     previous[index] = 0xF0;
+diff --git a/src/Game/Player/MarioBee.cpp b/src/Game/Player/MarioBee.cpp
+--- a/src/Game/Player/MarioBee.cpp
++++ b/src/Game/Player/MarioBee.cpp
+@@ -32,7 +32,7 @@
+         TVec3f front(mMario->mHeadVec);
+         mMario->setGravityVec(gravity);
+         mMario->setHeadVec(-gravity);
+-        mMario->setFrontVecKeepUp(front, 1UL);
++        mMario->setFrontVecKeepUp(front, u32{1});
+         setBlendMtxTimer(2);
+         _38C = 5;
+         mMario->mMovementStates._38 = false;
+diff --git a/src/Game/Player/MarioCollision.cpp b/src/Game/Player/MarioCollision.cpp
+--- a/src/Game/Player/MarioCollision.cpp
++++ b/src/Game/Player/MarioCollision.cpp
+@@ -1695,7 +1695,7 @@
+                     mJumpVec = horizontal;
+                 }
+ 
+-                startPadVib(0UL);
++                startPadVib(u32{0});
+                 firstCeiling = false;
+                 *_4C8 = *triangle;
+             }
+diff --git a/src/Game/Player/MarioDamage.cpp b/src/Game/Player/MarioDamage.cpp
+--- a/src/Game/Player/MarioDamage.cpp
++++ b/src/Game/Player/MarioDamage.cpp
+@@ -1120,7 +1120,7 @@
+             _28++;
+             _20 = -mActor->getConst().getTable()->mFireDanceSecondJump;
+             impact();
+-            startPadVib(0UL);
++            startPadVib(u32{0});
+             playSound("炎ダメージ復帰バウンド");
+             if (_29 == 1) {
+                 playSound("声針ダメージ中");
+diff --git a/src/Game/Player/MarioMove.cpp b/src/Game/Player/MarioMove.cpp
+--- a/src/Game/Player/MarioMove.cpp
++++ b/src/Game/Player/MarioMove.cpp
+@@ -1089,7 +1089,7 @@
+         if (getAnimator()->isAnimationStop()) {
+             changeAnimation("その場足踏み");
+             if (!_750) {
+-                setFrontVecKeepUp(direction, 15UL);
++                setFrontVecKeepUp(direction, u32{15});
+                 _334 = direction;
+             }
+         }
+diff --git a/src/Game/Player/MarioRabbit.cpp b/src/Game/Player/MarioRabbit.cpp
+--- a/src/Game/Player/MarioRabbit.cpp
++++ b/src/Game/Player/MarioRabbit.cpp
+@@ -172,7 +172,7 @@
+                 getPlayer()->mMovementStates.jumping = false;
+             }
+ 
+-            startPadVib(1UL);
++            startPadVib(u32{1});
+             playEffect("共通着地普通");
+             if (!_28) {
+                 playSound("ホッパー跳ね返り");
+diff --git a/src/Game/Player/MarioStick.cpp b/src/Game/Player/MarioStick.cpp
+--- a/src/Game/Player/MarioStick.cpp
++++ b/src/Game/Player/MarioStick.cpp
+@@ -92,7 +92,7 @@
+ bool MarioStick::start() {
+     _4C = 0;
+     changeAnimation("ハチ壁くっつき", "ハチ壁くっつき中");
+-    startPadVib(0ul);
++    startPadVib(u32{0});
+     playEffectTrans("ハチ花くっつき", _38);
+     playSound("ハチ壁くっつき");
+     mActor->_F44 = 0;
+diff --git a/src/Game/Player/MarioTeresa.cpp b/src/Game/Player/MarioTeresa.cpp
+--- a/src/Game/Player/MarioTeresa.cpp
++++ b/src/Game/Player/MarioTeresa.cpp
+@@ -563,7 +563,7 @@
+ void MarioActor::runTeresaBaseAnimation() {
+     if (!mMario->isStatusActive(MarioStatus_Wait) && !_9B8->isRun("基本")) {
+         _9B8->changeAnimation("基本");
+-        _9B4 = MR::getRandom(60L, 180L);
++        _9B4 = MR::getRandom(s32{60}, s32{180});
+         MR::startBtp(_9A4, "blink");
+     }
+ }
+@@ -580,7 +580,7 @@
+     }
+ 
+     if (MR::isEqualString(pAnimation, "wait") || MR::isEqualString(pAnimation, "run")) {
+-        _9B4 = MR::getRandom(60L, 180L);
++        _9B4 = MR::getRandom(s32{60}, s32{180});
+         MR::stopBtp(_9A4);
+         return;
+     }
+@@ -684,7 +684,7 @@
+     if (_9B4) {
+         _9B4--;
+         if (!_9B4) {
+-            _9B4 = MR::getRandom(90L, 240L);
++            _9B4 = MR::getRandom(s32{90}, s32{240});
+             MR::startBtp(_9A4, "blink");
+         }
+     }
+diff --git a/src/Game/Player/MarioWall.cpp b/src/Game/Player/MarioWall.cpp
+--- a/src/Game/Player/MarioWall.cpp
++++ b/src/Game/Player/MarioWall.cpp
+@@ -391,7 +391,7 @@
+     _18 = 0;
+     _20 = 0.0f;
+     changeAnimation("壁くっつき");
+-    startPadVib(0UL);
++    startPadVib(u32{0});
+     getPlayer()->mMovementStates._28 = false;
+     getPlayer()->_20._28 = false;
+     _1D = 0;
+diff --git a/src/Game/Ride/SlingShooter.cpp b/src/Game/Ride/SlingShooter.cpp
+--- a/src/Game/Ride/SlingShooter.cpp
++++ b/src/Game/Ride/SlingShooter.cpp
+@@ -139,7 +139,7 @@
+ void SlingShooter::exeLand() {
+     if (MR::isFirstStep(this)) {
+         if (!mIsKinopioAttached) {
+-            MR::startBckPlayer("SpiderCocoonLand", 1L);
++            MR::startBckPlayer("SpiderCocoonLand", s32{1});
+             MR::startEventCamera(mCameraInfo, "プレーヤー射出者[ウェイト]", CameraTargetArg(mCameraTargetMtx));
+         } else {
+             MR::startBckWithInterpole(mRider, "CocoonLand", 1);
+diff --git a/src/Game/Ride/SpaceCocoon.cpp b/src/Game/Ride/SpaceCocoon.cpp
+--- a/src/Game/Ride/SpaceCocoon.cpp
++++ b/src/Game/Ride/SpaceCocoon.cpp
+@@ -242,7 +242,7 @@
+ void SpaceCocoon::exeBindLand() {
+     if (MR::isFirstStep(this)) {
+         if (!isKinopioAttached()) {
+-            MR::startBckPlayer("CocoonLand", 1L);
++            MR::startBckPlayer("CocoonLand", s32{1});
+             MR::startMultiActorCameraTargetOther(this, mCameraInfo, "ウェイト", CameraTargetArg(mCameraTargetMtx));
+             MR::startSound(mRider, "SE_PV_CATCH");
+         } else {
+diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
+--- a/src/Game/Ride/SurfRay.cpp
++++ b/src/Game/Ride/SurfRay.cpp
+@@ -410,7 +410,7 @@
+     if (!updateRide() && !MR::isWipeActive()) {
+         MR::resetPosition(this, "スタート位置（サーフィン）");
+         resetAllInfo();
+-        MR::startBckPlayer("SurfRide", 0L);
++        MR::startBckPlayer("SurfRide", s32{0});
+         MR::resetCameraMan();
+         setNerve(GET_NERVE(SurfRay, SurfRayNrvWipeIn));
+     }
+@@ -430,7 +430,7 @@
+     if (MR::isFirstStep(this)) {
+         MR::endStartPosCamera();
+         MR::startBck(this, "WaitRaceStart");
+-        MR::startBckPlayer("SurfRide", 0L);
++        MR::startBckPlayer("SurfRide", s32{0});
+         MR::tryEmitEffect(this, "Ripple");
+         MR::tryDeleteEffect(this, "RunDashSplash");
+         MR::tryDeleteEffect(this, "SwimSplash");
+@@ -496,7 +496,7 @@
+         }
+ 
+         MR::startBckNoInterpole(this, "Wait");
+-        MR::startBckPlayer("SurfRideLoop", 0L);
++        MR::startBckPlayer("SurfRideLoop", s32{0});
+         MR::calcAnimDirect(this);
+         mActorJointCtrl->resetDynamicCtrl();
+ 
+@@ -549,7 +549,7 @@
+         MR::resetPosition(this, "スタート位置（サーフィン）");
+         resetAllInfo();
+         MR::setPlayerPos(mPosition);
+-        MR::startBckPlayer("SurfRide", 0L);
++        MR::startBckPlayer("SurfRide", s32{0});
+         MR::resetCameraMan();
+         return true;
+     }
+diff --git a/src/Game/Ride/SwingRope.cpp b/src/Game/Ride/SwingRope.cpp
+--- a/src/Game/Ride/SwingRope.cpp
++++ b/src/Game/Ride/SwingRope.cpp
+@@ -198,7 +198,7 @@
+ 
+ void SwingRope::exeBindSlideDownStart() {
+     if (MR::isFirstStep(this)) {
+-        MR::startBckPlayer("SwingRopeSlideDownStart", 0L);
++        MR::startBckPlayer("SwingRopeSlideDownStart", s32{0});
+         mSlideSpeed = 0.0f;
+     }
+ 
+@@ -458,7 +458,7 @@
+         MR::endActorCameraAtLanding(this, mCameraInfo);
+         MR::startSound(mRider, "SE_PV_JUMP_S");
+         MR::startSound(mRider, "SE_PM_JUMP_M");
+-        MR::startBckPlayer("SwingRopeSpin", 0L);
++        MR::startBckPlayer("SwingRopeSpin", s32{0});
+ 
+         MR::setPlayerFrontTargetVec(front, 1);
+         MR::endBindAndPlayerWeakGravityJump(this, jumpVec);
+diff --git a/src/Game/Util/NPCUtil.cpp b/src/Game/Util/NPCUtil.cpp
+--- a/src/Game/Util/NPCUtil.cpp
++++ b/src/Game/Util/NPCUtil.cpp
+@@ -552,7 +552,7 @@
+         return false;
+     }
+ 
+-    switch (MR::getRandom(0L, 3L)) {
++    switch (getRandom(s32{0}, s32{3})) {
+     case 0:
+         if (pAction0) {
+             pActor->mParam._1C = pAction0;

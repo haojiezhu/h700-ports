@@ -1,0 +1,242 @@
+diff --git a/include/Game/System/ArchiveHolder.hpp b/include/Game/System/ArchiveHolder.hpp
+--- a/include/Game/System/ArchiveHolder.hpp
++++ b/include/Game/System/ArchiveHolder.hpp
+@@ -29,6 +29,7 @@
+     /// @param pArchiveName The name of the archive.
+     /// @return The pointer to the created entry.
+     ArchiveHolderArchiveEntry* createAndAdd(void*, JKRHeap*, const char*);
++    ArchiveHolderArchiveEntry* createAndAdd(void*, u32, JKRHeap*, const char*);
+ 
+     /// @brief Gets the archive for the given archive name.
+     /// @param pArchiveName The name of the archive.
+diff --git a/include/Game/System/ErrorMessageArchive.hpp b/include/Game/System/ErrorMessageArchive.hpp
+--- a/include/Game/System/ErrorMessageArchive.hpp
++++ b/include/Game/System/ErrorMessageArchive.hpp
+@@ -2,4 +2,5 @@
+ 
+ #include <revolution/types.h>
+ 
+-extern const u8 ErrorMessageArchive_rodata_start[];
++const u8* getErrorMessageArchive();
++inline constexpr u32 cErrorMessageArchiveSize = 0x9ac0;
+diff --git a/include/Game/System/FileLoader.hpp b/include/Game/System/FileLoader.hpp
+--- a/include/Game/System/FileLoader.hpp
++++ b/include/Game/System/FileLoader.hpp
+@@ -22,6 +22,7 @@
+     JKRMemArchive* receiveArchive(const char*);
+     void receiveAllRequestedFile();
+     JKRMemArchive* createAndAddArchive(void*, JKRHeap*, const char*);
++    JKRMemArchive* createAndAddArchive(void*, u32, JKRHeap*, const char*);
+     void getMountedArchiveAndHeap(const char*, JKRArchive**, JKRHeap**) const;
+     void clearRequestFileInfo(bool);
+     void removeHolderIfIsEqualHeap(JKRHeap*);
+diff --git a/include/Game/System/PowerStarNumTable.hpp b/include/Game/System/PowerStarNumTable.hpp
+--- a/include/Game/System/PowerStarNumTable.hpp
++++ b/include/Game/System/PowerStarNumTable.hpp
+@@ -2,4 +2,5 @@
+ 
+ #include <revolution/types.h>
+ 
+-extern const u8 PowerStarNumTable_bcsv_start[];
++const u8* getPowerStarNumTable();
++inline constexpr u32 cPowerStarNumTableSize = 0xd20;
+diff --git a/include/Game/System/StoryProgressTable.hpp b/include/Game/System/StoryProgressTable.hpp
+--- a/include/Game/System/StoryProgressTable.hpp
++++ b/include/Game/System/StoryProgressTable.hpp
+@@ -2,4 +2,5 @@
+ 
+ #include <revolution/types.h>
+ 
+-extern const u8 StoryProgressTable_bcsv_start[];
++const u8* getStoryProgressTable();
++inline constexpr u32 cStoryProgressTableSize = 0x1e0;
+diff --git a/include/Game/Util/FileUtil.hpp b/include/Game/Util/FileUtil.hpp
+--- a/include/Game/Util/FileUtil.hpp
++++ b/include/Game/Util/FileUtil.hpp
+@@ -74,6 +74,7 @@
+     /// @param[in,out] pHeap A pointer to the target heap.
+     /// @param[in] pFilePath A pointer to the null-terminated absolute path of the file.
+     void createAndAddArchive(void* pArcData, JKRHeap* pHeap, const char* pFilePath);
++    void createAndAddArchive(void* pArcData, u32 size, JKRHeap* pHeap, const char* pFilePath);
+ 
+     /// @brief Returns the mounted archive and heap for a given file by pointer.
+     /// @param[in] pFilePath A pointer to the null-terminated absolute path of the archive file.
+diff --git a/src/Game/Screen/GalaxyMap.cpp b/src/Game/Screen/GalaxyMap.cpp
+--- a/src/Game/Screen/GalaxyMap.cpp
++++ b/src/Game/Screen/GalaxyMap.cpp
+@@ -422,7 +422,7 @@
+ 
+ void GalaxyMap::initPaneCtrlPointing() {
+     JMapInfo galaxyInfo;
+-    galaxyInfo.attach(&PowerStarNumTable_bcsv_start);
++    galaxyInfo.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+     ::initIconArray(mIcon, new GalaxyMapIcon*[galaxyInfo.getNumEntries()], galaxyInfo.getNumEntries());
+     ::initIconArray(mCometIcon, new GalaxyMapCometIcon*[galaxyInfo.getNumEntries()], galaxyInfo.getNumEntries());
+     initPointingTarget(galaxyInfo.getNumEntries());
+diff --git a/src/Game/Screen/GalaxyMapDomeIcon.cpp b/src/Game/Screen/GalaxyMapDomeIcon.cpp
+--- a/src/Game/Screen/GalaxyMapDomeIcon.cpp
++++ b/src/Game/Screen/GalaxyMapDomeIcon.cpp
+@@ -127,7 +127,7 @@
+ bool GalaxyMapDomeIcon::isComplete() const {
+     JMapInfo mapInfo = JMapInfo();
+ 
+-    mapInfo.attach(&PowerStarNumTable_bcsv_start);
++    mapInfo.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+ 
+     CheckerIsComplete checker = CheckerIsComplete(_20);
+ 
+@@ -187,7 +187,7 @@
+ bool GalaxyMapDomeIcon::hasNewGalaxy() const {
+     JMapInfo mapInfo = JMapInfo();
+ 
+-    mapInfo.attach(&PowerStarNumTable_bcsv_start);
++    mapInfo.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+ 
+     CheckerIsExistNewGalaxy checker = CheckerIsExistNewGalaxy(_20);
+ 
+diff --git a/src/Game/System/ArchiveHolder.cpp b/src/Game/System/ArchiveHolder.cpp
+--- a/src/Game/System/ArchiveHolder.cpp
++++ b/src/Game/System/ArchiveHolder.cpp
+@@ -40,7 +40,11 @@
+ }
+ 
+ ArchiveHolderArchiveEntry* ArchiveHolder::createAndAdd(void* pData, JKRHeap* pHeap, const char* pArchiveName) {
+-    ArchiveHolderArchiveEntry* entry = new (pHeap, 0) ArchiveHolderArchiveEntry(pData, pHeap, pArchiveName);
++    return createAndAdd(pData, 0, pHeap, pArchiveName);
++}
++
++ArchiveHolderArchiveEntry* ArchiveHolder::createAndAdd(void* pData, u32 size, JKRHeap* pHeap, const char* pArchiveName) {
++    ArchiveHolderArchiveEntry* entry = new (pHeap, 0) ArchiveHolderArchiveEntry(pData, size, pHeap, pArchiveName);
+     OSMutex* mutex = &mMutex;
+     OSLockMutex(mutex);
+ 
+diff --git a/src/Game/System/ErrorMessageArchive.cpp b/src/Game/System/ErrorMessageArchive.cpp
+--- a/src/Game/System/ErrorMessageArchive.cpp
++++ b/src/Game/System/ErrorMessageArchive.cpp
+@@ -1,2 +1,6 @@
+ #include "Game/System/ErrorMessageArchive.hpp"
+-#include <assets/ErrorMessageArchive.hpp>
++#include "platform/embedded_assets.hpp"
++
++const u8* getErrorMessageArchive() {
++    return galaxy::platform::embedded_asset(galaxy::platform::EmbeddedAsset::error_messages).data();
++}
+diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
+--- a/src/Game/System/FileLoader.cpp
++++ b/src/Game/System/FileLoader.cpp
+@@ -92,6 +92,10 @@
+     return mArchiveHolder->createAndAdd(pData, pHeap, pName)->mArchive;
+ }
+ 
++JKRMemArchive* FileLoader::createAndAddArchive(void* data, u32 size, JKRHeap* heap, const char* name) {
++    return mArchiveHolder->createAndAdd(data, size, heap, name)->mArchive;
++}
++
+ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchive, JKRHeap** pHeap) const {
+     mArchiveHolder->getArchiveAndHeap(pName, pArchive, pHeap);
+ }
+diff --git a/src/Game/System/GalaxyNameSortTable.cpp b/src/Game/System/GalaxyNameSortTable.cpp
+--- a/src/Game/System/GalaxyNameSortTable.cpp
++++ b/src/Game/System/GalaxyNameSortTable.cpp
+@@ -4,7 +4,7 @@
+ 
+ s32 GalaxyNameSortTable::getGalaxySortIndex(const char* pName) {
+     JMapInfo info;
+-    info.attach(&PowerStarNumTable_bcsv_start);
++    info.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+ 
+     JMapInfoIter iter = info.findElement("name", pName, 0);
+ 
+diff --git a/src/Game/System/GameDataConst.cpp b/src/Game/System/GameDataConst.cpp
+--- a/src/Game/System/GameDataConst.cpp
++++ b/src/Game/System/GameDataConst.cpp
+@@ -7,7 +7,7 @@
+ 
+ s32 GameDataConst::getPowerStarNumToOpenGalaxy(const char* pGalaxyName) {
+     JMapInfo info;
+-    info.attach(&PowerStarNumTable_bcsv_start);
++    info.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+ 
+     JMapInfoIter element = info.findElement< const char* >("name", pGalaxyName, 0);
+ 
+@@ -69,7 +69,7 @@
+ 
+ u32 GameDataConst::getIncludedGrandGalaxyId(const char* pGalaxyName) {
+     JMapInfo info;
+-    info.attach(&PowerStarNumTable_bcsv_start);
++    info.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+ 
+     JMapInfoIter element = info.findElement< const char* >("name", pGalaxyName, 0);
+ 
+diff --git a/src/Game/System/GameDataHolder.cpp b/src/Game/System/GameDataHolder.cpp
+--- a/src/Game/System/GameDataHolder.cpp
++++ b/src/Game/System/GameDataHolder.cpp
+@@ -31,7 +31,7 @@
+     mStarPieceAlmsStorage = new StarPieceAlmsStorage();
+ 
+     mMapInfo = new JMapInfo();
+-    mMapInfo->attach(StoryProgressTable_bcsv_start);
++    mMapInfo->attach(getStoryProgressTable(), cStoryProgressTableSize);
+ 
+     mChunkHolder = new BinaryDataChunkHolder(4096, 6);
+     mChunkHolder->addChunk(mPlayerStatus);
+diff --git a/src/Game/System/GameEventFlagTable.cpp b/src/Game/System/GameEventFlagTable.cpp
+--- a/src/Game/System/GameEventFlagTable.cpp
++++ b/src/Game/System/GameEventFlagTable.cpp
+@@ -458,7 +458,7 @@
+ 
+     s32 getGalaxyDependedFlags(const char** pFlags, int a1, const char* pName) {
+         JMapInfo info;
+-        info.attach(&PowerStarNumTable_bcsv_start);
++        info.attach(getPowerStarNumTable(), cPowerStarNumTableSize);
+ 
+         JMapInfoIter iter = info.findElement("name", pName, 0);
+ 
+diff --git a/src/Game/System/GameSystemObjHolder.cpp b/src/Game/System/GameSystemObjHolder.cpp
+--- a/src/Game/System/GameSystemObjHolder.cpp
++++ b/src/Game/System/GameSystemObjHolder.cpp
+@@ -31,7 +31,7 @@
+     initDvd();
+     initNAND();
+     initNameObj();
+-    MR::createAndAddArchive((void*)ErrorMessageArchive_rodata_start, MR::getStationedHeapNapa(), "ErrorMessageArchive.arc");
++    MR::createAndAddArchive(const_cast<u8*>(getErrorMessageArchive()), cErrorMessageArchiveSize, MR::getStationedHeapNapa(), "ErrorMessageArchive.arc");
+ }
+ 
+ void GameSystemObjHolder::initAfterStationedResourceLoaded() {
+diff --git a/src/Game/System/PowerStarNumTable.cpp b/src/Game/System/PowerStarNumTable.cpp
+--- a/src/Game/System/PowerStarNumTable.cpp
++++ b/src/Game/System/PowerStarNumTable.cpp
+@@ -1,2 +1,6 @@
+ #include "Game/System/PowerStarNumTable.hpp"
+-#include <assets/PowerStarNumTable.hpp>
++#include "platform/embedded_assets.hpp"
++
++const u8* getPowerStarNumTable() {
++    return galaxy::platform::embedded_asset(galaxy::platform::EmbeddedAsset::galaxy_info).data();
++}
+diff --git a/src/Game/System/StoryProgressTable.cpp b/src/Game/System/StoryProgressTable.cpp
+--- a/src/Game/System/StoryProgressTable.cpp
++++ b/src/Game/System/StoryProgressTable.cpp
+@@ -1,2 +1,6 @@
+ #include "Game/System/StoryProgressTable.hpp"
+-#include <assets/StoryProgressTable.hpp>
++#include "platform/embedded_assets.hpp"
++
++const u8* getStoryProgressTable() {
++    return galaxy::platform::embedded_asset(galaxy::platform::EmbeddedAsset::story_progress).data();
++}
+diff --git a/src/Game/Util/FileUtil.cpp b/src/Game/Util/FileUtil.cpp
+--- a/src/Game/Util/FileUtil.cpp
++++ b/src/Game/Util/FileUtil.cpp
+@@ -116,6 +116,10 @@
+         SingletonHolder< FileLoader >::get()->createAndAddArchive(pArcData, pHeap, pFilePath);
+     }
+ 
++    void createAndAddArchive(void* data, u32 size, JKRHeap* heap, const char* path) {
++        SingletonHolder< FileLoader >::get()->createAndAddArchive(data, size, heap, path);
++    }
++
+     void getMountedArchiveAndHeap(const char* pFilePath, JKRArchive** ppArchive, JKRHeap** ppHeap) {
+         char filePath[256];
+         makeFileNameConsideringLanguage(filePath, sizeof(filePath), pFilePath);

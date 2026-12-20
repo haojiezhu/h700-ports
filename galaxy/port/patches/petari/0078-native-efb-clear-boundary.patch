@@ -1,0 +1,20 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -375,6 +375,9 @@
+     GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+     GXSetCullMode(GX_CULL_BACK);
+ 
++#ifndef __MWERKS__
++    galaxy_gx_clear_efb(param1, param2, param3, param4, color.r, color.g, color.b, color.a);
++#else
+     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+     {
+         GXPosition2u16(param1, param2);
+@@ -390,6 +393,7 @@
+         GXTexCoord2u8(0, 1);
+     }
+     GXEnd();
++#endif
+ 
+     GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z24X8, 0);
+     GXSetZCompLoc(GX_TRUE);

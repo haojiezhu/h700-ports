@@ -1,0 +1,15 @@
+--- a/src/Game/Camera/CameraShaker.cpp
++++ b/src/Game/Camera/CameraShaker.cpp
+@@ -69,8 +69,10 @@
+ 
+     static const f32 cSinglyIntensity[] = {0.3f, 1.0f, 3.0f};
+ 
+-    // Should be i < NR_HORIZONTAL_TASKS
+-    for (u32 i = 0; i < NR_VERTICAL_TASKS; i++) {
++    // Reading and writing past these three-element arrays is undefined in C++; a compiler
++    // may turn the loop into an endless one. The extra console tasks were overwritten by
++    // createInfinityTask and never used.
++    for (u32 i = 0; i < NR_HORIZONTAL_TASKS; i++) {
+         CameraShakePatternSingly* singly = new CameraShakePatternSingly(cSinglyIntensity[i]);
+ 
+         singly->setDirection(TVec2f(1.0f, 0.0f));

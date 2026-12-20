@@ -1,0 +1,17 @@
+set_source_files_properties("${PETARI_SOURCE_DIR}/src/RVL_SDK/kpad/KPAD.c" PROPERTIES LANGUAGE CXX)
+add_library(petari_native_input STATIC
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_input.cpp"
+    "${PETARI_SOURCE_DIR}/src/RVL_SDK/kpad/KPAD.c")
+target_link_libraries(petari_native_input PUBLIC petari_native_math petari_native_heap petari_native_threads petari_native_diagnostics)
+target_compile_options(petari_native_input PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)
+if(BUILD_TESTING)
+    add_executable(petari_native_input_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/native_input_tests.cpp")
+    target_link_libraries(petari_native_input_test PRIVATE petari_native_input petari_scoped_new)
+    if(APPLE)
+        target_link_options(petari_native_input_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(petari_native_input_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME petari_native_input COMMAND petari_native_input_test)
+    set_tests_properties(petari_native_input PROPERTIES TIMEOUT 15)
+endif()

@@ -1,0 +1,43 @@
+--- a/include/Game/System/FunctionAsyncExecutor.hpp
++++ b/include/Game/System/FunctionAsyncExecutor.hpp
+@@ -27,6 +27,7 @@
+     OSMessageQueue mQueue;
+     OSMessage mMessage;
+     OSThread* mSubmitter;
++    JKRHeap* mSubmitHeap;
+     bool mWaitClaimed;
+     bool mBackground;
+ };
+--- a/src/Game/System/FunctionAsyncExecutor.cpp
++++ b/src/Game/System/FunctionAsyncExecutor.cpp
+@@ -1,4 +1,5 @@
+ #include "Game/System/FunctionAsyncExecutor.hpp"
++#include "compat/native_heap.hpp"
+ #include "Game/Util/Functor.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+@@ -26,7 +27,7 @@
+ 
+ FunctionAsyncExecInfo::FunctionAsyncExecInfo(MR::FunctorBase* function, int priority, const char* name)
+     : mFunc(function), mPriority(priority), mName(name), mIsEnd(false), mMessage(nullptr),
+-      mSubmitter(OSGetCurrentThread()), mWaitClaimed(false), mBackground(false) {
++      mSubmitter(OSGetCurrentThread()), mSubmitHeap(JKRHeap::getCurrentHeap()), mWaitClaimed(false), mBackground(false) {
+     OSInitMessageQueue(&mQueue, &mMessage, 1);
+ }
+ 
+@@ -66,7 +67,14 @@
+         mExecuting = true;
+     }
+     auto* info = static_cast<FunctionAsyncExecInfo*>(message);
+-    try { info->execute(); }
++    try {
++        if (info->mSubmitHeap) {
++            galaxy::compat::HeapAllocationScope allocation(info->mSubmitHeap);
++            info->execute();
++        } else {
++            info->execute();
++        }
++    }
+     catch (...) { ExecutorGuard guard; mExecuting = false; throw; }
+     ExecutorGuard guard;
+     mExecuting = false;

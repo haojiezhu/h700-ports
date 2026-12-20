@@ -1,0 +1,111 @@
+--- a/libs/JSystem/include/JSystem/JAudio2/JAUAudioArcInterpreter.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAUAudioArcInterpreter.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <revolution/types.h>
++#include <cstddef>
+ 
+ class JAUAudioArcInterpreter {
+ public:
+@@ -20,22 +21,16 @@
+     virtual void beginBNKList(u32, u32) = 0;
+     virtual void endBNKList() = 0;
+     bool parse(void const*);
++    bool parse(void const*, std::size_t);
+     virtual bool readCommandMore(u32);
+     bool readCommand_();
+ 
+-    u8 readU8_() {
+-        return *mReadPtr++;
+-    }
++    u8 readU8_();
++    u32 readU32_();
++    const void* getContent_(u32 offset, u32 length = 1) const;
+ 
+-    u32 readU32_() {
+-        u32 temp = *(u32*)mReadPtr;
+-        mReadPtr += 4;
+-        return temp;
+-    }
+-    const void* getContent_(u32 offset) const {
+-        return mBase + offset;
+-    }
+-
++    std::size_t mNativeSize = 0;
++    bool mNativeEnded = false;
+     /* 0x04 */ const u8* mReadPtr;
+     /* 0x08 */ const u8* mBase;
+ };
+--- a/src/JSystem/JAudio2/JAUAudioArcInterpreter.cpp
++++ b/src/JSystem/JAudio2/JAUAudioArcInterpreter.cpp
+@@ -1,4 +1,6 @@
+ #include "JSystem/JAudio2/JAUAudioArcInterpreter.hpp"
++#include "compat/native_archive.hpp"
++#include "assets/bytes.hpp"
+ 
+ JAUAudioArcInterpreter::JAUAudioArcInterpreter() {
+     mBase = nullptr;
+@@ -9,14 +11,7 @@
+ }
+ 
+ bool JAUAudioArcInterpreter::parse(void const* mData) {
+-    mBase = (const u8*)mData;
+-    mReadPtr = mBase;
+-    if (readU32_() != 'AA_<') {
+-        return false;
+-    }
+-    while (readCommand_()) {
+-    }
+-    return true;
++    return parse(mData, galaxy::compat::resolve_native_resource_size(mData));
+ }
+ 
+ bool JAUAudioArcInterpreter::readCommandMore(u32 param_0) {
+@@ -27,6 +22,7 @@
+     u32 cmd = readU32_();
+     switch (cmd) {
+     case '>_AA':
++        mNativeEnded = true;
+         return false;
+     case 'ws  ': {
+         u32 var1 = readU32_();
+@@ -53,26 +49,26 @@
+     case 'bsc ': {
+         u32 var1 = readU32_();
+         u32 var2 = readU32_();
+-        readBSC(getContent_(var1), var2 - var1);
++        readBSC(getContent_(var1, var2 - var1), var2 - var1);
+         break;
+     }
+     case 'bst ': {
+         u32 var1 = readU32_();
+         u32 var2 = readU32_();
+-        readBST(getContent_(var1), var2 - var1);
++        readBST(getContent_(var1, var2 - var1), var2 - var1);
+         break;
+     }
+     case 'bstn': {
+         u32 var1 = readU32_();
+         u32 var2 = readU32_();
+-        readBSTN(getContent_(var1), var2 - var1);
++        readBSTN(getContent_(var1, var2 - var1), var2 - var1);
+         break;
+     }
+     case 'bms ': {
+         u32 var1 = readU32_();
+         u32 var2 = readU32_();
+         u32 var3 = readU32_();
+-        readBMS(var1, getContent_(var2), var3 - var2);
++        readBMS(var1, getContent_(var2, var3 - var2), var3 - var2);
+         break;
+     }
+     case 'bmsa': {
+@@ -106,6 +102,7 @@
+     }
+     default:
+         if (!readCommandMore(cmd)) {
++            throw galaxy::assets::AssetError("unsupported BAA command");
+         }
+         break;
+     }

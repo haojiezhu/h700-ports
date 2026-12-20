@@ -1,0 +1,33 @@
+--- a/libs/nw4r/include/nw4r/lyt/layout.h
++++ b/libs/nw4r/include/nw4r/lyt/layout.h
+@@ -1,4 +1,6 @@
+ #pragma once
++#include <memory>
++namespace galaxy::compat { class NativeLayoutSources; }
+ #include "assets/byte_view.hpp"
+ #include <limits>
+ #include <cstdint>
+@@ -117,6 +119,7 @@
+             Size mLayoutSize;
+             u8 _20;
+             std::vector<galaxy::assets::ByteView> mTextureSources;
++            std::unique_ptr<galaxy::compat::NativeLayoutSources> mNativeSources;
+         };
+ 
+         template < typename T >
+--- a/src/nw4r/lyt/lyt_layout.cpp
++++ b/src/nw4r/lyt/lyt_layout.cpp
+@@ -233,12 +233,7 @@
+                     else if (found->size()!=span.size()) throw std::runtime_error("conflicting animated layout source extent");
+                 }
+             }
+-            std::vector<galaxy::gx::NativeSource> sources;
+-            sources.reserve(spans.size());
+-            for (const auto span : spans) {
+-                sources.push_back(galaxy::gx::register_bound_source(span.data(), span.size(), galaxy::gx::SourceEncoding::canonical_big_endian));
+-                if (!sources.back()) throw std::runtime_error("invalid native layout texture registration");
+-            }
++            galaxy::compat::retain_native_layout_sources(mNativeSources, this, spans);
+             mpRootPane->Draw(rInfo);
+             GXFlush();
+         }

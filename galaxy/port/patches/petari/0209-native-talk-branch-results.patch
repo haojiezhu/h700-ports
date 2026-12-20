@@ -1,0 +1,56 @@
+--- a/src/Game/NPC/TalkDirector.cpp
++++ b/src/Game/NPC/TalkDirector.cpp
+@@ -388,7 +388,39 @@
+     return demoType;
+ }
+ 
+-// Gets the arg-th bool of TalkDirector's booleans, which start at 0x70
++// The arg-th of TalkDirector's 28 booleans, which follow each other from byte 0x70 of the
++// console layout: indexed by member, since pointers before them move that offset here.
++static bool TalkDirector::* const sBranchResults[] = {
++    &TalkDirector::mIsKinopioExplorerRescued,
++    &TalkDirector::mIsKinopioExplorerOrganize,
++    &TalkDirector::mIsKinopioExplorerTalkGetGrandStar2,
++    &TalkDirector::mIsKinopioExplorerTrickComet,
++    &TalkDirector::mIsKinopioExplorerTalkGetGrandStar3,
++    &TalkDirector::mIsKinopioExplorerStartMessenger,
++    &TalkDirector::mIsKinopioExplorerTalkGetGrandStar4,
++    &TalkDirector::mIsKinopioExplorerTalkGetGrandStar5,
++    &TalkDirector::mIsKinopioExplorerTalkGetGrandStar6,
++    &TalkDirector::mIsKinopioExplorerTalkGoFinalBattle,
++    &TalkDirector::mIsEndLuigiHideAndSeek,
++    &TalkDirector::mIsKinopioExplorerCompleteTrickComet,
++    &TalkDirector::_7C,
++    &TalkDirector::_7D,
++    &TalkDirector::mHasOneGreenStar,
++    &TalkDirector::mHasTwoGreenStars,
++    &TalkDirector::mHasThreeGreenStars,
++    &TalkDirector::mIsUnlockedRedDriver,
++    &TalkDirector::_82,
++    &TalkDirector::mIsActiveLuigiHideAndSeek,
++    &TalkDirector::mIsGalaxyPurpleCometLaunch,
++    &TalkDirector::misRosettaTalkTorchLecture,
++    &TalkDirector::mIsRosettaTalkTrickComet,
++    &TalkDirector::mIsRosettaTalkKoopa,
++    &TalkDirector::mIsRosettaTalkCountDownStart,
++    &TalkDirector::mIsRosettaTalkAstroDemoRecover,
++    &TalkDirector::mIsRosettaTalkTorchProgress,
++    &TalkDirector::mIsOnGameEventFlagViewNormalEnding,
++};
++
+ bool TalkDirector::getBranchResult(u16 arg) {
+     if (arg == 18) {
+         return MR::isAnyPlayerLeftSupply();
+@@ -402,7 +434,11 @@
+         return MR::isOnLuigiHiding();
+     }
+ 
+-    return (reinterpret_cast< bool* >(this) + arg)[0x70];
++    if (arg >= sizeof(sBranchResults) / sizeof(*sBranchResults)) {
++        return false;
++    }
++
++    return this->*sBranchResults[arg];
+ }
+ 
+ void TalkDirector::initBranchResult() {

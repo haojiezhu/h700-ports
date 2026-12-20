@@ -1,0 +1,215 @@
+diff --git a/include/Game/System/FunctionAsyncExecutor.hpp b/include/Game/System/FunctionAsyncExecutor.hpp
+--- a/include/Game/System/FunctionAsyncExecutor.hpp
++++ b/include/Game/System/FunctionAsyncExecutor.hpp
+@@ -30,6 +30,7 @@ public:
+     JKRHeap* mSubmitHeap;
+     bool mWaitClaimed;
+     bool mBackground;
++    bool mIdle;
+ };
+ 
+ class FunctionAsyncExecutorThread : public OSThreadWrapper {
+@@ -45,12 +46,16 @@ class FunctionAsyncExecutorOnMainThread {
+ public:
+     FunctionAsyncExecutorOnMainThread(OSThread*);
+     void update();
++    bool updateIdle();
+ 
+     bool mExecuting;
+     OSMessageQueue mQueue;
+     OSMessage mMsgArray[64];
+     OSThread* mThread;
+     s32 mPending;
++
++private:
++    void run(FunctionAsyncExecInfo*);
+ };
+ 
+ class FunctionAsyncExecutor {
+@@ -63,7 +68,7 @@ public:
+ 
+     void update();
+     void start(const MR::FunctorBase&, int, const char*);
+-    bool startOnMainThread(const MR::FunctorBase&, const char*);
++    bool startOnMainThread(const MR::FunctorBase&, const char*, bool idle = false);
+     void waitForEnd(const char*);
+     bool isEnd(const char*) const;
+     OSThread* getOSThread(const char*);
+diff --git a/include/Game/Util/SystemUtil.hpp b/include/Game/Util/SystemUtil.hpp
+--- a/include/Game/Util/SystemUtil.hpp
++++ b/include/Game/Util/SystemUtil.hpp
+@@ -35,6 +35,8 @@ namespace MR {
+     void clearFileLoaderRequestFileInfo(bool);
+     void startFunctionAsyncExecute(const MR::FunctorBase&, int, const char*);
+     bool startFunctionAsyncExecuteOnMainThread(const MR::FunctorBase&, const char*);
++    // Like startFunctionAsyncExecuteOnMainThread, but may also run while the main thread waits for a retrace.
++    bool startFunctionAsyncExecuteOnMainThreadAtIdle(const MR::FunctorBase&, const char*);
+     void waitForEndFunctionAsyncExecute(const char*);
+     bool isEndFunctionAsyncExecute(const char*);
+     bool tryEndFunctionAsyncExecute(const char*);
+diff --git a/src/Game/LiveActor/DisplayListMaker.cpp b/src/Game/LiveActor/DisplayListMaker.cpp
+--- a/src/Game/LiveActor/DisplayListMaker.cpp
++++ b/src/Game/LiveActor/DisplayListMaker.cpp
+@@ -42,7 +42,7 @@ void DisplayListMaker::diff() {
+ }
+ 
+ void DisplayListMaker::newDifferedDisplayList() {
+-    if (MR::startFunctionAsyncExecuteOnMainThread(
++    if (MR::startFunctionAsyncExecuteOnMainThreadAtIdle(
+             MR::Functor(this, &DisplayListMaker::newDifferedDisplayListOnMainThread, JKRHeap::getCurrentHeap()), "prepareMaterialDisplayLists")) {
+         MR::waitForEndFunctionAsyncExecute("prepareMaterialDisplayLists");
+     }
+diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/FunctionAsyncExecutor.cpp
+--- a/src/Game/System/FunctionAsyncExecutor.cpp
++++ b/src/Game/System/FunctionAsyncExecutor.cpp
+@@ -2,6 +2,7 @@
+ #include "compat/native_heap.hpp"
+ #include "Game/Util/Functor.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
++#include "platform/native_video.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -23,11 +24,13 @@ void complete(FunctionAsyncExecInfo* info) {
+     if (!OSSendMessage(&info->mQueue, nullptr, OS_MESSAGE_NOBLOCK))
+         fail("task completion published twice");
+ }
++FunctionAsyncExecutorOnMainThread* sIdleDispatcher = nullptr;
++bool runIdleMainThreadTask() { return sIdleDispatcher && sIdleDispatcher->updateIdle(); }
+ }
+ 
+ FunctionAsyncExecInfo::FunctionAsyncExecInfo(MR::FunctorBase* function, int priority, const char* name)
+     : mFunc(function), mPriority(priority), mName(name), mIsEnd(false), mMessage(nullptr),
+-      mSubmitter(OSGetCurrentThread()), mSubmitHeap(JKRHeap::getCurrentHeap()), mWaitClaimed(false), mBackground(false) {
++      mSubmitter(OSGetCurrentThread()), mSubmitHeap(JKRHeap::getCurrentHeap()), mWaitClaimed(false), mBackground(false), mIdle(false) {
+     OSInitMessageQueue(&mQueue, &mMessage, 1);
+ }
+ 
+@@ -66,7 +69,28 @@ void FunctionAsyncExecutorOnMainThread::update() {
+         --mPending;
+         mExecuting = true;
+     }
+-    auto* info = static_cast<FunctionAsyncExecInfo*>(message);
++    run(static_cast<FunctionAsyncExecInfo*>(message));
++}
++
++// Runs the queue head while the owner waits for a retrace, if it was submitted for idle time.
++bool FunctionAsyncExecutorOnMainThread::updateIdle() {
++    if (OSGetCurrentThread() != mThread) return false;
++    OSMessage message;
++    {
++        ExecutorGuard guard;
++        if (mExecuting || !OSReceiveMessage(&mQueue, &message, OS_MESSAGE_NOBLOCK)) return false;
++        if (!static_cast<FunctionAsyncExecInfo*>(message)->mIdle) {
++            if (!OSJamMessage(&mQueue, message, OS_MESSAGE_NOBLOCK)) fail("main callback head slot was taken");
++            return false;
++        }
++        --mPending;
++        mExecuting = true;
++    }
++    run(static_cast<FunctionAsyncExecInfo*>(message));
++    return true;
++}
++
++void FunctionAsyncExecutorOnMainThread::run(FunctionAsyncExecInfo* info) {
+     try {
+         if (info->mSubmitHeap) {
+             galaxy::compat::HeapAllocationScope allocation(info->mSubmitHeap);
+@@ -91,6 +115,8 @@ FunctionAsyncExecutor::FunctionAsyncExecutor()
+     }
+     mMainThreadExec = new (mHeap, 0) FunctionAsyncExecutorOnMainThread(OSGetCurrentThread());
+     if (!mMainThreadExec) fail("main dispatcher allocation failed");
++    sIdleDispatcher = mMainThreadExec;
++    galaxy::platform::set_retrace_idle_work(runIdleMainThreadTask);
+ }
+ 
+ FunctionAsyncExecutor::~FunctionAsyncExecutor() {
+@@ -104,6 +130,10 @@ FunctionAsyncExecutor::~FunctionAsyncExecutor() {
+     mHolders.clear();
+     for (auto& task : mTasks) task.reset();
+     for (auto* thread : mThreads) delete thread;
++    if (sIdleDispatcher == mMainThreadExec) {
++        galaxy::platform::set_retrace_idle_work(nullptr);
++        sIdleDispatcher = nullptr;
++    }
+     delete mMainThreadExec;
+     mHeap->destroy();
+ }
+@@ -139,23 +169,27 @@ void FunctionAsyncExecutor::start(const MR::FunctorBase& function, int priority,
+         fail("reserved background queue is unexpectedly full");
+ }
+ 
+-bool FunctionAsyncExecutor::startOnMainThread(const MR::FunctorBase& function, const char* name) {
++bool FunctionAsyncExecutor::startOnMainThread(const MR::FunctorBase& function, const char* name, bool idle) {
+     if (OSGetCurrentThread() == mMainThreadExec->mThread) {
+         { ExecutorGuard guard; checkAccepting(); }
+         function();
+         return false;
+     }
+-    ExecutorGuard guard;
+-    checkAccepting();
+-    if (!name) fail("invalid main submission");
+-    if (mMainThreadExec->mPending == ARRAY_SIZE(mMainThreadExec->mMsgArray))
+-        fail("main callback queue is full");
+-    ++mMainThreadExec->mPending;
+-    FunctionAsyncExecInfo* info;
+-    try { info = createAndAddExecInfo(function, 0, name); }
+-    catch (...) { --mMainThreadExec->mPending; throw; }
+-    if (!OSSendMessage(&mMainThreadExec->mQueue, info, OS_MESSAGE_NOBLOCK))
+-        fail("reserved main callback queue is unexpectedly full");
++    {
++        ExecutorGuard guard;
++        checkAccepting();
++        if (!name) fail("invalid main submission");
++        if (mMainThreadExec->mPending == ARRAY_SIZE(mMainThreadExec->mMsgArray))
++            fail("main callback queue is full");
++        ++mMainThreadExec->mPending;
++        FunctionAsyncExecInfo* info;
++        try { info = createAndAddExecInfo(function, 0, name); }
++        catch (...) { --mMainThreadExec->mPending; throw; }
++        info->mIdle = idle;
++        if (!OSSendMessage(&mMainThreadExec->mQueue, info, OS_MESSAGE_NOBLOCK))
++            fail("reserved main callback queue is unexpectedly full");
++    }
++    if (idle) galaxy::platform::signal_retrace_idle_work();
+     return true;
+ }
+ 
+diff --git a/src/Game/Util/LiveActorUtil.cpp b/src/Game/Util/LiveActorUtil.cpp
+--- a/src/Game/Util/LiveActorUtil.cpp
++++ b/src/Game/Util/LiveActorUtil.cpp
+@@ -651,7 +651,7 @@ namespace MR {
+                 }
+             }
+         } animation{pActor, JKRHeap::getCurrentHeap()};
+-        if (startFunctionAsyncExecuteOnMainThread(MR::Functor(&animation, &Animation::run), "calcActorAnimationDirect")) {
++        if (startFunctionAsyncExecuteOnMainThreadAtIdle(MR::Functor(&animation, &Animation::run), "calcActorAnimationDirect")) {
+             waitForEndFunctionAsyncExecute("calcActorAnimationDirect");
+         }
+     }
+diff --git a/src/Game/Util/ModelUtil.cpp b/src/Game/Util/ModelUtil.cpp
+--- a/src/Game/Util/ModelUtil.cpp
++++ b/src/Game/Util/ModelUtil.cpp
+@@ -622,7 +622,7 @@ namespace MR {
+                 result = createJ3DModelOnMainThread(holder, name, flags);
+             }
+         } creation{holder, name, flags, JKRHeap::getCurrentHeap()};
+-        if (startFunctionAsyncExecuteOnMainThread(MR::Functor(&creation, &Creation::run), "createJ3DModel")) {
++        if (startFunctionAsyncExecuteOnMainThreadAtIdle(MR::Functor(&creation, &Creation::run), "createJ3DModel")) {
+             waitForEndFunctionAsyncExecute("createJ3DModel");
+         }
+         return creation.result;
+diff --git a/src/Game/Util/SystemUtil.cpp b/src/Game/Util/SystemUtil.cpp
+--- a/src/Game/Util/SystemUtil.cpp
++++ b/src/Game/Util/SystemUtil.cpp
+@@ -105,6 +105,10 @@ bool MR::startFunctionAsyncExecuteOnMainThread(const MR::FunctorBase& rFunc, con
+     return ::getFunctionAsyncExecutor()->startOnMainThread(rFunc, pThreadName);
+ }
+ 
++bool MR::startFunctionAsyncExecuteOnMainThreadAtIdle(const FunctorBase& rFunc, const char* pThreadName) {
++    return ::getFunctionAsyncExecutor()->startOnMainThread(rFunc, pThreadName, true);
++}
++
+ void MR::waitForEndFunctionAsyncExecute(const char* pThreadName) {
+     ::getFunctionAsyncExecutor()->waitForEnd(pThreadName);
+ }

@@ -1,0 +1,114 @@
+--- a/src/JSystem/JAudio2/JASSeqParser.cpp
++++ b/src/JSystem/JAudio2/JASSeqParser.cpp
+@@ -1,4 +1,7 @@
+ #include "JSystem/JAudio2/JASSeqParser.hpp"
++#include "compat/native_sequence_report.hpp"
++#include "compat/native_archive.hpp"
++#include "assets/byte_view.hpp"
+ #include "JSystem/JAudio2/JASCalc.hpp"
+ #include "JSystem/JAudio2/JASReport.hpp"
+ #include "JSystem/JAudio2/JASSeqCtrl.hpp"
+@@ -733,73 +736,19 @@
+     return 0;
+ }
+ 
+-s32 JASSeqParser::cmdPrintf(JASTrack* track, u32* args) {
+-    char formatString[0x80];
+-    u32 values[4];
+-    u8 formatTypes[4];
+-    u32 numValues = 0, i;
+-    for (i = 0; i < sizeof(formatString); i++) {
+-        formatString[i] = track->getSeqCtrl()->readByte();
+-
+-        if (formatString[i] == 0) {
+-            break;
+-        }
+-        if (formatString[i] == '\\') {
+-            formatString[i] = track->getSeqCtrl()->readByte();
+-            if (formatString[i] == 0) {
+-                break;
+-            }
+-
+-            switch (formatString[i]) {
+-            case 'n':
+-                formatString[i] = '\r';
+-                break;
+-            }
+-        } else if (formatString[i] == '%') {
+-            i++;
+-            formatString[i] = track->getSeqCtrl()->readByte();
+-
+-            if (formatString[i] == 0) {
+-                break;
+-            }
+-
+-            switch (formatString[i]) {
+-            case 'd':
+-                formatTypes[numValues] = 0;
+-                break;
+-            case 'x':
+-                formatTypes[numValues] = 1;
+-                break;
+-            case 's':
+-                formatTypes[numValues] = 2;
+-                break;
+-            case 'r':
+-                formatTypes[numValues] = 3;
+-                formatString[i] = 'd';
+-                break;
+-            case 'R':
+-                formatTypes[numValues] = 4;
+-                formatString[i] = 'x';
+-                break;
+-            }
+-            numValues++;
+-        }
+-    }
+-
+-    for (i = 0; i < numValues; i++) {
+-        values[i] = track->getSeqCtrl()->readByte();
+-        switch (formatTypes[i]) {
+-        case 2:
+-            values[i] = (u32)track->getSeqCtrl()->getAddr(values[i]);
+-            break;
+-        case 3:
+-        case 4:
+-            values[i] = readReg(track, JSULoByte(values[i]));
+-            break;
+-        }
+-    }
+-
+-    JASReport(formatString, values[0], values[1], values[2], values[3]);
++s32 JASSeqParser::cmdPrintf(JASTrack* track, u32*) {
++    auto* control = track->getSeqCtrl();
++    const auto message = galaxy::compat::sequence_report(
++        [&] { return control->readByte(); },
++        [&](u8 index) { return readReg(track, index); },
++        [&](u8 offset) {
++            if (!JASReportEnabled()) return std::string_view{};
++            const auto size = galaxy::compat::resolve_native_resource_size(control->getBase());
++            const galaxy::assets::ByteView bytes(control->getBase(), size);
++            bytes.check(offset, 1);
++            return bytes.cstring(offset, bytes.size() - offset);
++        });
++    JASReport("%s", message.c_str());
+     return 0;
+ }
+ 
+--- a/src/JSystem/JAudio2/JASReport.cpp
++++ b/src/JSystem/JAudio2/JASReport.cpp
+@@ -34,3 +34,5 @@
+ 
+     OSUnlockMutex(pMutex);
+ }
++
++bool JASReportEnabled() { return sBuffer != nullptr; }
+--- a/libs/JSystem/include/JSystem/JAudio2/JASReport.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASReport.hpp
+@@ -1,3 +1,4 @@
+ #pragma once
+ 
+-void JASReport(const char*, ...);
+\ No newline at end of file
++void JASReport(const char*, ...);
++bool JASReportEnabled();

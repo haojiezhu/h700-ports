@@ -1,0 +1,19 @@
+--- a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
+@@ -103,6 +103,16 @@
+             psq_st u, 24(destination), 0, 0
+             stfs v, 32(destination)
+         }
++#else
++        const Mtx33 values = {
++            {mtx[0][0], mtx[0][1], mtx[0][2]},
++            {mtx[1][0], mtx[1][1], mtx[1][2]},
++            {mtx[2][0], mtx[2][1], mtx[2][2]}
++        };
++        auto& out = mpNrmMtxArr[1][mCurrentViewNo][idx];
++        for (unsigned row = 0; row < 3; ++row)
++            for (unsigned column = 0; column < 3; ++column)
++                out[row][column] = values[row][column];
+ #endif
+     }
+ 

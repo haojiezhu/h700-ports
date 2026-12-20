@@ -1,0 +1,33 @@
+--- a/include/Game/Player/RushEndInfo.hpp
++++ b/include/Game/Player/RushEndInfo.hpp
+@@ -16,10 +16,12 @@
+     /* 0x1C */ LiveActor* _1C;
+     /* 0x20 */ union {
+         u32 _20;
++        // Declared last to first so each field keeps the bits the original big-endian
++        // compiler gave it: readers test _20 directly (mDamageType is _20 >> 24 & 15).
+         struct {
+-            u32 _0 : 4;
+-            u32 mDamageType : 4;
+             u32 _8 : 24;
++            u32 mDamageType : 4;
++            u32 _0 : 4;
+         } mFlags;
+     };
+ };
+--- a/libs/nw4r/include/nw4r/lyt/textBox.h
++++ b/libs/nw4r/include/nw4r/lyt/textBox.h
+@@ -101,9 +101,12 @@
+             u16 mTextLen;
+             u8 mTextPosition;
+             union {
++                // Declared last to first, keeping the original big-endian allocation:
++                // alignment is read back as mBitsu8 >> 5 & 3.
+                 struct {
+-                    u8 bAllocFont : 1;
++                    u8 : 5;
+                     u8 textAlignment : 2;
++                    u8 bAllocFont : 1;
+                 } mBits;
+                 u8 mBitsu8;
+             };

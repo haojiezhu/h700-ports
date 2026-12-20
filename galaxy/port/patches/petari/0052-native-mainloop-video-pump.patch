@@ -1,0 +1,26 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -1,3 +1,4 @@
++#include "platform/native_video.hpp"
+ #include "Game/System/MainLoopFramework.hpp"
+ #include "Game/System/DrawSyncManager.hpp"
+ #include "Game/Util/BothDirList.hpp"
+@@ -431,6 +432,7 @@
+                 currentTime = OSGetTime();
+             }
+             nextTime = currentTime + tickDuration;
++            galaxy::platform::pump_native_video();
+         } else {
+             static u32 nextCount;
+             static s8 countInitialized;
+@@ -443,8 +445,8 @@
+             OSMessage message;
+             u32 retrace;
+             do {
+-                if (!OSReceiveMessage(JUTVideo::getManager()->getMessageQueue(), &message, OS_MESSAGE_BLOCK)) {
+-                    message = nullptr;
++                while (!OSReceiveMessage(JUTVideo::getManager()->getMessageQueue(), &message, OS_MESSAGE_NOBLOCK)) {
++                    VIWaitForRetrace();
+                 }
+                 retrace = static_cast< u32 >(reinterpret_cast< std::uintptr_t >(message));
+             } while ((s32)(retrace - nextCount) < 0);

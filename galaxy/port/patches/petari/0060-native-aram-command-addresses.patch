@@ -1,0 +1,153 @@
+--- a/libs/JSystem/include/JSystem/JKernel/JKRAramPiece.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRAramPiece.hpp
+@@ -9,7 +9,7 @@
+ 
+ class JKRAMCommand {
+ public:
+-    typedef void (*AsyncCallback)(u32);
++    typedef void (*AsyncCallback)(uintptr_t);
+ 
+     JKRAMCommand();
+     ~JKRAMCommand();
+@@ -21,8 +21,8 @@
+ 
+     /* 0x40 */ s32 mTransferDirection;
+     /* 0x44 */ u32 mDataLength;
+-    /* 0x48 */ u32 mSrc;
+-    /* 0x4C */ u32 mDst;
++    /* 0x48 */ uintptr_t mSrc;
++    /* 0x4C */ uintptr_t mDst;
+     /* 0x50 */ JKRAramBlock* mAramBlock;
+     /* 0x54 */ u32 field_0x54;
+     /* 0x58 */ AsyncCallback mCallback;
+@@ -48,13 +48,13 @@
+ 
+ class JKRAramPiece {
+ public:
+-    static JKRAMCommand* prepareCommand(int direction, u32 src, u32 dst, u32 length, JKRAramBlock* block, JKRAMCommand::AsyncCallback callback);
++    static JKRAMCommand* prepareCommand(int direction, uintptr_t src, uintptr_t dst, u32 length, JKRAramBlock* block, JKRAMCommand::AsyncCallback callback);
+     static void sendCommand(JKRAMCommand*);
+-    static JKRAMCommand* orderAsync(int direction, u32 source, u32 destination, u32 length, JKRAramBlock* block,
++    static JKRAMCommand* orderAsync(int direction, uintptr_t source, uintptr_t destination, u32 length, JKRAramBlock* block,
+                                     JKRAMCommand::AsyncCallback callback);
+     static BOOL sync(JKRAMCommand*, int);
+-    static BOOL orderSync(int, unsigned long, unsigned long, unsigned long, JKRAramBlock*);
+-    static void doneDMA(unsigned long);
++    static BOOL orderSync(int, uintptr_t, uintptr_t, u32, JKRAramBlock*);
++    static void doneDMA(uintptr_t);
+     static void startDMA(JKRAMCommand*);
+ 
+     static OSMutex mMutex;
+@@ -72,6 +72,6 @@
+     JKRAramPiece::sendCommand(command);
+ }
+ 
+-inline BOOL JKRAramPcs(int direction, u32 source, u32 destination, u32 length, JKRAramBlock* block) {
++inline BOOL JKRAramPcs(int direction, uintptr_t source, uintptr_t destination, u32 length, JKRAramBlock* block) {
+     return JKRAramPiece::orderSync(direction, source, destination, length, block);
+ }
+--- a/src/JSystem/JKernel/JKRAramPiece.cpp
++++ b/src/JSystem/JKernel/JKRAramPiece.cpp
+@@ -4,7 +4,7 @@
+ #include "JSystem/JKernel/JKRDecomp.hpp"
+ #include "JSystem/JUtility/JUTException.hpp"
+ 
+-JKRAMCommand* JKRAramPiece::prepareCommand(int direction, u32 src, u32 dst, u32 length, JKRAramBlock* block, JKRAMCommand::AsyncCallback callback) {
++JKRAMCommand* JKRAramPiece::prepareCommand(int direction, uintptr_t src, uintptr_t dst, u32 length, JKRAramBlock* block, JKRAMCommand::AsyncCallback callback) {
+     JKRAMCommand* command = new (JKRGetSystemHeap(), -4) JKRAMCommand();
+     command->mTransferDirection = direction;
+     command->mSrc = src;
+@@ -22,7 +22,7 @@
+ JSUList< JKRAMCommand > JKRAramPiece::sAramPieceCommandList;
+ OSMutex JKRAramPiece::mMutex;
+ 
+-JKRAMCommand* JKRAramPiece::orderAsync(int direction, u32 source, u32 destination, u32 length, JKRAramBlock* block,
++JKRAMCommand* JKRAramPiece::orderAsync(int direction, uintptr_t source, uintptr_t destination, u32 length, JKRAramBlock* block,
+                                        JKRAMCommand::AsyncCallback callback) {
+     lock();
+     if ((source & 0x1f) != 0 || (destination & 0x1f) != 0) {
+@@ -67,7 +67,7 @@
+     return TRUE;
+ }
+ 
+-BOOL JKRAramPiece::orderSync(int direction, u32 source, u32 destination, u32 length, JKRAramBlock* block) {
++BOOL JKRAramPiece::orderSync(int direction, uintptr_t source, uintptr_t destination, u32 length, JKRAramBlock* block) {
+     lock();
+ 
+     JKRAMCommand* command = JKRAramPiece::orderAsync(direction, source, destination, length, block, NULL);
+@@ -78,7 +78,7 @@
+     return result;
+ }
+ 
+-void JKRAramPiece::doneDMA(u32 requestAddress) {
++void JKRAramPiece::doneDMA(uintptr_t requestAddress) {
+     JKRAMCommand* command = reinterpret_cast< JKRAMCommand* >(requestAddress);
+ 
+     if (command->field_0x60 != 0) {
+--- a/src/Game/System/Overwrite.cpp
++++ b/src/Game/System/Overwrite.cpp
+@@ -996,6 +996,7 @@
+     GXCallDisplayList(jpa_dl, 32);
+ }
+ 
++#ifdef __MWERKS__
+ void JKRAramPiece::startDMA(JKRAMCommand* pCommand) {
+     if (pCommand->mSrc < 0x80000000) {
+         doneDMA(reinterpret_cast< u32 >(pCommand));
+@@ -1015,6 +1016,8 @@
+     ARStartDMA(pCommand->mTransferDirection, pCommand->mSrc, pCommand->mDst, pCommand->mDataLength);
+     doneDMA(reinterpret_cast< u32 >(pCommand));
+ }
++
++#endif
+ 
+ void JAU_JASInitializer::initJASystem(JKRSolidHeap* pHeap) {
+     if (JASAudioThread::getThreadPointer() == nullptr && JASDvd::getThreadPointer() == nullptr) {
+--- a/libs/JSystem/include/JSystem/JKernel/JKRDecomp.hpp
++++ b/libs/JSystem/include/JSystem/JKernel/JKRDecomp.hpp
+@@ -16,7 +16,7 @@
+     /* 0x08 */ u8* mDst;
+     /* 0x0C */ u32 mCompressedSize;
+     /* 0x10 */ u32 mDecompressedSize;
+-    /* 0x14 */ void (*_14)(u32);
++    /* 0x14 */ void (*_14)(uintptr_t);
+     /* 0x18 */ JKRDecompCommand* mThis;
+     /* 0x1C */ OSMessageQueue* _1C;
+     /* 0x20 */ s32 _20;
+@@ -38,7 +38,7 @@
+     static bool sync(JKRDecompCommand*, int);
+     static bool orderSync(unsigned char*, unsigned char*, unsigned long, unsigned long);
+     static void decode(unsigned char*, unsigned char*, unsigned long, unsigned long);
+-    static void decodeSZP(unsigned char*, unsigned char*, unsigned long, unsigned long);
++    static void decodeSZP(unsigned char*, unsigned char*, u32, u32);
+     static void decodeSZS(u8*, u8*, u32, u32);
+     static EJKRCompression checkCompressed(unsigned char*);
+ 
+--- a/src/JSystem/JKernel/JKRDecomp.cpp
++++ b/src/JSystem/JKernel/JKRDecomp.cpp
+@@ -43,7 +43,7 @@
+         }
+ 
+         if (command._14 != nullptr) {
+-            command._14(reinterpret_cast< u32 >(&command));
++            command._14(reinterpret_cast< uintptr_t >(&command));
+             continue;
+         }
+ 
+@@ -192,6 +192,7 @@
+     } while (dstOffset < decodedSize);
+ }
+ 
++#ifdef __MWERKS__
+ void JKRDecomp::decodeSZS(u8* pSrc, u8* pDst, u32 compressedSize, u32 a4) {
+     u32 decompSize = ((s32)pDst + *(u32*)(pSrc + 4)) - a4;
+     u8* copySrc;
+@@ -262,6 +263,8 @@
+     } while ((u32)pDst != decompSize);
+ }
+ 
++#endif
++
+ EJKRCompression JKRDecomp::checkCompressed(unsigned char* pSrc) {
+     if (pSrc[0] == 'Y' && pSrc[1] == 'a' && pSrc[3] == '0') {
+         if (pSrc[2] == 'y') {

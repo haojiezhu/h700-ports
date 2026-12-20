@@ -1,0 +1,7 @@
+add_library(galaxy_disc STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_disc.cpp")
+target_link_libraries(galaxy_disc PUBLIC galaxy_assets starlet::disc)
+if(BUILD_TESTING)
+    add_executable(galaxy_disc_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/assets/disc_tests.cpp")
+    target_link_libraries(galaxy_disc_tests PRIVATE galaxy_disc)
+    add_test(NAME galaxy_disc COMMAND galaxy_disc_tests)
+endif()

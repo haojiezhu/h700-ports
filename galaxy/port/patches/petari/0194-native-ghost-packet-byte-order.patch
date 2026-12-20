@@ -1,0 +1,33 @@
+--- a/src/Game/Player/GhostPacket.cpp
++++ b/src/Game/Player/GhostPacket.cpp
+@@ -16,12 +16,17 @@
+     }
+ }
+ 
++// Native: ghost recordings keep the console's big-endian words.
+ void GhostPacket::read(u32* pOut) {
+-    read((u8*)pOut, 4);
++    u8 bytes[4];
++    read(bytes, 4);
++    *pOut = (u32(bytes[0]) << 24) | (u32(bytes[1]) << 16) | (u32(bytes[2]) << 8) | bytes[3];
+ }
+ 
+ void GhostPacket::read(s16* pOut) {
+-    read((u8*)pOut, 2);
++    u8 bytes[2];
++    read(bytes, 2);
++    *pOut = static_cast< s16 >((bytes[0] << 8) | bytes[1]);
+ }
+ 
+ void GhostPacket::read(char** pOut) {
+@@ -42,7 +47,7 @@
+ }
+ 
+ void GhostPacket::read(TVec3s* pOut) {
+-    read((u8*)&pOut->x, 2);
+-    read((u8*)&pOut->y, 2);
+-    read((u8*)&pOut->z, 2);
++    read(&pOut->x);
++    read(&pOut->y);
++    read(&pOut->z);
+ }

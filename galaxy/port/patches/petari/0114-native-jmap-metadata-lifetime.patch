@@ -1,0 +1,53 @@
+--- a/include/Game/Util/JMapInfo.hpp
++++ b/include/Game/Util/JMapInfo.hpp
+@@ -1,4 +1,6 @@
+ #pragma once
++
++#include <JSystem/JKernel/JKRDisposer.hpp>
+ 
+ #include <cstring>
+ #include <memory>
+@@ -44,10 +46,12 @@
+ }
+ 
+ 
+-class JMapInfo {
++class JMapInfo : public JKRDisposer {
+ public:
+     JMapInfo();
+-    ~JMapInfo();
++    JMapInfo(const JMapInfo&);
++    JMapInfo& operator=(const JMapInfo&);
++    ~JMapInfo() override;
+ 
+     inline bool operator==(const JMapInfo& rInfo) const {
+         return mSourceData == rInfo.mSourceData;
+--- a/src/Game/Util/JMapInfo.cpp
++++ b/src/Game/Util/JMapInfo.cpp
+@@ -30,6 +30,16 @@
+     mName = "Undifined";
+ }
+ 
++JMapInfo::JMapInfo(const JMapInfo& other) : JMapInfo() { *this = other; }
++
++JMapInfo& JMapInfo::operator=(const JMapInfo& other) {
++    mNativeData = other.mNativeData;
++    mData = other.mData;
++    mSourceData = other.mSourceData;
++    mName = other.mName;
++    return *this;
++}
++
+ JMapInfo::~JMapInfo() {
+ }
+ 
+@@ -40,8 +50,7 @@
+ bool JMapInfo::attach(const void* pData, std::size_t size) {
+     if (!pData || !size) return false;
+     try {
+-        auto* owner = JKRHeap::findFromRoot(const_cast<void*>(pData));
+-        galaxy::compat::HeapAllocationScope allocations(owner ? owner : JKRHeap::sCurrentHeap);
++        galaxy::compat::HostAllocationScope metadata;
+         auto decoded = std::make_shared<NativeJMapStorage>(pData, size);
+         mNativeData = std::move(decoded);
+         mData = &mNativeData->header;

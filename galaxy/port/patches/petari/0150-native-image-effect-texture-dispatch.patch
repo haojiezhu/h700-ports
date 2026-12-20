@@ -1,0 +1,46 @@
+--- a/src/Game/Screen/ImageEffectResource.cpp
++++ b/src/Game/Screen/ImageEffectResource.cpp
+@@ -1,5 +1,7 @@
+ #include "Game/Screen/ImageEffectResource.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
++#include "Game/Util/Functor.hpp"
++#include "Game/Util/SystemUtil.hpp"
+ #include <JSystem/JKernel/JKRSolidHeap.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
+@@ -75,16 +77,23 @@
+ }
+ 
+ JUTTexture* ImageEffectResource::createTexture(f32 scale, GXTexFmt format) {
+-    JUTTexture* pTexture;
+-
+-    MR::CurrentHeapRestorer heapRestorer(MR::getSceneHeapGDDR3());
+-
+-    pTexture = new JUTTexture(scale * (s32)JUTVideo::getManager()->getRenderMode()->fbWidth,
+-                              scale * (s32)JUTVideo::getManager()->getRenderMode()->efbHeight, format);
+-    pTexture->mWrapS = GX_CLAMP;
+-    pTexture->mWrapT = GX_CLAMP;
+-    pTexture->mMinType = GX_LINEAR;
+-    pTexture->mMagType = GX_LINEAR;
+-
+-    return pTexture;
++    struct Creation {
++        f32 scale;
++        GXTexFmt format;
++        JUTTexture* result = nullptr;
++        void run() {
++            MR::CurrentHeapRestorer heapRestorer(MR::getSceneHeapGDDR3());
++            result = new JUTTexture(scale * (s32)JUTVideo::getManager()->getRenderMode()->fbWidth,
++                                    scale * (s32)JUTVideo::getManager()->getRenderMode()->efbHeight, format);
++            result->mWrapS = GX_CLAMP;
++            result->mWrapT = GX_CLAMP;
++            result->mMinType = GX_LINEAR;
++            result->mMagType = GX_LINEAR;
++        }
++    } creation{scale, format};
++    if (MR::startFunctionAsyncExecuteOnMainThread(
++            MR::Functor(&creation, &Creation::run), "createImageEffectTexture")) {
++        MR::waitForEndFunctionAsyncExecute("createImageEffectTexture");
++    }
++    return creation.result;
+ }
