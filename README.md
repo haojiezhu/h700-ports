@@ -2,6 +2,8 @@
 
 Native ports of Wii, Nintendo 3DS and Xbox games for handhelds with the **Allwinner H700** chip, such as the Anbernic RG35XX H, RG40XX H, RG34XX SP and RG CubeXX. The games run as ARM programs on the handheld's own processor and draw with its Mali-G31 graphics chip. There is no processor emulation, and no overclocking.
 
+**Whose work this is:** [Super Mario Galaxy](galaxy/) is [Producdevity's port](https://github.com/Producdevity/galaxy-linux-arm-port), which already ran on H700 handhelds. New Super Mario Bros. Wii and Super Smash Bros. Brawl run on Producdevity's [gekko-recomp](https://github.com/Producdevity/gekko-recomp) and [Starlet](https://github.com/Producdevity/starlet). The Nintendo 3DS games are made with [Pocket Native](https://github.com/whovian64/pocket-native) by whovian64. Our part is making these ports faster on the H700, testing them on an RG CubeXX, and the launchers and guides.
+
 **You need your own copy of each game.** This repository has programs, patches and guides. It has no game files.
 
 ## Games
@@ -37,7 +39,7 @@ Speeds were measured on one RG CubeXX at its normal 1.5 GHz, in the levels and m
 
 All of them have four Cortex-A53 cores at 1.5 GHz, a Mali-G31 MP2 graphics chip and 1 GB of memory (some RG34XX SP have 2 GB). The original RG35XX from 2022 has another chip and is not supported.
 
-**Tested on:** RG CubeXX with Knulli. The other handhelds use the same chip, but nobody has tried them yet. If you have one, please send a [test report](../../issues/new/choose).
+**Tested on:** RG CubeXX with Knulli. The other handhelds use the same chip, but our builds have not been tried on them yet. If you have one, please send a [test report](../../issues/new/choose).
 
 ## Install
 
@@ -87,9 +89,10 @@ Yes, when a good recompilation or decompilation exists and the H700 can run it. 
 
 ## How it works
 
-- **Wii games:** [gekko-recomp](https://github.com/Producdevity/gekko-recomp) translates the game's PowerPC program to ARM code on your handheld at the first start, and [Starlet](https://github.com/Producdevity/starlet) replaces the Wii's graphics, sound and disc hardware. Super Mario Galaxy is compiled from decompiled source code.
+- **New Super Mario Bros. Wii and Brawl:** Producdevity's [gekko-recomp](https://github.com/Producdevity/gekko-recomp) translates the game's PowerPC program to ARM code on your handheld at the first start, and [Starlet](https://github.com/Producdevity/starlet) replaces the Wii's graphics, sound and disc hardware.
+- **Super Mario Galaxy:** Producdevity's [galaxy-linux-arm-port](https://github.com/Producdevity/galaxy-linux-arm-port), compiled from decompiled source code, with Starlet for the graphics.
 - **Nintendo 3DS games:** [Pocket Native](https://github.com/whovian64/pocket-native) converts your cartridge dump on a PC.
-- **Our part:** the H700. Faster graphics for the Mali-G31, translated code that suits the Cortex-A53, work spread over four cores, steady frame pacing, controls, memory use that fits 1 GB, and the menu.
+- **Our part:** tuning for the H700. Faster graphics for the Mali-G31, translated code that suits the Cortex-A53, work spread over four cores, steady frame pacing, controls, memory use that fits 1 GB, and the menu.
 
 | Folder | Content |
 | --- | --- |
@@ -117,7 +120,11 @@ Test reports, bug reports and pull requests are welcome: see [CONTRIBUTING.md](C
 
 ## Credits and licenses
 
-The ports stand on the work of the people behind gekko-recomp, Starlet, Pocket Native, the [Super Mario Galaxy decompilation](https://github.com/SMGCommunity/Petari) and the Brawl and New Super Mario Bros. Wii decompilation projects. Thank you.
+- **Producdevity** made the [Super Mario Galaxy port](https://github.com/Producdevity/galaxy-linux-arm-port), [gekko-recomp](https://github.com/Producdevity/gekko-recomp) and [Starlet](https://github.com/Producdevity/starlet). Galaxy uses the first and Starlet; New Super Mario Bros. Wii and Brawl use gekko-recomp and Starlet.
+- **whovian64** made [Pocket Native](https://github.com/whovian64/pocket-native), which turns the Nintendo 3DS games into native programs.
+- The [Super Mario Galaxy decompilation](https://github.com/SMGCommunity/Petari) and the Brawl and New Super Mario Bros. Wii decompilation projects worked out how the games themselves work.
+
+Thank you. If you like these ports, please star their projects.
 
 Unless a folder says otherwise, everything here is under the **[GPL-3.0](LICENSE)**.
 

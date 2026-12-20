@@ -47,4 +47,4 @@ Saves are in `h700-ports/brawl/saves`.
 
 ## Sources and licenses
 
-Our program is based on [gekko-recomp](https://github.com/Producdevity/gekko-recomp) and [Starlet](https://github.com/Producdevity/starlet), both GPL-3.0 and modified by us ([what we changed](../engine/)). `symbols.txt` is the function list of the [Brawl decompilation](https://github.com/doldecomp/brawl) (CC0). That list is made for revision 2; we checked that every function lies at the same place in revision 1.
+Our program is built on Producdevity's [gekko-recomp](https://github.com/Producdevity/gekko-recomp) and [Starlet](https://github.com/Producdevity/starlet), both GPL-3.0 and modified by us ([what we changed](../engine/)). `symbols.txt` is the function list of the [Brawl decompilation](https://github.com/doldecomp/brawl) (CC0). That list is made for revision 2; we checked that every function lies at the same place in revision 1.

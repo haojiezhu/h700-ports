@@ -1,6 +1,6 @@
 # Super Mario Galaxy on H700 handhelds
 
-A native port for the RG CubeXX, RG35XX H, RG40XX H and other Allwinner H700 handhelds. It is compiled from the game's decompiled source code ([Petari](https://github.com/SMGCommunity/Petari)) and based on [galaxy-linux-arm-port](https://github.com/Producdevity/galaxy-linux-arm-port).
+**This is [Producdevity's port](https://github.com/Producdevity/galaxy-linux-arm-port).** They made it run natively on ARM handhelds, the H700 included, from the game's decompiled source code ([Petari](https://github.com/SMGCommunity/Petari)). What you find here is their port with our speed changes, tested on an RG CubeXX. Their project also supports other chips and firmwares and has a PortMaster package.
 
 Speed on an RG CubeXX without overclocking: 60 fps in most levels, 41-56 in the heaviest (Honey Hive, the Comet Observatory, Freezeflame). When the picture rate drops, the game skips pictures to keep its real speed.
 
@@ -51,7 +51,7 @@ Saves are in `h700-ports/galaxy/saves`.
 
 ## What we changed
 
-Faster graphics code for the Mali-G31, the sound and drawing spread over more cores, matrix and animation code for the Cortex-A53, and steady frame pacing.
+On top of Producdevity's port: faster graphics code for the Mali-G31, the sound and drawing spread over more cores, matrix and animation code for the Cortex-A53, and steady frame pacing.
 
 ## Sources and licenses
 
