@@ -20,6 +20,8 @@ int galaxy_gx_texture_parameters(const GXTexObj*, u16, u16, GXTexFmt, GXTexWrapM
 int galaxy_gx_texture_load(const GXTexObj*, const GXTexRegion*, GXTexMapID);
 int galaxy_gx_texture_lod(const GXTexObj*, GXTexFilter, GXTexFilter, f32, f32, f32, GXAnisotropy);
 int galaxy_gx_texture_check(int condition);
+GXTexRegion* galaxy_gx_default_tex_region_callback(const GXTexObj*, GXTexMapID);
+GXTlutRegion* galaxy_gx_default_tlut_region_callback(u32 name);
 GXTexRegion* galaxy_gx_texture_region(const GXTexObj*, GXTexMapID);
 GXTlutRegion* galaxy_gx_tlut_region(u32 name);
 void galaxy_gx_flush_texture_state(void);

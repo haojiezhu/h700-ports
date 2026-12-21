@@ -12,7 +12,7 @@ add_library(galaxy_native_gx_sdk STATIC
     "${PETARI_SOURCE_DIR}/src/RVL_SDK/gx/GXTev.c"
     "${PETARI_SOURCE_DIR}/src/RVL_SDK/gx/GXPixel.c"
     "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/native_gx_state.cpp")
-target_link_libraries(galaxy_native_gx_sdk PUBLIC petari_headers starlet::gx Threads::Threads petari_native_heap)
+target_link_libraries(galaxy_native_gx_sdk PUBLIC petari_headers starlet::gx Threads::Threads petari_native_heap galaxy_split_worker)
 target_compile_definitions(galaxy_native_gx_sdk PUBLIC GALAXY_NATIVE_GX=1)
 target_compile_features(galaxy_native_gx_sdk PUBLIC cxx_std_17)
 target_compile_options(galaxy_native_gx_sdk PRIVATE $<$<COMPILE_LANGUAGE:C>:-fexceptions>)

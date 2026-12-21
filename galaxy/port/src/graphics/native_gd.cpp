@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 extern "C" {
 __thread GDLObj* galaxy_gd_current = nullptr;
@@ -37,15 +38,22 @@ void galaxy_gd_set_offset(u32 offset) {
 }
 
 void GDPadCurr32() {
-    galaxy_gd_check(0);
-    const auto padding = (-reinterpret_cast<std::uintptr_t>(__GDCurrentDL->ptr)) & 31u;
-    galaxy_gd_check(static_cast<u32>(padding));
-    for (std::size_t i = 0; i < padding; ++i) __GDWrite(0);
+    GDLObj* list = __GDCurrentDL;
+    if (!list || !list->start) GDOverflowed();
+    const auto start = reinterpret_cast<std::uintptr_t>(list->start);
+    const auto current = reinterpret_cast<std::uintptr_t>(list->ptr);
+    const auto end = reinterpret_cast<std::uintptr_t>(list->top);
+    const auto padding = (-current) & 31u;
+    if (list->length > UINTPTR_MAX - start || end != start + list->length ||
+        current < start || current > end || padding > end - current) GDOverflowed();
+    if (padding) {
+        std::memset(list->ptr, 0, padding);
+        list->ptr += padding;
+    }
 }
 
 void GDFlushCurrToMem() {
     galaxy_gd_check(0);
-    // Native GX reads coherent host memory; GPU upload occurs on submission.
-    std::atomic_thread_fence(std::memory_order_release);
+    // Native GX reads coherent host memory; submission/worker locks publish writes.
 }
 }

@@ -3,6 +3,9 @@
 
 #include <cmath>
 #include <cstring>
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 // std::fma sites mirror the paired-single operation order; the target builds with -ffp-contract=off.
 namespace {
@@ -112,12 +115,21 @@ void PSMTXTransApply(const Mtx source, Mtx out, f32 x, f32 y, f32 z) {
 }
 
 void PSMTXScaleApply(const Mtx source, Mtx out, f32 x, f32 y, f32 z) {
+#if defined(__aarch64__)
+    const float32x4_t r0 = vmulq_n_f32(vld1q_f32(source[0]), x);
+    const float32x4_t r1 = vmulq_n_f32(vld1q_f32(source[1]), y);
+    const float32x4_t r2 = vmulq_n_f32(vld1q_f32(source[2]), z);
+    vst1q_f32(out[0], r0);
+    vst1q_f32(out[1], r1);
+    vst1q_f32(out[2], r2);
+#else
     const f32 scales[] = {x, y, z};
     Mtx result;
     for (unsigned row = 0; row < 3; ++row) {
         for (unsigned column = 0; column < 4; ++column) result[row][column] = source[row][column] * scales[row];
     }
     std::memcpy(out, result, sizeof(result));
+#endif
 }
 
 // JMath's lookup tables, not libm, keep the original angle quantisation.

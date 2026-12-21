@@ -80,6 +80,19 @@ private:
 NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
 NativeSource register_bound_texture_storage(void*, std::size_t);
 std::shared_ptr<const NativeSource> share_bound_source(const void*, std::size_t, SourceEncoding);
+std::shared_ptr<const NativeSource> share_bound_untracked_source(const void*, std::size_t, SourceEncoding);
+std::uint64_t bound_source_registry_id() noexcept;
+class NativeGx;
+NativeGx* bound_gx_context() noexcept;
+class ScopedWriteReportContext {
+public:
+    explicit ScopedWriteReportContext(NativeGx* context) noexcept;
+    ~ScopedWriteReportContext();
+    ScopedWriteReportContext(const ScopedWriteReportContext&) = delete;
+    ScopedWriteReportContext& operator=(const ScopedWriteReportContext&) = delete;
+private:
+    NativeGx* previous_;
+};
 FramebufferView bound_framebuffer(const void*);
 // The bound context's host bloom (NativeGx::begin_bloom); available only with a backend.
 bool bound_bloom_available();
@@ -114,6 +127,8 @@ public:
     NativeSource register_texture_storage(void*, std::size_t);
     // Shares a live registration with the same base and encoding whose extent covers the request.
     std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
+    std::shared_ptr<const NativeSource> share_untracked_source(const void*, std::size_t, SourceEncoding);
+    std::uint64_t registry_id() const noexcept;
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     ByteView view(std::uint32_t address, std::size_t bytes) override;
     MemoryArrayView array_view(std::uint32_t address) override;
@@ -121,9 +136,11 @@ public:
     ByteView begin_borrow(std::uint32_t address, std::size_t bytes) override;
     void end_borrow() override;
     NativeError error() const;
+    bool fast_no_error() const noexcept;
     const Status& decoder_status() const;
     const State& state() const;
     bool finish();
+    void pipeline_sync();
     void clear_efb(int, int, int, int, std::array<std::uint8_t,4>);
     // Startup XFB storage remains live through context destruction. At most three buffers.
     void register_framebuffer(void*, std::size_t);
@@ -174,10 +191,7 @@ public:
     void forgive_bad_sources() noexcept;
     void write(ByteView bytes) noexcept;
     // write() for the hot SDK paths: appends to the open staging or recording window.
-    void put(const std::uint8_t* data, std::size_t size) noexcept {
-        if (size <= window_room_) { std::memcpy(window_, data, size); window_ += size; window_room_ -= size; return; }
-        write({data, size});
-    }
+    void put(const std::uint8_t* data, std::size_t size) noexcept;
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
     // Records canonical bytes without executing them; end_list pads to 32 bytes and returns the size,
     // or returns 0 and fails the context on overflow. Nested calls need live canonical registrations.
@@ -211,10 +225,14 @@ private:
     // Runs a pass backend call after the commands submitted before it.
     void pass_call(std::function<void()>);
     friend class NativeGxBinding;
-    // Owner-thread write window into the stage or the recording buffer, open only
-    // while plain writes need no checks; see open_window.
-    std::uint8_t* window_ = nullptr;
-    std::size_t window_room_ = 0;
+    friend class SecondaryGxStream;
+    NativeSource register_source_impl(const void* source, std::size_t bytes, SourceEncoding encoding, bool track_cpu_writes);
+    std::shared_ptr<const NativeSource> share_source_impl(const void* data, std::size_t bytes, SourceEncoding encoding, bool track_cpu_writes);
+    std::uint32_t secondary_array_address(unsigned attribute, const void* source) noexcept;
+    void secondary_call_list(void* stream_impl, const void* source, std::size_t bytes) noexcept;
+    // Owner-thread write window state into the stage or the recording buffer, open only
+    // while plain writes need no checks; pointer and room live in TLS.
+    bool window_open_ = false;
     bool window_recording_ = false;
     void open_window() noexcept;
     void close_window() noexcept;
@@ -250,6 +268,40 @@ public:
     NativeGxBinding& operator=(const NativeGxBinding&) = delete;
 private:
     NativeGx& context_;
+};
+
+// Secondary GX command stream recorded on the game thread (e.g. draw2D) while the
+// helper thread owns the primary NativeGx context (e.g. draw3D).
+class SecondaryGxStream {
+public:
+    SecondaryGxStream();
+    ~SecondaryGxStream();
+    SecondaryGxStream(const SecondaryGxStream&) = delete;
+    SecondaryGxStream& operator=(const SecondaryGxStream&) = delete;
+
+    bool active() const noexcept;
+    bool begin_split_primary();
+    void adopt_primary_on_helper() noexcept;
+    void snapshot_gx_data_for_secondary() noexcept;
+    void release_primary_on_helper(bool flush = true) noexcept;
+    void enter_secondary() noexcept;
+    void leave_secondary() noexcept;
+    void finish_and_replay_on_primary();
+
+    // Thread-local secondary stream dispatch helpers used by the C GX SDK wrappers.
+    static bool active_on_thread() noexcept;
+    static int sdk_guard() noexcept;
+    static int begin_resource_callback() noexcept;
+    static int end_resource_callback() noexcept;
+    static void write_bytes(const void* data, std::size_t size) noexcept;
+    static std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
+    static void call_list(const void* source, std::size_t bytes) noexcept;
+
+private:
+    friend class NativeGx;
+    struct Impl;
+    static __thread Impl* current_;
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace galaxy::gx

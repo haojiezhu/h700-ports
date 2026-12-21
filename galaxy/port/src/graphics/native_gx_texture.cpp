@@ -26,7 +26,10 @@ bool known_format(GXTexFmt format) {
     default: return false;
     }
 }
-GXTexRegion* default_texture_region(const GXTexObj* object, GXTexMapID id) {
+}
+
+extern "C" {
+GXTexRegion* galaxy_gx_default_tex_region_callback(const GXTexObj* object, GXTexMapID id) {
     if (!object || static_cast<unsigned>(id) >= 8) return nullptr;
     const auto format = static_cast<unsigned>(object->fmt);
     const bool mipmap = (object->flags & 1) != 0;
@@ -36,10 +39,7 @@ GXTexRegion* default_texture_region(const GXTexObj* object, GXTexMapID id) {
         return &__GXData->TexRegions0[id];
     return mipmap ? &__GXData->TexRegions1[id] : &__GXData->TexRegions0[id];
 }
-GXTlutRegion* default_tlut_region(u32 name) { return name < 20 ? &__GXData->TlutRegions[name] : nullptr; }
-}
-
-extern "C" {
+GXTlutRegion* galaxy_gx_default_tlut_region_callback(u32 name) { return name < 20 ? &__GXData->TlutRegions[name] : nullptr; }
 int galaxy_gx_texture_parameters(const GXTexObj* object, u16 width, u16 height, GXTexFmt format,
                                  GXTexWrapMode wrap_s, GXTexWrapMode wrap_t) {
     return galaxy_gx_texture_check(object && width && height && width <= 1024 && height <= 1024 &&
@@ -65,6 +65,11 @@ int galaxy_gx_texture_load(const GXTexObj* object, const GXTexRegion* region, GX
 }
 GXTexRegion* galaxy_gx_texture_region(const GXTexObj* object, GXTexMapID id) {
     const auto callback = __GXData->texRegionCallback;
+    if (callback == galaxy_gx_default_tex_region_callback) {
+        if (!galaxy_gx_sdk_guard()) return nullptr;
+        GXTexRegion* result = galaxy_gx_default_tex_region_callback(object, id);
+        return galaxy_gx_texture_check(result != nullptr) ? result : nullptr;
+    }
     if (!galaxy_gx_texture_check(callback != nullptr) || !galaxy_gx_begin_resource_callback()) return nullptr;
     GXTexRegion* result = nullptr;
     try { result = callback(object, id); }
@@ -74,6 +79,11 @@ GXTexRegion* galaxy_gx_texture_region(const GXTexObj* object, GXTexMapID id) {
 }
 GXTlutRegion* galaxy_gx_tlut_region(u32 name) {
     const auto callback = __GXData->tlutRegionCallback;
+    if (callback == galaxy_gx_default_tlut_region_callback) {
+        if (!galaxy_gx_sdk_guard()) return nullptr;
+        GXTlutRegion* result = galaxy_gx_default_tlut_region_callback(name);
+        return galaxy_gx_texture_check(result != nullptr) ? result : nullptr;
+    }
     if (!galaxy_gx_texture_check(callback != nullptr) || !galaxy_gx_begin_resource_callback()) return nullptr;
     GXTlutRegion* result = nullptr;
     try { result = callback(name); }
@@ -83,8 +93,7 @@ GXTlutRegion* galaxy_gx_tlut_region(u32 name) {
 }
 void galaxy_gx_flush_texture_state(void) {
     if (!galaxy_gx_sdk_guard()) return;
-    galaxy_gx_write_u8(0x61);
-    galaxy_gx_write_u32(__GXData->bpMask);
+    galaxy_gx_write_bp(__GXData->bpMask);
     __GXData->bpSentNot = 0;
 }
 void galaxy_gx_initialize_texture_state(void) {
@@ -111,7 +120,7 @@ void galaxy_gx_initialize_texture_state(void) {
     }
     for (unsigned i = 0; i < 16; ++i) GXInitTlutRegion(&__GXData->TlutRegions[i], 0xc0000+0x2000*i, GX_TLUT_256);
     for (unsigned i = 0; i < 4; ++i) GXInitTlutRegion(&__GXData->TlutRegions[i+16], 0xe0000+0x8000*i, GX_TLUT_1K);
-    GXSetTexRegionCallback(default_texture_region);
-    GXSetTlutRegionCallback(default_tlut_region);
+    GXSetTexRegionCallback(galaxy_gx_default_tex_region_callback);
+    GXSetTlutRegionCallback(galaxy_gx_default_tlut_region_callback);
 }
 }

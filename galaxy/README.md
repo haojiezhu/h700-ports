@@ -2,7 +2,9 @@
 
 **This is [Producdevity's port](https://github.com/Producdevity/galaxy-linux-arm-port).** They made it run natively on ARM handhelds, the H700 included, from the game's decompiled source code ([Petari](https://github.com/SMGCommunity/Petari)). What you find here is their port with our speed changes, tested on an RG CubeXX. Their project also supports other chips and firmwares and has a PortMaster package.
 
-Speed on an RG CubeXX without overclocking: 60 fps in most levels, 41-56 in the heaviest (Honey Hive, the Comet Observatory, Freezeflame). When the picture rate drops, the game skips pictures to keep its real speed.
+Most stages run at 60 fps on an RG CubeXX at stock speed. The latest build averaged 48.4 pictures
+per second in Honey Hive and 50.0 in the Comet Observatory. The game skips pictures to maintain
+its simulation speed. See [the measurements and remaining issues](../PROGRESS.md).
 
 ## What you need
 
@@ -51,7 +53,9 @@ Saves are in `h700-ports/galaxy/saves`.
 
 ## What we changed
 
-On top of Producdevity's port: faster graphics code for the Mali-G31, the sound and drawing spread over more cores, matrix and animation code for the Cortex-A53, and steady frame pacing.
+We tuned the graphics code for the Mali-G31 and the matrix and animation code for the Cortex-A53.
+A helper thread shares the drawing and animation work with the game thread. If you see a new glitch,
+try running with `GALAXY_SPLIT=0` and include the level name and both results in your report.
 
 ## Sources and licenses
 

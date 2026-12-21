@@ -21,6 +21,8 @@
 
 namespace galaxy::compat {
 struct NativeLayoutSources::Impl {
+    std::uint64_t registry_id = 0;
+    std::vector<assets::ByteView> spans;
     std::vector<std::shared_ptr<const gx::NativeSource>> leases;
 };
 NativeLayoutSources::NativeLayoutSources() {
@@ -29,6 +31,18 @@ NativeLayoutSources::NativeLayoutSources() {
 }
 NativeLayoutSources::~NativeLayoutSources() = default;
 void NativeLayoutSources::retain(const std::vector<assets::ByteView>& spans) {
+    const auto reg_id = gx::bound_source_registry_id();
+    if (reg_id != 0 && impl_->registry_id == reg_id &&
+        impl_->spans.size() == spans.size() && impl_->leases.size() == spans.size()) {
+        bool same = true;
+        for (std::size_t i = 0; i < spans.size(); ++i) {
+            if (impl_->spans[i].data() != spans[i].data() || impl_->spans[i].size() != spans[i].size()) {
+                same = false;
+                break;
+            }
+        }
+        if (same) return;
+    }
     HostAllocationScope payload;
     std::vector<std::shared_ptr<const gx::NativeSource>> next;
     next.reserve(spans.size());
@@ -37,6 +51,8 @@ void NativeLayoutSources::retain(const std::vector<assets::ByteView>& spans) {
         if (!lease) throw std::runtime_error("invalid native layout texture registration");
         next.push_back(std::move(lease));
     }
+    impl_->registry_id = gx::bound_source_registry_id();
+    impl_->spans = spans;
     impl_->leases = std::move(next);
 }
 std::unique_ptr<NativeLayoutSources> create_native_layout_sources(const void* owner) {

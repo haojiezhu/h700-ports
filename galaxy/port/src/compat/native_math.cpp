@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 namespace galaxy::compat {
 std::int32_t truncate_word(float value) {
@@ -127,6 +130,29 @@ void PSMTXScale(Mtx out, f32 x, f32 y, f32 z) {
     std::memcpy(out, result, sizeof(result));
 }
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx out) {
+#if defined(__aarch64__)
+    static constexpr float kFinalScale[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    const float32x4_t final_scale = vld1q_f32(kFinalScale);
+    const float32x4_t b0 = vld1q_f32(b[0]);
+    const float32x4_t b1 = vld1q_f32(b[1]);
+    const float32x4_t b2 = vld1q_f32(b[2]);
+    const float32x4_t a0 = vld1q_f32(a[0]);
+    const float32x4_t a1 = vld1q_f32(a[1]);
+    const float32x4_t a2 = vld1q_f32(a[2]);
+    auto mul_row = [&](float32x4_t ar) noexcept -> float32x4_t {
+        float32x4_t v = vmulq_laneq_f32(b0, ar, 0);
+        v = vfmaq_laneq_f32(v, b1, ar, 1);
+        v = vfmaq_laneq_f32(v, b2, ar, 2);
+        const float32x4_t v_hi = vfmaq_laneq_f32(v, final_scale, ar, 3);
+        return vcombine_f32(vget_low_f32(v), vget_high_f32(v_hi));
+    };
+    const float32x4_t r0 = mul_row(a0);
+    const float32x4_t r1 = mul_row(a1);
+    const float32x4_t r2 = mul_row(a2);
+    vst1q_f32(out[0], r0);
+    vst1q_f32(out[1], r1);
+    vst1q_f32(out[2], r2);
+#else
     Mtx result;
     for (unsigned row = 0; row < 3; ++row) {
         for (unsigned column = 0; column < 4; ++column) {
@@ -138,4 +164,5 @@ void PSMTXConcat(const Mtx a, const Mtx b, Mtx out) {
         }
     }
     std::memcpy(out, result, sizeof(result));
+#endif
 }

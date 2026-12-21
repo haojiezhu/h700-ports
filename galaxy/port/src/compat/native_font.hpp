@@ -24,6 +24,7 @@ class NativeFontData : public JKRDisposer {
   private:
     const void* sheets_ = nullptr;
     std::size_t sheet_bytes_ = 0;
+    mutable std::uint64_t sheet_registry_id_ = 0;
     mutable std::shared_ptr<const gx::NativeSource> sheet_source_;
     nw4r::ut::FontInformation information_{};
     nw4r::ut::FontTextureGlyph glyphs_{};

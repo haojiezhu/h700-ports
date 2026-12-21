@@ -51,9 +51,14 @@ NativeFontData::NativeFontData(const void* resource, std::size_t size) {
                     {0}};
 }
 std::uint32_t NativeFontData::retain_texture_source() const {
+    const auto reg_id = gx::bound_source_registry_id();
+    if (reg_id != 0 && sheet_registry_id_ == reg_id && sheet_source_) {
+        return sheet_source_->token();
+    }
     HostAllocationScope payload;
     auto source = gx::share_bound_source(sheets_, sheet_bytes_, gx::SourceEncoding::canonical_big_endian);
     if (!source) throw std::runtime_error("cannot retain native font sheets");
+    sheet_registry_id_ = gx::bound_source_registry_id();
     sheet_source_ = std::move(source);
     return sheet_source_->token();
 }

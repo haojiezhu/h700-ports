@@ -8,6 +8,9 @@
 #include "graphics/native_gx_startup.h"
 #include <utility>
 #include <revolution/gx/GXRegs.h>
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 #include "revolution/gx.h"
 #include "graphics/native_gx_texture.h"
@@ -39,13 +42,22 @@ namespace {
 GXData sdk_data{};
 std::atomic<bool> abort_requested{false};
 std::mutex binding_mutex;
-thread_local galaxy::gx::NativeGx* bound_context = nullptr;
+__thread galaxy::gx::NativeGx* bound_context = nullptr;
+__thread galaxy::gx::NativeGx* decode_thread_gx = nullptr;
+__thread galaxy::gx::NativeGx* write_report_tls = nullptr;
+__thread std::uint8_t* tls_window_ptr = nullptr;
+__thread std::size_t tls_window_room = 0;
 // Cache maintenance may run on any thread; it reaches the one bound context here.
 std::mutex write_report_mutex;
 galaxy::gx::NativeGx* write_report_context = nullptr;
 void report_cpu_write(const void* data, std::size_t bytes) {
+    if (!bytes) return;
+    if (auto* ctx = bound_context ? bound_context : write_report_tls) {
+        ctx->note_cpu_write(data, bytes);
+        return;
+    }
     std::lock_guard<std::mutex> lock(write_report_mutex);
-    if (write_report_context && bytes) write_report_context->note_cpu_write(data, bytes);
+    if (write_report_context) write_report_context->note_cpu_write(data, bytes);
 }
 galaxy::gx::NativeGx& current() {
     if (!bound_context) std::abort();
@@ -95,7 +107,7 @@ public:
         }
     }
 private:
-    static constexpr std::chrono::microseconds spin_limit{50};
+    static constexpr std::chrono::microseconds spin_limit{5};
     static void relax() {
 #if defined(__aarch64__)
         asm volatile("yield");
@@ -117,7 +129,7 @@ private:
 };
 }
 
-extern "C" { GXData* const __GXData = &sdk_data; }
+extern "C" { __thread GXData* galaxy_gx_data = &sdk_data; }
 
 namespace galaxy::gx {
 using starlet::gx::Decoder;
@@ -137,6 +149,14 @@ const char* error_name(NativeError error) noexcept {
 // Loading threads register the sources of objects they create (fur, flags) as well.
 NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().register_source(data, bytes, encoding); }
 std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().share_source(data, bytes, encoding); }
+std::shared_ptr<const NativeSource> share_bound_untracked_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().share_untracked_source(data, bytes, encoding); }
+NativeGx* bound_gx_context() noexcept { return bound_context; }
+ScopedWriteReportContext::ScopedWriteReportContext(NativeGx* context) noexcept : previous_(write_report_tls) {
+    write_report_tls = context;
+}
+ScopedWriteReportContext::~ScopedWriteReportContext() {
+    write_report_tls = previous_;
+}
 // Scene initialization creates render-target textures on its loading thread.
 NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return object_context().register_texture_storage(data, bytes); }
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
@@ -155,16 +175,35 @@ int begin_bound_offscreen(int width, int height) { return current().begin_offscr
 void end_bound_offscreen() { current().end_offscreen(); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
+    char pad_before_mutex_[64]{};
     RegistryMutex mutex;
-    const std::thread::id owner = std::this_thread::get_id();
-    std::atomic<std::thread::id> decoder{owner};
+    char pad_after_mutex_[64]{};
     // Views read across reader calls (draw callbacks, in-place display lists);
     // releases from threads other than the decoder wait until none remain. Counting a
     // borrow needs no lock: a release checks the count and erases under the lock, and
-    // views are looked up under it, so a borrow counted after that check finds no region.
+    // views are looked up under it (or lock-free via Dekker on borrowers/retiring),
+    // so a borrow counted after that check finds no region.
     // A waiting release counts itself first, so a return that sees none skips the notify.
     std::atomic<unsigned> borrowers{0}, release_waiters{0};
     std::condition_variable_any borrows_done;
+    char pad_after_borrow_[64]{};
+    // Read-mostly stamps on their own cache line so lock-free caches never false-share
+    // with mutex, borrowers, or split-handoff owner updates.
+    const std::uint64_t id = next_id();
+    // Advanced by every region removal; regions never change once added, so a lookup
+    // cached under an unchanged value is still exact. The id tells registries apart.
+    std::atomic<std::uint64_t> removals{0};
+    // Advanced by every region addition: memory found outside every region stays outside
+    // while it is unchanged.
+    std::atomic<std::uint64_t> additions{0};
+    // Advanced whenever note_cpu_write bumps a tracked region's generation.
+    std::atomic<std::uint64_t> write_epoch{0};
+    // Non-zero while a non-decoder thread is waiting to erase and retire a region.
+    std::atomic<unsigned> retiring{0};
+    char pad_after_stamps_[64]{};
+    std::atomic<std::thread::id> owner{std::this_thread::get_id()};
+    std::atomic<std::thread::id> decoder{std::this_thread::get_id()};
+    char pad_after_ids_[64]{};
     void borrow() { borrowers.fetch_add(1); }
     void return_borrow() {
         if (borrowers.fetch_sub(1) == 1 && release_waiters.load()) {
@@ -178,6 +217,7 @@ struct SourceRegistry {
         SourceEncoding encoding;
         std::uint8_t* writable = nullptr;
         std::uint64_t generation = 0;
+        bool track_cpu_writes = true;
     };
     using Regions = std::map<std::uint32_t, Region>;
     Regions regions;
@@ -264,13 +304,6 @@ struct SourceRegistry {
     // Unique across the registry's lifetime, so a cache keyed by a reused token or
     // pointer never mistakes a new source for one it already checked.
     std::uint64_t generations = 0;
-    // Advanced by every region removal; regions never change once added, so a lookup
-    // cached under an unchanged value is still exact. The id tells registries apart.
-    std::atomic<std::uint64_t> removals{0};
-    // Advanced by every region addition: memory found outside every region stays outside
-    // while it is unchanged.
-    std::atomic<std::uint64_t> additions{0};
-    const std::uint64_t id = next_id();
     static std::uint64_t next_id() { static std::atomic<std::uint64_t> next{1}; return next.fetch_add(1); }
     std::uint64_t reserve_tokens(std::uint64_t reserved) {
         const auto fit = free_by_size.lower_bound(reserved);
@@ -340,15 +373,17 @@ NativeSource& NativeSource::operator=(NativeSource&& other) noexcept {
 }
 void NativeSource::reset() noexcept {
     if (auto registry = registry_.lock()) {
-        if (token_ && registry->owner == std::this_thread::get_id() && !registry->reading && registry->before_release)
+        if (token_ && registry->owner.load(std::memory_order_acquire) == std::this_thread::get_id() && !registry->reading && registry->before_release)
             registry->before_release();
         std::unique_lock<RegistryMutex> lock(registry->mutex);
-        if (registry->decoder.load() != std::this_thread::get_id()) {
-            ++registry->release_waiters;
-            registry->borrows_done.wait(lock, [&] { return registry->borrowers == 0; });
-            --registry->release_waiters;
+        const bool need_wait = token_ && registry->decoder.load(std::memory_order_acquire) != std::this_thread::get_id();
+        if (need_wait) {
+            registry->retiring.fetch_add(1, std::memory_order_seq_cst);
+            registry->release_waiters.fetch_add(1, std::memory_order_seq_cst);
+            registry->borrows_done.wait(lock, [&] { return registry->borrowers.load(std::memory_order_seq_cst) == 0; });
+            registry->release_waiters.fetch_sub(1, std::memory_order_relaxed);
         }
-        if (registry->owner == std::this_thread::get_id() && registry->reading)
+        if (registry->owner.load(std::memory_order_acquire) == std::this_thread::get_id() && registry->reading)
             registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
         if (found != registry->regions.end()) {
@@ -372,6 +407,9 @@ void NativeSource::reset() noexcept {
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
             registry->removals.fetch_add(1, std::memory_order_release);
+        }
+        if (need_wait) {
+            registry->retiring.fetch_sub(1, std::memory_order_seq_cst);
         }
     }
     token_ = 0;
@@ -431,6 +469,12 @@ struct NativeGx::Impl {
                    context.impl_->registry->mutation_error.load(std::memory_order_relaxed) != NativeError::none;
         }
         bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
+            if (context.impl_->job_borrowed) {
+                struct DrawFlagScope { bool& active; ~DrawFlagScope() { active = false; } }
+                    scope{context.impl_->drawing};
+                context.impl_->drawing = true;
+                return destination.draw(state, command, memory) && !failed();
+            }
             auto& registry = *context.impl_->registry;
             registry.borrow();
             struct DrawScope { bool& active; SourceRegistry& registry; ~DrawScope() { active = false; registry.return_borrow(); } }
@@ -466,6 +510,10 @@ struct NativeGx::Impl {
     bool save_context = false;
     bool dispatching = false;
     bool drawing = false;
+    bool job_borrowed = false;
+    std::uint64_t job_registry_id = 0;
+    std::uint64_t job_removals = 0;
+    std::uint64_t job_write_epoch = 0;
     bool resource_callback = false;
     bool texture_initialized = false;
     bool bound = false, forgiving = false;
@@ -489,12 +537,16 @@ struct NativeGx::Impl {
     std::condition_variable jobs_ready, jobs_done;
     std::deque<NativeGx::Job> jobs;
     std::vector<std::vector<std::uint8_t>> spare;
+    std::vector<std::vector<std::pair<std::size_t, std::size_t>>> spare_lists;
     std::uint64_t submitted = 0, completed = 0;
+    unsigned jobs_waiters = 0;
+    bool worker_waiting = false;
     std::thread::id decode_thread = std::this_thread::get_id();
     std::uint64_t frame = 0; // Display copies so far.
     bool running_syncs = false;
+    bool defer_syncs = false;
     int sync_snapshot = -1; // Snapshot of the draw-sync callback running now.
-    std::thread::id thread = std::this_thread::get_id();
+    std::atomic<std::thread::id> thread{std::this_thread::get_id()};
     Impl(NativeGx& memory, CommandSink& sink, NativeLimits value, GpuCompletionBackend* gpu)
         : limits(value), completion(gpu), forward(memory, sink), decoder(memory, forward, value.decoder) {
         cache.vNumNot = 1;
@@ -805,7 +857,7 @@ void NativeGx::wait_until_gpu_idle() {
     run_deferred_syncs();
 }
 void NativeGx::run_deferred_syncs(bool all) {
-    if (impl_->running_syncs || impl_->deferred_syncs.empty()) return;
+    if (impl_->defer_syncs || impl_->running_syncs || impl_->deferred_syncs.empty()) return;
     auto& syncs = impl_->deferred_syncs;
     std::size_t count = 0;
     // A sync signaled before this frame's display copy is a frame old at its end. In
@@ -940,7 +992,7 @@ void report_ignored(NativeError error) noexcept {
 void NativeGx::fail(NativeError error) noexcept {
     // Earlier staged commands fail first, as they would have when written.
     if (this->error() == NativeError::none && !impl_->dispatching && !impl_->threaded &&
-        std::this_thread::get_id() == impl_->thread) submit_staged();
+        std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire)) submit_staged();
     if (this->error() != NativeError::none) return;
     if (impl_->forgiving && (error == NativeError::invalid_source || error == NativeError::missing_source ||
                              error == NativeError::wrong_encoding)) {
@@ -948,7 +1000,10 @@ void NativeGx::fail(NativeError error) noexcept {
         return;
     }
     auto none = NativeError::none;
-    if (impl_->error.compare_exchange_strong(none, error)) report_failure(error_name(error));
+    if (impl_->error.compare_exchange_strong(none, error)) {
+        if (bound_context == this) close_window();
+        report_failure(error_name(error));
+    }
 }
 void NativeGx::forgive_bad_sources() noexcept { impl_->forgiving = true; }
 NativeError NativeGx::error() const {
@@ -958,9 +1013,18 @@ NativeError NativeGx::error() const {
     if (mutation != NativeError::none) return mutation;
     // The decode thread latches decoder failures into error itself; without it the
     // decoder belongs to the owner, and loading threads see only latched failures.
-    if (impl_->threaded || std::this_thread::get_id() != impl_->thread) return NativeError::none;
+    if (impl_->threaded || std::this_thread::get_id() != impl_->thread.load(std::memory_order_acquire)) return NativeError::none;
     if (impl_->decoder.status().error == Error::processing_exception) return NativeError::processing_exception;
     return impl_->decoder.status() ? NativeError::none : NativeError::decoder_failure;
+}
+bool NativeGx::fast_no_error() const noexcept {
+    if (impl_->error.load(std::memory_order_relaxed) != NativeError::none ||
+        impl_->registry->mutation_error.load(std::memory_order_relaxed) != NativeError::none)
+        return false;
+    if (!impl_->threaded && std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire) &&
+        !impl_->decoder.status())
+        return false;
+    return true;
 }
 const Status& NativeGx::decoder_status() const {
     if (impl_->threaded) const_cast<NativeGx*>(this)->drain();
@@ -982,13 +1046,27 @@ std::size_t NativeGx::source_bytes() const {
 }
 bool NativeGx::recording() const { return impl_->recording != nullptr; }
 
+std::uint64_t NativeGx::registry_id() const noexcept {
+    return impl_->registry->id;
+}
+
+std::uint64_t bound_source_registry_id() noexcept {
+    auto* ctx = bound_context ? bound_context : process_context.load(std::memory_order_acquire);
+    if (!ctx || !ctx->fast_no_error()) return 0;
+    return ctx->registry_id();
+}
+
 NativeSource NativeGx::register_source(const void* source, std::size_t bytes, SourceEncoding encoding) {
+    return register_source_impl(source, bytes, encoding, true);
+}
+
+NativeSource NativeGx::register_source_impl(const void* source, std::size_t bytes, SourceEncoding encoding, bool track_cpu_writes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return {};
     auto& registry = *impl_->registry;
     // Reentrancy is owner-thread state; loading threads only need a healthy context.
-    if (std::this_thread::get_id() == impl_->thread && (impl_->dispatching || registry.reading)) {
+    if (std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire) && (impl_->dispatching || registry.reading)) {
         fail(NativeError::reentrant_call); return {};
     }
     const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
@@ -1015,7 +1093,7 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     const auto token = static_cast<std::uint32_t>(registry.reserve_tokens(reserved));
     try {
         const auto region = registry.regions.emplace(token, SourceRegistry::Region{
-            static_cast<const std::uint8_t*>(source), bytes, encoding, nullptr, ++registry.generations}).first;
+            static_cast<const std::uint8_t*>(source), bytes, encoding, nullptr, ++registry.generations, track_cpu_writes}).first;
         try {
             registry.by_pointer.insert(begin, bytes, region);
             try { registry.by_token.insert(token, bytes, region); }
@@ -1042,10 +1120,18 @@ NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
 }
 
 std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+    return share_source_impl(data, bytes, encoding, true);
+}
+
+std::shared_ptr<const NativeSource> NativeGx::share_untracked_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+    return share_source_impl(data, bytes, encoding, false);
+}
+
+std::shared_ptr<const NativeSource> NativeGx::share_source_impl(const void* data, std::size_t bytes, SourceEncoding encoding, bool track_cpu_writes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope allocations;
     if (error() != NativeError::none) return {};
-    if (std::this_thread::get_id() == impl_->thread && (impl_->dispatching || impl_->registry->reading)) {
+    if (std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire) && (impl_->dispatching || impl_->registry->reading)) {
         fail(NativeError::reentrant_call); return {};
     }
     const auto key = reinterpret_cast<std::uintptr_t>(data);
@@ -1053,81 +1139,121 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     if (found != impl_->registry->shared.end()) if (auto lease = found->second.lock()) {
         const auto region = impl_->registry->at_address(lease->token());
         if (region != impl_->registry->regions.end() && region->first == lease->token() &&
-            bytes <= region->second.size && region->second.encoding == encoding)
+            bytes <= region->second.size && region->second.encoding == encoding) {
+            if (track_cpu_writes && !region->second.track_cpu_writes) {
+                region->second.track_cpu_writes = true;
+                impl_->registry->additions.fetch_add(1, std::memory_order_release);
+            }
             return lease;
+        }
         fail(NativeError::overlapping_source); return {};
     }
-    auto lease = register_source(data, bytes, encoding);
+    auto lease = register_source_impl(data, bytes, encoding, track_cpu_writes);
     if (!lease) return {};
     auto result = std::make_shared<NativeSource>(std::move(lease));
     impl_->registry->shared.emplace(key, result);
     return result;
 }
-ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    if (error() != NativeError::none) return {};
-    const auto found = impl_->registry->at_address(address);
-    if (found == impl_->registry->regions.end()) return {};
-    const auto& region = found->second;
-    const auto offset = std::size_t{address - found->first};
-    if (region.encoding != SourceEncoding::canonical_big_endian ||
-        offset > region.size || bytes > region.size - offset) return {};
-    return {region.data + offset, bytes};
-}
-
-MemoryArrayView NativeGx::array_view(std::uint32_t address) {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    if (error() != NativeError::none || !impl_->drawing ||
-        impl_->decode_thread != std::this_thread::get_id()) return {};
-    const auto found = impl_->registry->at_address(address);
-    if (found == impl_->registry->regions.end()) return {};
-    const auto& region = found->second;
-    const auto offset = std::size_t{address - found->first};
-    const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u :
-        region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
-    if (offset >= region.size || (unit && offset % unit)) return {};
-    // ForwardSink holds a borrow until the draw callback returns.
-    MemoryArrayView array{{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit)};
-    array.generation = region.generation;
-    return array;
-}
-ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    const auto found = view(address, bytes);
-    if (found.data && found.size == bytes) { ++impl_->registry->borrowers; return found; }
-    return {};
-}
-void NativeGx::end_borrow() { impl_->registry->return_borrow(); }
-std::uint64_t NativeGx::source_generation(const void* data) {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    const auto found = impl_->registry->containing(reinterpret_cast<std::uintptr_t>(data));
-    return found == impl_->registry->regions.end() ? 0 : found->second.generation;
-}
-void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    auto& registry = *impl_->registry;
-    const auto begin = reinterpret_cast<std::uintptr_t>(data);
-    registry.by_pointer.overlapping(begin, bytes, [&](SourceRegistry::Regions::iterator region) {
-        region->second.generation = ++registry.generations;
-        return false;
-    });
-}
-
-bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    if (error() != NativeError::none || (bytes && !output)) return false;
-    auto& registry = *impl_->registry;
-    const auto found = registry.at_address(address);
-    if (found == registry.regions.end()) return false;
-    const auto& region = found->second;
-    const auto offset = std::size_t{address - found->first};
-    if (offset > region.size || bytes > region.size - offset) return false;
-    if (!bytes) return true;
-    if (region.encoding == SourceEncoding::canonical_big_endian) {
-        std::memcpy(output, region.data + offset, bytes);
-        return true;
+namespace {
+struct DecodeViewCache {
+    struct Entry {
+        const std::uint8_t* data = nullptr;
+        std::uint32_t token_begin = 0;
+        std::uint32_t size = 0;
+    };
+    std::uint64_t registry = 0, removals = 0;
+    Entry mru[2]{};
+    std::array<Entry, 512> entries{};
+    static std::size_t slot(std::uint32_t address) noexcept {
+        return ((address >> 5) ^ (address >> 14)) & 511u;
     }
-    const auto unit = region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
+};
+thread_local DecodeViewCache decode_view_cache;
+
+struct DecodeArrayCache {
+    struct Entry {
+        const std::uint8_t* data = nullptr;
+        std::uint64_t generation = 0;
+        std::uint32_t token_begin = 0;
+        std::uint32_t size_and_unit = 0;
+        std::uint32_t size() const noexcept { return size_and_unit & 0x3FFFFFFFu; }
+        std::uint8_t unit() const noexcept {
+            const auto code = size_and_unit >> 30;
+            return static_cast<std::uint8_t>(code ? (code << 1) : 0u);
+        }
+        static std::uint32_t pack(std::size_t size, unsigned unit) noexcept {
+            const std::uint32_t code = unit == 0 ? 0u : (unit == 2 ? 1u : 2u);
+            return static_cast<std::uint32_t>(size) | (code << 30);
+        }
+    };
+    std::uint64_t registry = 0, removals = 0, write_epoch = 0;
+    Entry mru[2]{};
+    std::array<Entry, 256> entries{};
+    static std::size_t slot(std::uint32_t address) noexcept {
+        return ((address >> 5) ^ (address >> 13)) & 255u;
+    }
+};
+thread_local DecodeArrayCache decode_array_cache;
+
+struct DecodeCopyCache {
+    struct Entry {
+        const std::uint8_t* data = nullptr;
+        std::uint32_t token_begin = 0;
+        std::uint32_t size_and_enc = 0;
+        std::uint32_t size() const noexcept { return size_and_enc & 0x3FFFFFFFu; }
+        SourceEncoding encoding() const noexcept { return static_cast<SourceEncoding>(size_and_enc >> 30); }
+        static std::uint32_t pack(std::size_t size, SourceEncoding enc) noexcept {
+            return static_cast<std::uint32_t>(size) | (static_cast<std::uint32_t>(enc) << 30);
+        }
+    };
+    std::uint64_t registry = 0, removals = 0;
+    Entry mru[2]{};
+    std::array<Entry, 256> entries{};
+    static std::size_t slot(std::uint32_t address) noexcept {
+        return ((address >> 5) ^ (address >> 13)) & 255u;
+    }
+};
+thread_local DecodeCopyCache decode_copy_cache;
+
+struct DecodeGenCache {
+    struct Entry {
+        std::uintptr_t begin = 0, end = 0;
+        std::uint64_t generation = 0;
+    };
+    std::uint64_t registry = 0, removals = 0, write_epoch = 0;
+    Entry mru[2]{};
+    std::array<Entry, 256> entries{};
+    static std::size_t slot(std::uintptr_t pointer) noexcept {
+        return ((pointer >> 5) ^ (pointer >> 13)) & 255u;
+    }
+};
+thread_local DecodeGenCache decode_gen_cache;
+
+void copy_from_region(const std::uint8_t* data, std::size_t offset,
+                      SourceEncoding encoding, std::uint8_t* output, std::size_t bytes) noexcept {
+    if (!bytes) return;
+    if (encoding == SourceEncoding::canonical_big_endian) {
+        std::memcpy(output, data + offset, bytes);
+        return;
+    }
+    const auto unit = encoding == SourceEncoding::native_u16 ? 2u : 4u;
+    static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "native words are serialized by byte swap");
+    if (unit == 4 && ((offset | bytes) & 3u) == 0) {
+        const std::uint8_t* src = data + offset;
+        std::size_t i = 0;
+#if defined(__aarch64__)
+        for (; i + 16 <= bytes; i += 16) {
+            vst1q_u8(output + i, vrev32q_u8(vld1q_u8(src + i)));
+        }
+#endif
+        for (; i < bytes; i += 4) {
+            std::uint32_t word;
+            std::memcpy(&word, src + i, 4);
+            word = __builtin_bswap32(word);
+            std::memcpy(output + i, &word, 4);
+        }
+        return;
+    }
     std::size_t i = 0;
     const auto copy_byte = [&] {
         const auto position = offset + i;
@@ -1135,10 +1261,10 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
         std::uint32_t word;
         if (unit == 2) {
             std::uint16_t short_word;
-            std::memcpy(&short_word, region.data + start, 2);
+            std::memcpy(&short_word, data + start, 2);
             word = short_word;
         } else {
-            std::memcpy(&word, region.data + start, 4);
+            std::memcpy(&word, data + start, 4);
         }
         output[i++] = static_cast<std::uint8_t>(word >> (8 * (unit - 1 - position % unit)));
     };
@@ -1146,31 +1272,476 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
     if (unit == 2) {
         for (; bytes - i >= 2; i += 2) {
             std::uint16_t word;
-            std::memcpy(&word, region.data + offset + i, 2);
+            std::memcpy(&word, data + offset + i, 2);
             output[i] = static_cast<std::uint8_t>(word >> 8);
             output[i + 1] = static_cast<std::uint8_t>(word);
         }
     } else {
         for (; bytes - i >= 4; i += 4) {
             std::uint32_t word;
-            std::memcpy(&word, region.data + offset + i, 4);
-            static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "native words are serialized by byte swap");
+            std::memcpy(&word, data + offset + i, 4);
             word = __builtin_bswap32(word);
             std::memcpy(output + i, &word, 4);
         }
     }
     while (i < bytes) copy_byte();
+}
+} // namespace
+
+ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
+    auto& registry = *impl_->registry;
+    const auto try_view_cache = [&](std::uint64_t reg_id, std::uint64_t removals, ByteView& out) noexcept -> bool {
+        if (decode_view_cache.registry != reg_id || decode_view_cache.removals != removals) return false;
+        const auto match = [&](const DecodeViewCache::Entry& e) noexcept -> bool {
+            if (!e.data || address < e.token_begin) return false;
+            const auto offset = std::size_t{address - e.token_begin};
+            if (offset > e.size || bytes > e.size - offset) return false;
+            out = {e.data + offset, bytes};
+            return true;
+        };
+        if (match(decode_view_cache.mru[0]) || match(decode_view_cache.mru[1])) return true;
+        const auto& hit = decode_view_cache.entries[DecodeViewCache::slot(address)];
+        if (match(hit)) {
+            decode_view_cache.mru[1] = decode_view_cache.mru[0];
+            decode_view_cache.mru[0] = hit;
+            return true;
+        }
+        return false;
+    };
+    if (impl_->job_borrowed) {
+        if (impl_->error.load(std::memory_order_relaxed) == NativeError::none &&
+            registry.mutation_error.load(std::memory_order_relaxed) == NativeError::none) {
+            ByteView out;
+            if (try_view_cache(impl_->job_registry_id, impl_->job_removals, out)) return out;
+        }
+    } else if (decode_thread_gx == this && impl_->drawing &&
+               impl_->error.load(std::memory_order_acquire) == NativeError::none &&
+               registry.mutation_error.load(std::memory_order_acquire) == NativeError::none &&
+               registry.retiring.load(std::memory_order_seq_cst) == 0) {
+        const auto removals = registry.removals.load(std::memory_order_acquire);
+        ByteView out;
+        if (try_view_cache(registry.id, removals, out)) return out;
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    if (error() != NativeError::none) return {};
+    const auto found = registry.at_address(address);
+    if (found == registry.regions.end()) return {};
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    if (region.encoding != SourceEncoding::canonical_big_endian ||
+        offset > region.size || bytes > region.size - offset) return {};
+    if (decode_thread_gx == this && (impl_->job_borrowed || registry.retiring.load(std::memory_order_relaxed) == 0)) {
+        const auto cur_removals = impl_->job_borrowed ? impl_->job_removals : registry.removals.load(std::memory_order_relaxed);
+        if (decode_view_cache.registry != registry.id || decode_view_cache.removals != cur_removals) {
+            decode_view_cache.registry = registry.id;
+            decode_view_cache.removals = cur_removals;
+            decode_view_cache.mru[0] = {};
+            decode_view_cache.mru[1] = {};
+            decode_view_cache.entries.fill({});
+        }
+        const DecodeViewCache::Entry entry{
+            region.data, found->first, static_cast<std::uint32_t>(region.size)};
+        decode_view_cache.entries[DecodeViewCache::slot(address)] = entry;
+        if (decode_view_cache.mru[0].token_begin != found->first) {
+            decode_view_cache.mru[1] = decode_view_cache.mru[0];
+            decode_view_cache.mru[0] = entry;
+        }
+    }
+    return {region.data + offset, bytes};
+}
+
+MemoryArrayView NativeGx::array_view(std::uint32_t address) {
+    auto& registry = *impl_->registry;
+    const auto try_array_cache = [&](std::uint64_t reg_id, std::uint64_t removals, std::uint64_t epoch,
+                                     MemoryArrayView& out) noexcept -> bool {
+        if (decode_array_cache.registry != reg_id ||
+            decode_array_cache.removals != removals ||
+            decode_array_cache.write_epoch != epoch) return false;
+        const auto match = [&](const DecodeArrayCache::Entry& e) noexcept -> bool {
+            if (!e.data || address < e.token_begin) return false;
+            const auto offset = std::size_t{address - e.token_begin};
+            const auto sz = std::size_t{e.size()};
+            const auto unit = e.unit();
+            if (offset >= sz || (unit && offset % unit != 0)) return false;
+            out = MemoryArrayView{{e.data + offset, sz - offset}, unit};
+            out.generation = e.generation;
+            return true;
+        };
+        if (match(decode_array_cache.mru[0]) || match(decode_array_cache.mru[1])) return true;
+        const auto& hit = decode_array_cache.entries[DecodeArrayCache::slot(address)];
+        if (match(hit)) {
+            decode_array_cache.mru[1] = decode_array_cache.mru[0];
+            decode_array_cache.mru[0] = hit;
+            return true;
+        }
+        return false;
+    };
+    if (impl_->job_borrowed && impl_->drawing) {
+        if (impl_->error.load(std::memory_order_relaxed) == NativeError::none &&
+            registry.mutation_error.load(std::memory_order_relaxed) == NativeError::none) {
+            MemoryArrayView array;
+            if (try_array_cache(impl_->job_registry_id, impl_->job_removals, impl_->job_write_epoch, array)) {
+                return array;
+            }
+        }
+    } else if (decode_thread_gx == this && impl_->drawing &&
+               impl_->error.load(std::memory_order_acquire) == NativeError::none &&
+               registry.mutation_error.load(std::memory_order_acquire) == NativeError::none &&
+               registry.retiring.load(std::memory_order_seq_cst) == 0) {
+        const auto removals = registry.removals.load(std::memory_order_acquire);
+        const auto epoch = registry.write_epoch.load(std::memory_order_acquire);
+        MemoryArrayView array;
+        if (try_array_cache(registry.id, removals, epoch, array)) {
+            return array;
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    if (error() != NativeError::none || !impl_->drawing ||
+        impl_->decode_thread != std::this_thread::get_id()) return {};
+    const auto found = registry.at_address(address);
+    if (found == registry.regions.end()) return {};
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u :
+        region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
+    if (offset >= region.size || (unit && offset % unit)) return {};
+    if (decode_thread_gx == this && region.size <= 0x3FFFFFFFu &&
+        (impl_->job_borrowed || registry.retiring.load(std::memory_order_relaxed) == 0)) {
+        const auto cur_removals = impl_->job_borrowed ? impl_->job_removals : registry.removals.load(std::memory_order_relaxed);
+        const auto cur_epoch = impl_->job_borrowed ? impl_->job_write_epoch : registry.write_epoch.load(std::memory_order_relaxed);
+        if (decode_array_cache.registry != registry.id ||
+            decode_array_cache.removals != cur_removals ||
+            decode_array_cache.write_epoch != cur_epoch) {
+            decode_array_cache.registry = registry.id;
+            decode_array_cache.removals = cur_removals;
+            decode_array_cache.write_epoch = cur_epoch;
+            decode_array_cache.mru[0] = {};
+            decode_array_cache.mru[1] = {};
+            decode_array_cache.entries.fill({});
+        }
+        const DecodeArrayCache::Entry entry{
+            region.data, region.generation, found->first, DecodeArrayCache::Entry::pack(region.size, unit)};
+        decode_array_cache.entries[DecodeArrayCache::slot(address)] = entry;
+        if (decode_array_cache.mru[0].token_begin != found->first) {
+            decode_array_cache.mru[1] = decode_array_cache.mru[0];
+            decode_array_cache.mru[0] = entry;
+        }
+    }
+    // ForwardSink or run_job holds a borrow until the draw callback returns.
+    MemoryArrayView array{{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit)};
+    array.generation = region.generation;
+    return array;
+}
+ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
+    auto& registry = *impl_->registry;
+    const auto try_view_cache = [&](std::uint64_t reg_id, std::uint64_t removals, ByteView& out) noexcept -> bool {
+        if (decode_view_cache.registry != reg_id || decode_view_cache.removals != removals) return false;
+        const auto match = [&](const DecodeViewCache::Entry& e) noexcept -> bool {
+            if (!e.data || address < e.token_begin) return false;
+            const auto offset = std::size_t{address - e.token_begin};
+            if (offset > e.size || bytes > e.size - offset) return false;
+            out = {e.data + offset, bytes};
+            return true;
+        };
+        if (match(decode_view_cache.mru[0]) || match(decode_view_cache.mru[1])) return true;
+        const auto& hit = decode_view_cache.entries[DecodeViewCache::slot(address)];
+        if (match(hit)) {
+            decode_view_cache.mru[1] = decode_view_cache.mru[0];
+            decode_view_cache.mru[0] = hit;
+            return true;
+        }
+        return false;
+    };
+    if (impl_->job_borrowed) {
+        if (impl_->error.load(std::memory_order_relaxed) == NativeError::none &&
+            registry.mutation_error.load(std::memory_order_relaxed) == NativeError::none) {
+            ByteView out;
+            if (try_view_cache(impl_->job_registry_id, impl_->job_removals, out)) return out;
+        }
+    } else if (decode_thread_gx == this &&
+               impl_->error.load(std::memory_order_acquire) == NativeError::none &&
+               registry.mutation_error.load(std::memory_order_acquire) == NativeError::none) {
+        registry.borrowers.fetch_add(1, std::memory_order_seq_cst);
+        if (registry.retiring.load(std::memory_order_seq_cst) == 0) {
+            const auto removals = registry.removals.load(std::memory_order_acquire);
+            ByteView out;
+            if (try_view_cache(registry.id, removals, out)) return out;
+        }
+        registry.return_borrow();
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    if (error() != NativeError::none) return {};
+    const auto found = registry.at_address(address);
+    if (found == registry.regions.end()) return {};
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    if (region.encoding != SourceEncoding::canonical_big_endian ||
+        offset > region.size || bytes > region.size - offset) return {};
+    if (decode_thread_gx == this && (impl_->job_borrowed || registry.retiring.load(std::memory_order_relaxed) == 0)) {
+        const auto cur_removals = impl_->job_borrowed ? impl_->job_removals : registry.removals.load(std::memory_order_relaxed);
+        if (decode_view_cache.registry != registry.id || decode_view_cache.removals != cur_removals) {
+            decode_view_cache.registry = registry.id;
+            decode_view_cache.removals = cur_removals;
+            decode_view_cache.mru[0] = {};
+            decode_view_cache.mru[1] = {};
+            decode_view_cache.entries.fill({});
+        }
+        const DecodeViewCache::Entry entry{
+            region.data, found->first, static_cast<std::uint32_t>(region.size)};
+        decode_view_cache.entries[DecodeViewCache::slot(address)] = entry;
+        if (decode_view_cache.mru[0].token_begin != found->first) {
+            decode_view_cache.mru[1] = decode_view_cache.mru[0];
+            decode_view_cache.mru[0] = entry;
+        }
+    }
+    if (!impl_->job_borrowed) {
+        registry.borrowers.fetch_add(1, std::memory_order_seq_cst);
+    }
+    return {region.data + offset, bytes};
+}
+void NativeGx::end_borrow() {
+    if (impl_->job_borrowed) return;
+    impl_->registry->return_borrow();
+}
+std::uint64_t NativeGx::source_generation(const void* data) {
+    auto& registry = *impl_->registry;
+    const auto pointer = reinterpret_cast<std::uintptr_t>(data);
+    const auto try_gen_cache = [&](std::uint64_t reg_id, std::uint64_t removals, std::uint64_t epoch,
+                                   std::uint64_t& out) noexcept -> bool {
+        if (decode_gen_cache.registry != reg_id ||
+            decode_gen_cache.removals != removals ||
+            decode_gen_cache.write_epoch != epoch) return false;
+        const auto match = [&](const DecodeGenCache::Entry& e) noexcept -> bool {
+            if (!e.generation || pointer < e.begin || pointer >= e.end) return false;
+            out = e.generation;
+            return true;
+        };
+        if (match(decode_gen_cache.mru[0]) || match(decode_gen_cache.mru[1])) return true;
+        const auto& hit = decode_gen_cache.entries[DecodeGenCache::slot(pointer)];
+        if (match(hit)) {
+            decode_gen_cache.mru[1] = decode_gen_cache.mru[0];
+            decode_gen_cache.mru[0] = hit;
+            return true;
+        }
+        return false;
+    };
+    if (impl_->job_borrowed) {
+        std::uint64_t gen = 0;
+        if (try_gen_cache(impl_->job_registry_id, impl_->job_removals, impl_->job_write_epoch, gen)) {
+            return gen;
+        }
+    } else if (decode_thread_gx == this && impl_->drawing &&
+               registry.retiring.load(std::memory_order_seq_cst) == 0) {
+        const auto removals = registry.removals.load(std::memory_order_acquire);
+        const auto epoch = registry.write_epoch.load(std::memory_order_acquire);
+        std::uint64_t gen = 0;
+        if (try_gen_cache(registry.id, removals, epoch, gen)) {
+            return gen;
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    const auto found = registry.containing(pointer);
+    if (found == registry.regions.end()) return 0;
+    const auto generation = found->second.generation;
+    if (decode_thread_gx == this && (impl_->job_borrowed || registry.retiring.load(std::memory_order_relaxed) == 0)) {
+        const auto cur_removals = impl_->job_borrowed ? impl_->job_removals : registry.removals.load(std::memory_order_relaxed);
+        const auto cur_epoch = impl_->job_borrowed ? impl_->job_write_epoch : registry.write_epoch.load(std::memory_order_relaxed);
+        if (decode_gen_cache.registry != registry.id ||
+            decode_gen_cache.removals != cur_removals ||
+            decode_gen_cache.write_epoch != cur_epoch) {
+            decode_gen_cache.registry = registry.id;
+            decode_gen_cache.removals = cur_removals;
+            decode_gen_cache.write_epoch = cur_epoch;
+            decode_gen_cache.mru[0] = {};
+            decode_gen_cache.mru[1] = {};
+            decode_gen_cache.entries.fill({});
+        }
+        const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
+        const DecodeGenCache::Entry entry{base, base + found->second.size, generation};
+        decode_gen_cache.entries[DecodeGenCache::slot(pointer)] = entry;
+        if (decode_gen_cache.mru[0].begin != base) {
+            decode_gen_cache.mru[1] = decode_gen_cache.mru[0];
+            decode_gen_cache.mru[0] = entry;
+        }
+    }
+    return generation;
+}
+namespace {
+struct ThreadWriteCache {
+    struct Range { std::uintptr_t begin = 0, end = 0; };
+    std::uint64_t registry = 0, additions = 0;
+    std::array<std::uintptr_t, 256> clean_chunks{};
+    std::array<Range, 64> clean_ranges{};
+};
+thread_local ThreadWriteCache write_cache;
+
+struct TokenPtrCache {
+    struct Entry { std::uint32_t token_begin = 0; std::size_t size = 0; const std::uint8_t* data = nullptr; };
+    std::uint64_t registry = 0, removals = 0;
+    std::array<Entry, 256> entries{};
+};
+thread_local TokenPtrCache token_ptr_cache;
+
+struct AddrTokenCache {
+    struct Entry { std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0; };
+    std::uint64_t registry = 0, removals = 0;
+    std::array<Entry, 128> entries{};
+};
+thread_local AddrTokenCache addr_token_cache;
+
+struct StartupCache {
+    struct Entry { const void* data = nullptr; std::size_t size = 0; };
+    std::uint64_t registry = 0;
+    unsigned count = 0;
+    std::array<Entry, 16> entries{};
+};
+thread_local StartupCache startup_cache;
+} // namespace
+
+void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
+    if (!pointer_range(data, bytes)) return;
+    auto& registry = *impl_->registry;
+    const auto begin = reinterpret_cast<std::uintptr_t>(data);
+    const auto first_chunk = begin >> 12;
+    const auto last_chunk = (begin + bytes - 1) >> 12;
+    const auto additions = registry.additions.load(std::memory_order_acquire);
+    if (write_cache.registry == registry.id && write_cache.additions == additions) {
+        if (first_chunk == last_chunk) {
+            if (write_cache.clean_chunks[first_chunk & 255] == first_chunk) return;
+        } else if (last_chunk == first_chunk + 1) {
+            if (write_cache.clean_chunks[first_chunk & 255] == first_chunk &&
+                write_cache.clean_chunks[last_chunk & 255] == last_chunk) return;
+        }
+        const auto& rh = write_cache.clean_ranges[(begin >> 5) & 63];
+        if (begin >= rh.begin && begin + bytes <= rh.end) return;
+    }
+
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    bool any_tracked = false;
+    registry.by_pointer.overlapping(begin, bytes, [&](SourceRegistry::Regions::iterator region) {
+        if (region->second.track_cpu_writes) {
+            region->second.generation = ++registry.generations;
+            any_tracked = true;
+        }
+        return false;
+    });
+    if (any_tracked) {
+        registry.write_epoch.fetch_add(1, std::memory_order_release);
+    } else {
+        const auto cur_additions = registry.additions.load(std::memory_order_relaxed);
+        if (write_cache.registry != registry.id || write_cache.additions != cur_additions) {
+            write_cache.registry = registry.id;
+            write_cache.additions = cur_additions;
+            write_cache.clean_chunks.fill(~std::uintptr_t{0});
+            write_cache.clean_ranges.fill({0, 0});
+        }
+        bool all_chunks_clean = (last_chunk - first_chunk <= 1);
+        if (all_chunks_clean) {
+            for (auto c = first_chunk; c <= last_chunk; ++c) {
+                bool chunk_has_tracked = false;
+                registry.by_pointer.overlapping(c << 12, 4096, [&](SourceRegistry::Regions::iterator region) {
+                    if (region->second.track_cpu_writes) {
+                        chunk_has_tracked = true;
+                        return true;
+                    }
+                    return false;
+                });
+                if (!chunk_has_tracked) {
+                    write_cache.clean_chunks[c & 255] = c;
+                } else {
+                    all_chunks_clean = false;
+                }
+            }
+        }
+        if (!all_chunks_clean) {
+            write_cache.clean_ranges[(begin >> 5) & 63] = {begin, begin + bytes};
+        }
+    }
+}
+
+bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
+    auto& registry = *impl_->registry;
+    if (impl_->job_borrowed) {
+        if (bytes && !output) return false;
+        if (impl_->error.load(std::memory_order_relaxed) == NativeError::none &&
+            registry.mutation_error.load(std::memory_order_relaxed) == NativeError::none) {
+            if (decode_copy_cache.registry == impl_->job_registry_id &&
+                decode_copy_cache.removals == impl_->job_removals) {
+                const auto try_entry = [&](const DecodeCopyCache::Entry& e) noexcept -> bool {
+                    if (!e.data || address < e.token_begin) return false;
+                    const auto offset = std::size_t{address - e.token_begin};
+                    const auto sz = std::size_t{e.size()};
+                    if (offset > sz || bytes > sz - offset) return false;
+                    copy_from_region(e.data, offset, e.encoding(), output, bytes);
+                    return true;
+                };
+                if (try_entry(decode_copy_cache.mru[0]) || try_entry(decode_copy_cache.mru[1])) return true;
+                const auto& hit = decode_copy_cache.entries[DecodeCopyCache::slot(address)];
+                if (try_entry(hit)) {
+                    decode_copy_cache.mru[1] = decode_copy_cache.mru[0];
+                    decode_copy_cache.mru[0] = hit;
+                    return true;
+                }
+            }
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    if (error() != NativeError::none || (bytes && !output)) return false;
+    const auto found = registry.at_address(address);
+    if (found == registry.regions.end()) return false;
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    if (offset > region.size || bytes > region.size - offset) return false;
+    if (decode_thread_gx == this && region.size <= 0x3FFFFFFFu &&
+        (impl_->job_borrowed || registry.retiring.load(std::memory_order_relaxed) == 0)) {
+        const auto cur_removals = impl_->job_borrowed ? impl_->job_removals : registry.removals.load(std::memory_order_relaxed);
+        if (decode_copy_cache.registry != registry.id || decode_copy_cache.removals != cur_removals) {
+            decode_copy_cache.registry = registry.id;
+            decode_copy_cache.removals = cur_removals;
+            decode_copy_cache.mru[0] = {};
+            decode_copy_cache.mru[1] = {};
+            decode_copy_cache.entries.fill({});
+        }
+        const DecodeCopyCache::Entry entry{
+            region.data, found->first, DecodeCopyCache::Entry::pack(region.size, region.encoding)};
+        decode_copy_cache.entries[DecodeCopyCache::slot(address)] = entry;
+        if (decode_copy_cache.mru[0].token_begin != found->first) {
+            decode_copy_cache.mru[1] = decode_copy_cache.mru[0];
+            decode_copy_cache.mru[0] = entry;
+        }
+    }
+    copy_from_region(region.data, offset, region.encoding, output, bytes);
     return true;
 }
 
 bool NativeGx::retain_startup_source(const void* data, std::size_t size) {
+    auto& registry = *impl_->registry;
+    if (startup_cache.registry == registry.id &&
+        (bound_context != this || (!impl_->dispatching && !impl_->resource_callback)) &&
+        fast_no_error()) {
+        for (unsigned i = 0; i < startup_cache.count; ++i) {
+            if (startup_cache.entries[i].data == data && startup_cache.entries[i].size == size) return true;
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
     galaxy::compat::HostAllocationScope platform_allocations;
-    if (!enter_sdk()) return false;
+    if (std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire) ? !enter_sdk() : error() != NativeError::none)
+        return false;
+    auto remember = [&] {
+        if (startup_cache.registry != registry.id) {
+            startup_cache.registry = registry.id;
+            startup_cache.count = 0;
+        }
+        if (startup_cache.count < startup_cache.entries.size()) {
+            startup_cache.entries[startup_cache.count++] = {data, size};
+        }
+    };
     for (const auto& source:impl_->startup_sources)
-        if (source.data==data && source.size==size) return true;
+        if (source.data==data && source.size==size) { remember(); return true; }
     auto lease=register_source(data,size,SourceEncoding::canonical_big_endian);
     if (!lease) return false;
     impl_->startup_sources.push_back({data,size,std::move(lease)});
+    remember();
     return true;
 }
 GXFifoObj* NativeGx::initialize_startup_fifo(void* data, std::uint32_t size) {
@@ -1195,7 +1766,7 @@ void NativeGx::set_poke_register(unsigned index,std::uint16_t value) {
 }
 
 bool NativeGx::enter_sdk() noexcept {
-    if (error() != NativeError::none) return false;
+    if (!fast_no_error()) return false;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
     return true;
 }
@@ -1214,59 +1785,115 @@ bool NativeGx::end_resource_callback() noexcept {
     return error() == NativeError::none;
 }
 std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    // Reentrancy is owner-thread state; loading threads only need a healthy context.
-    if (std::this_thread::get_id() == impl_->thread ? !enter_sdk() : error() != NativeError::none) return 0;
-    if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
+    auto& registry = *impl_->registry;
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
-    const auto found = impl_->registry->containing(pointer);
-    if (found != impl_->registry->regions.end()) {
-        const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
+    if (pointer_range(source, bytes)) {
+        const auto removals = registry.removals.load(std::memory_order_acquire);
+        if (addr_token_cache.registry == registry.id && addr_token_cache.removals == removals) {
+            const auto& hit = addr_token_cache.entries[(pointer >> 5) & 127];
+            if (hit.token && pointer >= hit.begin && pointer < hit.end && bytes <= hit.end - pointer) {
+                const auto token = hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
+                if ((token & 31) == 0 && token < 0x20000000 &&
+                    (bound_context != this || (!impl_->dispatching && !impl_->resource_callback)) &&
+                    fast_no_error()) {
+                    return token;
+                }
+            }
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    // Reentrancy is owner-thread state; loading threads only need a healthy context.
+    if (std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire) ? !enter_sdk() : error() != NativeError::none) return 0;
+    if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
+    const auto found = registry.containing(pointer);
+    if (found != registry.regions.end()) {
+        const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
+        const auto offset = pointer - base;
         if (found->second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
         if (bytes > found->second.size - offset) { fail(NativeError::invalid_source); return 0; }
         const auto token = found->first + static_cast<std::uint32_t>(offset);
         // BP texture addresses hold token >> 5 in 24 bits.
         if ((token & 31) || token >= 0x20000000) { fail(NativeError::invalid_source); return 0; }
+        const auto cur_removals = registry.removals.load(std::memory_order_relaxed);
+        if (addr_token_cache.registry != registry.id || addr_token_cache.removals != cur_removals) {
+            addr_token_cache.registry = registry.id;
+            addr_token_cache.removals = cur_removals;
+            addr_token_cache.entries.fill({});
+        }
+        addr_token_cache.entries[(pointer >> 5) & 127] = {base, base + found->second.size, found->first};
         return token;
     }
     fail(NativeError::missing_source);
     return 0;
 }
 void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
+    auto& registry = *impl_->registry;
+    const auto removals = registry.removals.load(std::memory_order_acquire);
+    if (token_ptr_cache.registry == registry.id && token_ptr_cache.removals == removals) {
+        const auto& hit = token_ptr_cache.entries[(token >> 5) & 255];
+        if (hit.data && token >= hit.token_begin) {
+            const auto offset = std::size_t{token - hit.token_begin};
+            if (offset < hit.size && bytes <= hit.size - offset &&
+                (bound_context != this || !impl_->dispatching) && fast_no_error()) {
+                return const_cast<std::uint8_t*>(hit.data + offset);
+            }
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
     if (error() != NativeError::none) return nullptr;
-    if (impl_->dispatching && std::this_thread::get_id() == impl_->thread) { fail(NativeError::reentrant_call); return nullptr; }
-    auto found = impl_->registry->regions.upper_bound(token);
-    if (found == impl_->registry->regions.begin()) { fail(NativeError::missing_source); return nullptr; }
-    --found;
+    if (impl_->dispatching && std::this_thread::get_id() == impl_->thread.load(std::memory_order_acquire)) { fail(NativeError::reentrant_call); return nullptr; }
+    const auto found = registry.at_address(token);
+    if (found == registry.regions.end()) { fail(NativeError::missing_source); return nullptr; }
     const auto offset = std::size_t{token - found->first};
     const auto& region = found->second;
     if (region.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return nullptr; }
     if (offset >= region.size || bytes > region.size - offset) { fail(NativeError::missing_source); return nullptr; }
+    const auto cur_removals = registry.removals.load(std::memory_order_relaxed);
+    if (token_ptr_cache.registry != registry.id || token_ptr_cache.removals != cur_removals) {
+        token_ptr_cache.registry = registry.id;
+        token_ptr_cache.removals = cur_removals;
+        token_ptr_cache.entries.fill({});
+    }
+    token_ptr_cache.entries[(token >> 5) & 255] = {found->first, region.size, region.data};
     return const_cast<std::uint8_t*>(region.data + offset);
 }
 
 void NativeGx::close_window() noexcept {
-    if (!window_) return;
-    if (window_recording_) impl_->recorded = static_cast<std::size_t>(window_ - impl_->recording);
-    else impl_->staged_used = static_cast<std::size_t>(window_ - impl_->staged.data());
-    window_ = nullptr; window_room_ = 0;
+    if (!window_open_) return;
+    if (window_recording_) impl_->recorded = static_cast<std::size_t>(tls_window_ptr - impl_->recording);
+    else impl_->staged_used = static_cast<std::size_t>(tls_window_ptr - impl_->staged.data());
+    tls_window_ptr = nullptr;
+    tls_window_room = 0;
+    window_open_ = false;
 }
 // Plain writes need no checks while no error is latched and no backend call or
 // resource callback runs; every change of those, of the buffer or of its use
 // closes the window first.
 void NativeGx::open_window() noexcept {
     close_window();
-    if (impl_->error != NativeError::none || impl_->dispatching || impl_->resource_callback) return;
+    if (bound_context != this || impl_->error.load(std::memory_order_relaxed) != NativeError::none ||
+        (!impl_->threaded && !impl_->decoder.status()) ||
+        impl_->dispatching || impl_->resource_callback) return;
     if (impl_->recording) {
         window_recording_ = true;
-        window_ = impl_->recording + impl_->recorded;
-        window_room_ = impl_->capacity - impl_->recorded;
+        tls_window_ptr = impl_->recording + impl_->recorded;
+        tls_window_room = impl_->capacity - impl_->recorded;
+        window_open_ = true;
     } else if (!impl_->staged.empty()) {
         window_recording_ = false;
-        window_ = impl_->staged.data() + impl_->staged_used;
-        window_room_ = impl_->staged.size() - impl_->staged_used;
+        tls_window_ptr = impl_->staged.data() + impl_->staged_used;
+        tls_window_room = impl_->staged.size() - impl_->staged_used;
+        window_open_ = true;
     }
+}
+void NativeGx::put(const std::uint8_t* data, std::size_t size) noexcept {
+    if (window_open_ && size <= tls_window_room) {
+        std::memcpy(tls_window_ptr, data, size);
+        tls_window_ptr += size;
+        tls_window_room -= size;
+        return;
+    }
+    write({data, size});
 }
 void NativeGx::write(ByteView bytes) noexcept {
     close_window();
@@ -1296,14 +1923,20 @@ void NativeGx::write(ByteView bytes) noexcept {
     used += bytes.size;
 }
 void NativeGx::push_job(Job&& job) {
+    bool notify = false;
     {
         std::unique_lock<std::mutex> lock(impl_->jobs_mutex);
         // Bounded lag: the owner waits rather than queueing unbounded work and memory.
-        impl_->jobs_done.wait(lock, [&] { return impl_->jobs.size() < 256 || impl_->stopping; });
+        if (impl_->jobs.size() >= 256 && !impl_->stopping) {
+            ++impl_->jobs_waiters;
+            impl_->jobs_done.wait(lock, [&] { return impl_->jobs.size() < 256 || impl_->stopping; });
+            --impl_->jobs_waiters;
+        }
         impl_->jobs.push_back(std::move(job));
         ++impl_->submitted;
+        notify = impl_->worker_waiting;
     }
-    impl_->jobs_ready.notify_one();
+    if (notify) impl_->jobs_ready.notify_one();
 }
 void NativeGx::submit_staged() noexcept {
     close_window();
@@ -1315,7 +1948,14 @@ void NativeGx::submit_staged() noexcept {
         galaxy::compat::HostAllocationScope platform_allocations;
         try {
             Job job;
-            job.lists.swap(impl_->staged_lists);
+            if (!impl_->staged_lists.empty()) {
+                job.lists.swap(impl_->staged_lists);
+                std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
+                if (!impl_->spare_lists.empty()) {
+                    impl_->staged_lists = std::move(impl_->spare_lists.back());
+                    impl_->spare_lists.pop_back();
+                }
+            }
             if (used < (16u << 10)) {
                 // Small submissions copy out, keeping the full stage for further writes.
                 job.bytes.assign(staged.begin(), staged.begin() + static_cast<std::ptrdiff_t>(used));
@@ -1352,11 +1992,15 @@ void NativeGx::post(std::function<void()> call) {
     push_job(std::move(job));
 }
 void NativeGx::drain() {
-    if (!impl_->threaded || std::this_thread::get_id() != impl_->thread) return;
+    if (!impl_->threaded || std::this_thread::get_id() != impl_->thread.load(std::memory_order_acquire)) return;
     submit_staged();
     std::unique_lock<std::mutex> lock(impl_->jobs_mutex);
     const auto target = impl_->submitted;
-    impl_->jobs_done.wait(lock, [&] { return impl_->completed >= target; });
+    if (impl_->completed < target) {
+        ++impl_->jobs_waiters;
+        impl_->jobs_done.wait(lock, [&] { return impl_->completed >= target; });
+        --impl_->jobs_waiters;
+    }
 }
 void NativeGx::run_sync(const std::function<void()>& call) {
     if (!impl_->threaded) { call(); return; }
@@ -1370,13 +2014,38 @@ void NativeGx::run_job(Job& job) noexcept {
     if (error() != NativeError::none) return;
     try {
         if (job.call) job.call();
-        std::size_t at = 0;
-        for (const auto& [offset, size] : job.lists) {
-            if (offset > at && !impl_->decoder.feed({job.bytes.data() + at, offset - at})) break;
-            if (!impl_->decoder.call_display_list({job.bytes.data() + offset, size}, true)) break;
-            at = offset + size;
+        if (!job.bytes.empty() || !job.lists.empty()) {
+            struct JobBorrowScope {
+                bool& borrowed;
+                SourceRegistry* registry = nullptr;
+                ~JobBorrowScope() {
+                    if (registry) {
+                        borrowed = false;
+                        registry->return_borrow();
+                    }
+                }
+            } job_borrow{impl_->job_borrowed};
+            if (decode_thread_gx == this) {
+                auto& registry = *impl_->registry;
+                registry.borrowers.fetch_add(1, std::memory_order_seq_cst);
+                if (registry.retiring.load(std::memory_order_seq_cst) == 0) {
+                    impl_->job_registry_id = registry.id;
+                    impl_->job_removals = registry.removals.load(std::memory_order_acquire);
+                    impl_->job_write_epoch = registry.write_epoch.load(std::memory_order_acquire);
+                    impl_->job_borrowed = true;
+                    job_borrow.registry = &registry;
+                } else {
+                    registry.return_borrow();
+                }
+            }
+            std::size_t at = 0;
+            for (const auto& [offset, size] : job.lists) {
+                if (offset > at && !impl_->decoder.feed({job.bytes.data() + at, offset - at})) break;
+                if (!impl_->decoder.call_display_list({job.bytes.data() + offset, size}, true)) break;
+                at = offset + size;
+            }
+            if (at < job.bytes.size() && impl_->decoder.status()) impl_->decoder.feed({job.bytes.data() + at, job.bytes.size() - at});
         }
-        if (at < job.bytes.size() && impl_->decoder.status()) impl_->decoder.feed({job.bytes.data() + at, job.bytes.size() - at});
         const auto& status = impl_->decoder.status();
         if (!status) {
             report_failure(status.message.c_str());
@@ -1388,7 +2057,7 @@ void NativeGx::run_job(Job& job) noexcept {
     } catch (...) { fail(NativeError::processing_exception); }
 }
 void NativeGx::start_worker(std::function<void()> start, std::function<void()> stop) {
-    if (impl_->threaded || !impl_->bound || std::this_thread::get_id() != impl_->thread)
+    if (impl_->threaded || !impl_->bound || std::this_thread::get_id() != impl_->thread.load(std::memory_order_acquire))
         throw std::logic_error("GX worker requires the bound owner thread");
     galaxy::compat::HostAllocationScope host;
     if (!finish()) throw std::runtime_error("native GX command stream failed before worker start");
@@ -1398,6 +2067,8 @@ void NativeGx::start_worker(std::function<void()> start, std::function<void()> s
         galaxy::compat::HostAllocationScope host;
         impl_->decode_thread = std::this_thread::get_id();
         impl_->registry->decoder = impl_->decode_thread;
+        decode_thread_gx = this;
+        struct DecodeThreadReset { ~DecodeThreadReset() { decode_thread_gx = nullptr; } } decode_reset;
         try { start(); } catch (...) { fail(NativeError::processing_exception); }
         { std::lock_guard<std::mutex> lock(impl_->jobs_mutex); impl_->worker_started = true; }
         impl_->jobs_done.notify_all();
@@ -1405,23 +2076,34 @@ void NativeGx::start_worker(std::function<void()> start, std::function<void()> s
             Job job;
             {
                 std::unique_lock<std::mutex> lock(impl_->jobs_mutex);
-                impl_->jobs_ready.wait(lock, [&] { return impl_->stopping || !impl_->jobs.empty(); });
+                if (!impl_->stopping && impl_->jobs.empty()) {
+                    impl_->worker_waiting = true;
+                    impl_->jobs_ready.wait(lock, [&] { return impl_->stopping || !impl_->jobs.empty(); });
+                    impl_->worker_waiting = false;
+                }
                 if (impl_->jobs.empty()) break;
                 job = std::move(impl_->jobs.front());
                 impl_->jobs.pop_front();
             }
             run_job(job);
+            bool notify = false;
             {
                 std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
                 ++impl_->completed;
                 if (job.bytes.capacity() >= (64u << 10) && impl_->spare.size() < 8) { job.bytes.clear(); impl_->spare.push_back(std::move(job.bytes)); }
+                if (job.lists.capacity() >= 64 && impl_->spare_lists.size() < 8) { job.lists.clear(); impl_->spare_lists.push_back(std::move(job.lists)); }
+                notify = impl_->jobs_waiters > 0;
             }
-            impl_->jobs_done.notify_all();
+            if (notify) impl_->jobs_done.notify_all();
         }
         try { stop(); } catch (...) { fail(NativeError::processing_exception); }
     });
     std::unique_lock<std::mutex> lock(impl_->jobs_mutex);
-    impl_->jobs_done.wait(lock, [&] { return impl_->worker_started; });
+    if (!impl_->worker_started) {
+        ++impl_->jobs_waiters;
+        impl_->jobs_done.wait(lock, [&] { return impl_->worker_started; });
+        --impl_->jobs_waiters;
+    }
 }
 void NativeGx::stop_worker() {
     if (!impl_->threaded) return;
@@ -1431,8 +2113,9 @@ void NativeGx::stop_worker() {
     impl_->jobs_ready.notify_all();
     impl_->worker.join();
     impl_->threaded = false;
-    impl_->decode_thread = impl_->thread;
-    impl_->registry->decoder = impl_->thread;
+    const auto owner_id = impl_->thread.load(std::memory_order_acquire);
+    impl_->decode_thread = owner_id;
+    impl_->registry->decoder.store(owner_id, std::memory_order_release);
 }
 
 void NativeGx::release_writable(bool here) {
@@ -1472,11 +2155,28 @@ bool NativeGx::finish() {
     return error() == NativeError::none;
 }
 
+void NativeGx::pipeline_sync() {
+    if (impl_->threaded) {
+        (void)enter_sdk();
+        return;
+    }
+    (void)finish();
+}
+
 namespace {
 // The region each attribute last resolved to, per thread: J3D binds the same arrays draw
 // after draw, and this skips the registry lock and lookup.
 struct ArrayHit { std::uint64_t registry = 0, removals = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0, unit = 1; };
 thread_local std::array<ArrayHit, 16> array_hits;
+struct ArrayRegionCache {
+    struct Entry { std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0, unit = 1; };
+    std::uint64_t registry = 0, removals = 0;
+    std::array<Entry, 512> entries{};
+    static std::size_t slot(std::uintptr_t pointer) noexcept {
+        return ((pointer >> 5) ^ (pointer >> 14)) & 511u;
+    }
+};
+thread_local ArrayRegionCache array_region_cache;
 // Display lists last called at each 32-byte slot, with the region holding them or, for
 // lists outside every region, their own range: models call the same shape and material
 // lists frame after frame. Used only in worker mode, where the lookup is the lock's only
@@ -1488,12 +2188,21 @@ thread_local std::array<ListHit, 1024> list_hits;
 std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     auto& registry = *impl_->registry;
-    if (attribute <= 15) {
+    if (attribute <= 15 && !impl_->dispatching && !impl_->resource_callback && fast_no_error()) {
+        const auto removals = registry.removals.load(std::memory_order_acquire);
         const auto& hit = array_hits[attribute];
-        if (hit.registry == registry.id && hit.removals == registry.removals.load(std::memory_order_acquire) &&
-            pointer - hit.begin < hit.end - hit.begin && (pointer - hit.begin) % hit.unit == 0 && !impl_->dispatching &&
-            !impl_->resource_callback && error() == NativeError::none)
+        if (hit.registry == registry.id && hit.removals == removals &&
+            pointer - hit.begin < hit.end - hit.begin && (pointer - hit.begin) % hit.unit == 0) {
             return hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
+        }
+        if (array_region_cache.registry == registry.id && array_region_cache.removals == removals) {
+            const auto& entry = array_region_cache.entries[ArrayRegionCache::slot(pointer)];
+            if (entry.token && pointer - entry.begin < entry.end - entry.begin &&
+                (pointer - entry.begin) % entry.unit == 0) {
+                array_hits[attribute] = {registry.id, removals, entry.begin, entry.end, entry.token, entry.unit};
+                return entry.token + static_cast<std::uint32_t>(pointer - entry.begin);
+            }
+        }
     }
     std::lock_guard<RegistryMutex> lock(registry.mutex);
     if (error() != NativeError::none) return 0;
@@ -1508,8 +2217,15 @@ std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) no
         const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
             (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
         if (offset % unit) { fail(NativeError::invalid_source); return 0; }
-        array_hits[attribute] = {registry.id, registry.removals.load(std::memory_order_relaxed), begin, begin + found->second.size,
-                                 found->first, unit};
+        const auto cur_removals = registry.removals.load(std::memory_order_relaxed);
+        const auto end = begin + found->second.size;
+        array_hits[attribute] = {registry.id, cur_removals, begin, end, found->first, unit};
+        if (array_region_cache.registry != registry.id || array_region_cache.removals != cur_removals) {
+            array_region_cache.registry = registry.id;
+            array_region_cache.removals = cur_removals;
+            array_region_cache.entries.fill({});
+        }
+        array_region_cache.entries[ArrayRegionCache::slot(pointer)] = {begin, end, found->first, unit};
         return found->first + static_cast<std::uint32_t>(offset);
     }
     fail(NativeError::missing_source);
@@ -1560,17 +2276,18 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     auto& registry = *impl_->registry;
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     auto& hit = list_hits[(pointer >> 5) % list_hits.size()];
-    // Held only for the lookup: staging may wait on the worker, which locks it per draw.
-    std::unique_lock<RegistryMutex> lock(registry.mutex, std::defer_lock);
-    galaxy::compat::HostAllocationScope platform_allocations;
     std::uint32_t token = 0;
-    if (impl_->threaded && bytes && bytes <= impl_->limits.decoder.max_display_list_bytes && hit.registry == registry.id &&
+    const bool threaded = impl_->threaded;
+    if (threaded && bytes && bytes <= impl_->limits.decoder.max_display_list_bytes && hit.registry == registry.id &&
         hit.stamp == (hit.registered ? registry.removals : registry.additions).load(std::memory_order_acquire) &&
         pointer - hit.begin < hit.end - hit.begin && bytes <= hit.end - pointer && !(recording() && !hit.registered) &&
-        !impl_->dispatching && !impl_->resource_callback && error() == NativeError::none) {
+        !impl_->dispatching && !impl_->resource_callback &&
+        impl_->error.load(std::memory_order_relaxed) == NativeError::none &&
+        registry.mutation_error.load(std::memory_order_relaxed) == NativeError::none) {
         if (hit.registered) token = hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
     } else {
-        lock.lock();
+        std::unique_lock<RegistryMutex> lock(registry.mutex);
+        galaxy::compat::HostAllocationScope platform_allocations;
         if (error() != NativeError::none) return;
         if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
         if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
@@ -1594,19 +2311,48 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
             hit = {registry.id, registry.additions.load(std::memory_order_relaxed), pointer, pointer + bytes, 0, false};
         }
         if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
-        if (impl_->threaded) lock.unlock();
+        if (!threaded) {
+            // Inline mode holds the registry lock across direct display-list decode.
+            if (!recording() && !token && !finish()) return;
+            if (token || recording()) {
+                const auto size = static_cast<std::uint32_t>(bytes);
+                const std::uint8_t command[] = {0x40, static_cast<std::uint8_t>(token >> 24),
+                    static_cast<std::uint8_t>(token >> 16), static_cast<std::uint8_t>(token >> 8), static_cast<std::uint8_t>(token),
+                    static_cast<std::uint8_t>(size >> 24), static_cast<std::uint8_t>(size >> 16),
+                    static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size)};
+                put(command, sizeof(command));
+            } else {
+                close_window();
+                impl_->dispatching = true;
+                ++impl_->registry->reading;
+                try { impl_->decoder.call_display_list({static_cast<const std::uint8_t*>(source), bytes}); }
+                catch (...) { fail(NativeError::processing_exception); }
+                --impl_->registry->reading;
+                impl_->dispatching = false;
+                open_window();
+            }
+            return;
+        }
     }
-    // A registered list is a FIFO call command, ordered with the staged bytes, as is a
-    // worker-mode copy of an unregistered one.
-    if (!recording() && !token && !impl_->threaded && !finish()) return;
+    // Worker mode: lock is released; emit FIFO call command or stage an unregistered copy.
     if (token || recording()) {
         const auto size = static_cast<std::uint32_t>(bytes);
         const std::uint8_t command[] = {0x40, static_cast<std::uint8_t>(token >> 24),
             static_cast<std::uint8_t>(token >> 16), static_cast<std::uint8_t>(token >> 8), static_cast<std::uint8_t>(token),
             static_cast<std::uint8_t>(size >> 24), static_cast<std::uint8_t>(size >> 16),
             static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size)};
-        write({command, sizeof(command)});
-    } else if (impl_->threaded) {
+        put(command, sizeof(command));
+    } else {
+        // Fast inline copy directly into open staging window when space and list capacity suffice.
+        if (window_open_ && !window_recording_ && bytes <= tls_window_room &&
+            impl_->staged_lists.size() < impl_->staged_lists.capacity()) {
+            const auto offset = static_cast<std::size_t>(tls_window_ptr - impl_->staged.data());
+            impl_->staged_lists.emplace_back(offset, bytes);
+            if (bytes) std::memcpy(tls_window_ptr, source, bytes);
+            tls_window_ptr += bytes;
+            tls_window_room -= bytes;
+            return;
+        }
         // Unregistered list memory is only borrowed for this call: a copy joins the
         // staged bytes as a range the worker calls as a display list.
         close_window();
@@ -1620,33 +2366,412 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
                 if (error() != NativeError::none) return;
                 if (staged.size() - used < bytes) staged.resize(std::max<std::size_t>(64u << 10, used + bytes));
             }
+            if (impl_->staged_lists.capacity() < 256) impl_->staged_lists.reserve(256);
             impl_->staged_lists.emplace_back(used, bytes);
         } catch (...) { fail(NativeError::processing_exception); open_window(); return; }
         if (bytes) std::memcpy(staged.data() + used, source, bytes);
         used += bytes;
         open_window();
-    } else {
-        close_window();
-        impl_->dispatching = true;
-        ++impl_->registry->reading;
-        try { impl_->decoder.call_display_list({static_cast<const std::uint8_t*>(source), bytes}); }
-        catch (...) { fail(NativeError::processing_exception); }
-        --impl_->registry->reading;
-        impl_->dispatching = false;
-        open_window();
     }
 }
 
+struct SecondaryGxStream::Impl {
+    NativeGx* owner = nullptr;
+    GXData gx_data{};
+    std::vector<std::uint8_t> bytes;
+    std::size_t used = 0;
+    std::vector<std::pair<std::size_t, std::size_t>> lists;
+    bool window_open = false;
+    bool in_resource_callback = false;
+    bool active = false;
+    bool recorded = false;
+
+    void close_window() noexcept {
+        if (!window_open) return;
+        used = static_cast<std::size_t>(tls_window_ptr - bytes.data());
+        tls_window_ptr = nullptr;
+        tls_window_room = 0;
+        window_open = false;
+    }
+    void open_window() noexcept {
+        close_window();
+        if (!bytes.empty() && !in_resource_callback && owner && owner->error() == NativeError::none) {
+            tls_window_ptr = bytes.data() + used;
+            tls_window_room = bytes.size() - used;
+            window_open = true;
+        }
+    }
+    void put(const std::uint8_t* data, std::size_t size) noexcept {
+        if (window_open && size <= tls_window_room) {
+            std::memcpy(tls_window_ptr, data, size);
+            tls_window_ptr += size;
+            tls_window_room -= size;
+            return;
+        }
+        write_slow(data, size);
+    }
+    void write_slow(const std::uint8_t* data, std::size_t size) noexcept {
+        close_window();
+        if (!size || in_resource_callback || !owner || owner->error() != NativeError::none) {
+            if (in_resource_callback && owner) owner->fail(NativeError::reentrant_call);
+            open_window();
+            return;
+        }
+        galaxy::compat::HostAllocationScope host;
+        try {
+            if (bytes.size() - used < size) {
+                bytes.resize(std::max<std::size_t>(bytes.size() ? bytes.size() * 2 : (64u << 10), used + size));
+            }
+            std::memcpy(bytes.data() + used, data, size);
+            used += size;
+        } catch (...) {
+            if (owner) owner->fail(NativeError::processing_exception);
+        }
+        open_window();
+    }
+};
+
+__thread SecondaryGxStream::Impl* SecondaryGxStream::current_ = nullptr;
+
+bool SecondaryGxStream::active_on_thread() noexcept { return current_ != nullptr; }
+
+int SecondaryGxStream::sdk_guard() noexcept {
+    auto* sec = current_;
+    return !sec->in_resource_callback && sec->owner->fast_no_error();
+}
+
+int SecondaryGxStream::begin_resource_callback() noexcept {
+    auto* sec = current_;
+    if (sec->in_resource_callback || sec->owner->error() != NativeError::none) return 0;
+    sec->close_window();
+    sec->in_resource_callback = true;
+    return 1;
+}
+
+int SecondaryGxStream::end_resource_callback() noexcept {
+    auto* sec = current_;
+    sec->in_resource_callback = false;
+    sec->open_window();
+    return sec->owner->error() == NativeError::none;
+}
+
+void SecondaryGxStream::write_bytes(const void* data, std::size_t size) noexcept {
+    current_->put(static_cast<const std::uint8_t*>(data), size);
+}
+
+std::uint32_t SecondaryGxStream::array_address(unsigned attribute, const void* source) noexcept {
+    return current_->owner->secondary_array_address(attribute, source);
+}
+
+void SecondaryGxStream::call_list(const void* source, std::size_t bytes) noexcept {
+    auto* sec = current_;
+    sec->owner->secondary_call_list(sec, source, bytes);
+}
+
+std::uint32_t NativeGx::secondary_array_address(unsigned attribute, const void* source) noexcept {
+    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    auto& registry = *impl_->registry;
+    if (attribute <= 15 && fast_no_error()) {
+        const auto removals = registry.removals.load(std::memory_order_acquire);
+        const auto& hit = array_hits[attribute];
+        if (hit.registry == registry.id && hit.removals == removals &&
+            pointer - hit.begin < hit.end - hit.begin && (pointer - hit.begin) % hit.unit == 0) {
+            return hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
+        }
+        if (array_region_cache.registry == registry.id && array_region_cache.removals == removals) {
+            const auto& entry = array_region_cache.entries[ArrayRegionCache::slot(pointer)];
+            if (entry.token && pointer - entry.begin < entry.end - entry.begin &&
+                (pointer - entry.begin) % entry.unit == 0) {
+                array_hits[attribute] = {registry.id, removals, entry.begin, entry.end, entry.token, entry.unit};
+                return entry.token + static_cast<std::uint32_t>(pointer - entry.begin);
+            }
+        }
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
+    if (error() != NativeError::none) return 0;
+    if (attribute > 15) { fail(NativeError::invalid_source); return 0; }
+    const auto found = registry.containing(pointer);
+    if (found != registry.regions.end()) {
+        const auto begin = reinterpret_cast<std::uintptr_t>(found->second.data);
+        const auto offset = pointer - begin;
+        const auto encoding = found->second.encoding;
+        const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
+            (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
+        if (offset % unit) { fail(NativeError::invalid_source); return 0; }
+        const auto cur_removals = registry.removals.load(std::memory_order_relaxed);
+        const auto end = begin + found->second.size;
+        array_hits[attribute] = {registry.id, cur_removals, begin, end, found->first, unit};
+        if (array_region_cache.registry != registry.id || array_region_cache.removals != cur_removals) {
+            array_region_cache.registry = registry.id;
+            array_region_cache.removals = cur_removals;
+            array_region_cache.entries.fill({});
+        }
+        array_region_cache.entries[ArrayRegionCache::slot(pointer)] = {begin, end, found->first, unit};
+        return found->first + static_cast<std::uint32_t>(offset);
+    }
+    fail(NativeError::missing_source);
+    return 0;
+}
+
+void NativeGx::secondary_call_list(void* stream_ptr, const void* source, std::size_t bytes) noexcept {
+    auto& stream = *static_cast<SecondaryGxStream::Impl*>(stream_ptr);
+    auto& registry = *impl_->registry;
+    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    auto& hit = list_hits[(pointer >> 5) % list_hits.size()];
+    std::uint32_t token = 0;
+    if (bytes && bytes <= impl_->limits.decoder.max_display_list_bytes && hit.registry == registry.id &&
+        hit.stamp == (hit.registered ? registry.removals : registry.additions).load(std::memory_order_acquire) &&
+        pointer - hit.begin < hit.end - hit.begin && bytes <= hit.end - pointer && fast_no_error()) {
+        if (hit.registered) token = hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
+    } else {
+        std::lock_guard<RegistryMutex> lock(registry.mutex);
+        if (error() != NativeError::none) return;
+        if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
+            bytes > impl_->limits.decoder.max_display_list_bytes) {
+            fail(NativeError::invalid_source); return;
+        }
+        auto found = bytes ? registry.containing(pointer) : registry.regions.end();
+        if (found == registry.regions.end()) found = registry.native_overlap(pointer, bytes);
+        if (found != registry.regions.end()) {
+            const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
+            if (pointer < base || pointer - base > found->second.size || bytes > found->second.size - (pointer - base)) {
+                fail(NativeError::invalid_source); return;
+            }
+            if (found->second.encoding != SourceEncoding::canonical_big_endian) {
+                fail(NativeError::wrong_encoding); return;
+            }
+            token = found->first + static_cast<std::uint32_t>(pointer - base);
+            hit = {registry.id, registry.removals.load(std::memory_order_relaxed), base, base + found->second.size, found->first, true};
+        } else if (bytes) {
+            hit = {registry.id, registry.additions.load(std::memory_order_relaxed), pointer, pointer + bytes, 0, false};
+        }
+    }
+    if (token) {
+        const auto size = static_cast<std::uint32_t>(bytes);
+        const std::uint8_t command[] = {0x40, static_cast<std::uint8_t>(token >> 24),
+            static_cast<std::uint8_t>(token >> 16), static_cast<std::uint8_t>(token >> 8), static_cast<std::uint8_t>(token),
+            static_cast<std::uint8_t>(size >> 24), static_cast<std::uint8_t>(size >> 16),
+            static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size)};
+        stream.put(command, sizeof(command));
+    } else {
+        if (stream.window_open && bytes <= tls_window_room &&
+            stream.lists.size() < stream.lists.capacity()) {
+            const auto offset = static_cast<std::size_t>(tls_window_ptr - stream.bytes.data());
+            stream.lists.emplace_back(offset, bytes);
+            if (bytes) std::memcpy(tls_window_ptr, source, bytes);
+            tls_window_ptr += bytes;
+            tls_window_room -= bytes;
+            return;
+        }
+        stream.close_window();
+        galaxy::compat::HostAllocationScope host;
+        try {
+            if (stream.bytes.size() - stream.used < bytes) {
+                stream.bytes.resize(std::max<std::size_t>(stream.bytes.size() ? stream.bytes.size() * 2 : (64u << 10),
+                                                          stream.used + bytes));
+            }
+            if (stream.lists.capacity() < 256) stream.lists.reserve(256);
+            stream.lists.emplace_back(stream.used, bytes);
+            if (bytes) std::memcpy(stream.bytes.data() + stream.used, source, bytes);
+            stream.used += bytes;
+        } catch (...) {
+            fail(NativeError::processing_exception);
+        }
+        stream.open_window();
+    }
+}
+
+SecondaryGxStream::SecondaryGxStream() {
+    galaxy::compat::HostAllocationScope host;
+    impl_ = std::make_unique<Impl>();
+}
+
+SecondaryGxStream::~SecondaryGxStream() {
+    galaxy::compat::HostAllocationScope host;
+    impl_.reset();
+}
+
+bool SecondaryGxStream::active() const noexcept { return impl_->active; }
+
+bool SecondaryGxStream::begin_split_primary() {
+    if (!bound_context) return false;
+    NativeGx* ctx = bound_context;
+    if (!ctx->impl_->bound || !ctx->enter_sdk() || ctx->recording() ||
+        ctx->impl_->bloom_open || ctx->impl_->offscreen_open || ctx->error() != NativeError::none)
+        return false;
+    ctx->run_deferred_syncs();
+    __GXSetDirtyState();
+    ctx->submit_staged();
+    ctx->close_window();
+    if (ctx->error() != NativeError::none) {
+        ctx->open_window();
+        return false;
+    }
+    galaxy::compat::HostAllocationScope host;
+    if (impl_->bytes.empty()) impl_->bytes.resize(64u << 10);
+    if (impl_->lists.capacity() < 256) impl_->lists.reserve(256);
+    impl_->gx_data = sdk_data;
+    impl_->gx_data.dirtyState = 0;
+    impl_->gx_data.inDispList = 0;
+    impl_->used = 0;
+    impl_->lists.clear();
+    impl_->in_resource_callback = false;
+    impl_->owner = ctx;
+    impl_->active = true;
+    impl_->recorded = false;
+
+    ctx->impl_->defer_syncs = true;
+    ctx->impl_->thread.store(std::thread::id{}, std::memory_order_release);
+    ctx->impl_->registry->owner.store(std::thread::id{}, std::memory_order_release);
+    bound_context = nullptr;
+    return true;
+}
+
+void SecondaryGxStream::adopt_primary_on_helper() noexcept {
+    NativeGx* ctx = impl_->owner;
+    const auto self = std::this_thread::get_id();
+    ctx->impl_->thread.store(self, std::memory_order_release);
+    ctx->impl_->registry->owner.store(self, std::memory_order_release);
+    if (!ctx->impl_->threaded) {
+        ctx->impl_->decode_thread = self;
+        ctx->impl_->registry->decoder.store(self, std::memory_order_release);
+    }
+    bound_context = ctx;
+    galaxy_gx_data = &sdk_data;
+    ctx->open_window();
+}
+
+void SecondaryGxStream::snapshot_gx_data_for_secondary() noexcept {
+    impl_->gx_data = sdk_data;
+    impl_->gx_data.dirtyState = 0;
+    impl_->gx_data.inDispList = 0;
+}
+
+void SecondaryGxStream::release_primary_on_helper(bool flush) noexcept {
+    NativeGx* ctx = impl_->owner;
+    if (flush && ctx->error() == NativeError::none && !ctx->recording()) {
+        __GXSetDirtyState();
+        ctx->submit_staged();
+    } else if (!flush) {
+        impl_->gx_data = sdk_data;
+        impl_->gx_data.dirtyState = 0;
+        impl_->gx_data.inDispList = 0;
+    }
+    ctx->close_window();
+    bound_context = nullptr;
+    ctx->impl_->thread.store(std::thread::id{}, std::memory_order_release);
+    ctx->impl_->registry->owner.store(std::thread::id{}, std::memory_order_release);
+}
+
+void SecondaryGxStream::enter_secondary() noexcept {
+    impl_->recorded = true;
+    impl_->open_window();
+    current_ = impl_.get();
+    galaxy_gx_data = &impl_->gx_data;
+}
+
+void SecondaryGxStream::leave_secondary() noexcept {
+    __GXSetDirtyState();
+    impl_->close_window();
+    current_ = nullptr;
+    // Keep galaxy_gx_data pointing at impl_->gx_data until finish_and_replay_on_primary()
+    // so nothing on the game thread during update() can read sdk_data while helper writes it.
+}
+
+void SecondaryGxStream::finish_and_replay_on_primary() {
+    if (!impl_->active) return;
+    NativeGx* ctx = impl_->owner;
+    const auto self = std::this_thread::get_id();
+    ctx->impl_->thread.store(self, std::memory_order_release);
+    ctx->impl_->registry->owner.store(self, std::memory_order_release);
+    if (!ctx->impl_->threaded) {
+        ctx->impl_->decode_thread = self;
+        ctx->impl_->registry->decoder.store(self, std::memory_order_release);
+    }
+    ctx->impl_->defer_syncs = false;
+    bound_context = ctx;
+    galaxy_gx_data = &sdk_data;
+    ctx->open_window();
+
+    if (impl_->recorded && ctx->error() == NativeError::none) {
+        if (impl_->used > 0 || !impl_->lists.empty()) {
+            ctx->submit_staged();
+            galaxy::compat::HostAllocationScope host;
+            NativeGx::Job job;
+            if (ctx->impl_->threaded) {
+                std::vector<std::uint8_t> next;
+                std::vector<std::pair<std::size_t, std::size_t>> next_lists;
+                {
+                    std::lock_guard<std::mutex> lock(ctx->impl_->jobs_mutex);
+                    if (!ctx->impl_->spare.empty()) {
+                        next = std::move(ctx->impl_->spare.back());
+                        ctx->impl_->spare.pop_back();
+                    }
+                    if (!ctx->impl_->spare_lists.empty()) {
+                        next_lists = std::move(ctx->impl_->spare_lists.back());
+                        ctx->impl_->spare_lists.pop_back();
+                    }
+                }
+                next.resize(64u << 10);
+                impl_->bytes.resize(impl_->used);
+                job.bytes = std::move(impl_->bytes);
+                job.lists.swap(impl_->lists);
+                impl_->bytes = std::move(next);
+                if (next_lists.capacity() > impl_->lists.capacity()) {
+                    impl_->lists = std::move(next_lists);
+                }
+                ctx->push_job(std::move(job));
+            } else {
+                job.bytes.assign(impl_->bytes.begin(), impl_->bytes.begin() + static_cast<std::ptrdiff_t>(impl_->used));
+                job.lists = impl_->lists;
+                ctx->close_window();
+                ctx->impl_->dispatching = true;
+                ++ctx->impl_->registry->reading;
+                ctx->run_job(job);
+                --ctx->impl_->registry->reading;
+                ctx->impl_->dispatching = false;
+                ctx->open_window();
+            }
+        }
+        const auto cpDispSrc = sdk_data.cpDispSrc;
+        const auto cpDispSize = sdk_data.cpDispSize;
+        const auto cpDispStride = sdk_data.cpDispStride;
+        const auto cpDisp = sdk_data.cpDisp;
+        const auto cpTexSrc = sdk_data.cpTexSrc;
+        const auto cpTexSize = sdk_data.cpTexSize;
+        const auto cpTexStride = sdk_data.cpTexStride;
+        const auto cpTex = sdk_data.cpTex;
+        const auto cpTexZ = sdk_data.cpTexZ;
+        sdk_data = impl_->gx_data;
+        sdk_data.cpDispSrc = cpDispSrc;
+        sdk_data.cpDispSize = cpDispSize;
+        sdk_data.cpDispStride = cpDispStride;
+        sdk_data.cpDisp = cpDisp;
+        sdk_data.cpTexSrc = cpTexSrc;
+        sdk_data.cpTexSize = cpTexSize;
+        sdk_data.cpTexStride = cpTexStride;
+        sdk_data.cpTex = cpTex;
+        sdk_data.cpTexZ = cpTexZ;
+    }
+
+    impl_->active = false;
+    impl_->recorded = false;
+    impl_->used = 0;
+    impl_->lists.clear();
+}
+
 NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
-    if (context.impl_->thread != std::this_thread::get_id() || bound_context || !binding_mutex.try_lock())
+    if (context.impl_->thread.load(std::memory_order_acquire) != std::this_thread::get_id() || bound_context || !binding_mutex.try_lock())
         throw std::logic_error("GX SDK binding requires its owner thread and exclusive context");
     abort_requested.store(false, std::memory_order_release);
     sdk_data = context.impl_->cache;
+    galaxy_gx_data = &sdk_data;
     bound_context = &context;
     process_context.store(&context, std::memory_order_release);
     { std::lock_guard<std::mutex> lock(write_report_mutex); write_report_context = &context; }
     galaxy::platform::cpu_write_report.store(&report_cpu_write, std::memory_order_release);
     context.impl_->bound = true;
+    context.open_window();
     if (!context.impl_->texture_initialized) {
         galaxy_gx_initialize_texture_state();
         galaxy_gx_initialize_state();
@@ -1659,6 +2784,7 @@ NativeGxBinding::~NativeGxBinding() {
         context_.fail(NativeError::recording_state);
         context_.end_list();
     }
+    context_.close_window();
     context_.impl_->cache = sdk_data;
     context_.impl_->bound = false;
     galaxy::platform::cpu_write_report.store(nullptr, std::memory_order_release);
@@ -1668,6 +2794,36 @@ NativeGxBinding::~NativeGxBinding() {
     binding_mutex.unlock();
 }
 } // namespace galaxy::gx
+
+namespace {
+void write_bytes_slow(const void* data, std::size_t size) noexcept {
+    if (auto* ctx = bound_context) { ctx->write({static_cast<const std::uint8_t*>(data), size}); return; }
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) { galaxy::gx::SecondaryGxStream::write_bytes(data, size); return; }
+    current().write({static_cast<const std::uint8_t*>(data), size});
+}
+inline void write_bytes_fast(const void* data, std::size_t size) noexcept {
+    if (__builtin_expect(size <= tls_window_room, 1)) {
+        std::memcpy(tls_window_ptr, data, size);
+        tls_window_ptr += size;
+        tls_window_room -= size;
+        return;
+    }
+    write_bytes_slow(data, size);
+}
+inline void store_be16(std::uint8_t* dst, std::uint16_t value) noexcept {
+    const std::uint16_t be = __builtin_bswap16(value);
+    std::memcpy(dst, &be, 2);
+}
+inline void store_be32(std::uint8_t* dst, std::uint32_t value) noexcept {
+    const std::uint32_t be = __builtin_bswap32(value);
+    std::memcpy(dst, &be, 4);
+}
+inline void store_f32(std::uint8_t* dst, float value) noexcept {
+    std::uint32_t word;
+    std::memcpy(&word, &value, 4);
+    store_be32(dst, word);
+}
+} // namespace
 
 extern "C" {
 void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
@@ -1680,116 +2836,544 @@ void galaxy_gx_check_cpu_pointer(const void* pointer) {
     if (!pointer) throw std::invalid_argument("null native GX object");
 }
 int galaxy_gx_state_check(int condition) {
-    if (!condition) current().fail(galaxy::gx::NativeError::invalid_source);
-    return condition && current().error() == galaxy::gx::NativeError::none;
+    if (__builtin_expect(!condition, 0)) {
+        object_context().fail(galaxy::gx::NativeError::invalid_source);
+        return 0;
+    }
+    if (auto* ctx = bound_context) return ctx->fast_no_error();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::sdk_guard();
+    return object_context().fast_no_error();
 }
 int galaxy_gx_dirty_allowed(u32 state) {
-    if (state & ~u32{0x1fffff1f}) current().fail(galaxy::gx::NativeError::unsupported_state);
-    return current().error() == galaxy::gx::NativeError::none;
+    if (__builtin_expect((state & ~u32{0x1fffff1f}) != 0, 0)) {
+        object_context().fail(galaxy::gx::NativeError::unsupported_state);
+        return 0;
+    }
+    if (auto* ctx = bound_context) return ctx->fast_no_error();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::sdk_guard();
+    return object_context().fast_no_error();
 }
-int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
+int galaxy_gx_sdk_guard(void) {
+    if (auto* ctx = bound_context) return ctx->enter_sdk();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::sdk_guard();
+    return current().enter_sdk();
+}
 int galaxy_gx_object_guard(void) {
-    return bound_context ? bound_context->enter_sdk() : object_context().error() == galaxy::gx::NativeError::none;
+    if (auto* ctx = bound_context) return ctx->enter_sdk();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::sdk_guard();
+    return object_context().fast_no_error();
 }
 void galaxy_gx_clear_efb(int x, int y, int width, int height, u8 r, u8 g, u8 b, u8 a) {
     current().clear_efb(x,y,width,height,{{r,g,b,a}});
 }
 void galaxy_gx_request_abort(void) { galaxy::gx::request_gpu_abort(); }
 void galaxy_gx_complete_draw_syncs(void) { current().complete_draw_syncs(); }
-int galaxy_gx_begin_resource_callback(void) { return current().begin_resource_callback(); }
-int galaxy_gx_end_resource_callback(void) { return current().end_resource_callback(); }
-void galaxy_gx_texture_unsupported(void) { current().fail(galaxy::gx::NativeError::unsupported_state); }
-void galaxy_gx_texture_exception(void) { current().fail(galaxy::gx::NativeError::processing_exception); }
+int galaxy_gx_begin_resource_callback(void) {
+    if (auto* ctx = bound_context) return ctx->begin_resource_callback();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::begin_resource_callback();
+    return current().begin_resource_callback();
+}
+int galaxy_gx_end_resource_callback(void) {
+    if (auto* ctx = bound_context) return ctx->end_resource_callback();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::end_resource_callback();
+    return current().end_resource_callback();
+}
+void galaxy_gx_texture_unsupported(void) { object_context().fail(galaxy::gx::NativeError::unsupported_state); }
+void galaxy_gx_texture_exception(void) { object_context().fail(galaxy::gx::NativeError::processing_exception); }
 int galaxy_gx_texture_check(int condition) {
-    if (!condition) object_context().fail(galaxy::gx::NativeError::invalid_source);
-    return condition && object_context().error() == galaxy::gx::NativeError::none;
+    if (__builtin_expect(!condition, 0)) {
+        object_context().fail(galaxy::gx::NativeError::invalid_source);
+        return 0;
+    }
+    if (auto* ctx = bound_context) return ctx->fast_no_error();
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::sdk_guard();
+    return object_context().fast_no_error();
 }
 u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return object_context().canonical_address(source, bytes); }
 void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return object_context().canonical_pointer(token, bytes); }
-void galaxy_gx_write_u8(std::uint8_t value) { current().put(&value, 1); }
+
+void galaxy_gx_write_bytes(const void* data, size_t size) {
+    if (!size) return;
+    write_bytes_fast(data, size);
+}
+void galaxy_gx_write_u8(std::uint8_t value) {
+    if (__builtin_expect(tls_window_room >= 1, 1)) {
+        *tls_window_ptr++ = value;
+        tls_window_room -= 1;
+        return;
+    }
+    write_bytes_slow(&value, 1);
+}
 void galaxy_gx_write_u16(std::uint16_t value) {
-    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
-    current().put(bytes, sizeof(bytes));
+    const std::uint16_t be = __builtin_bswap16(value);
+    write_bytes_fast(&be, 2);
 }
 void galaxy_gx_write_u32(std::uint32_t value) {
-    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 24), static_cast<std::uint8_t>(value >> 16),
-        static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
-    current().put(bytes, sizeof(bytes));
+    const std::uint32_t be = __builtin_bswap32(value);
+    write_bytes_fast(&be, 4);
 }
 void galaxy_gx_write_f32(float value) {
     static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
     std::uint32_t word;
     std::memcpy(&word, &value, 4);
-    galaxy_gx_write_u32(word);
+    const std::uint32_t be = __builtin_bswap32(word);
+    write_bytes_fast(&be, 4);
+}
+void galaxy_gx_write_bp(std::uint32_t reg) {
+    if (__builtin_expect(tls_window_room >= 5, 1)) {
+        tls_window_ptr[0] = 0x61;
+        store_be32(tls_window_ptr + 1, reg);
+        tls_window_ptr += 5;
+        tls_window_room -= 5;
+        return;
+    }
+    std::uint8_t bytes[5];
+    bytes[0] = 0x61;
+    store_be32(bytes + 1, reg);
+    write_bytes_slow(bytes, 5);
+}
+void galaxy_gx_write_cp(std::uint8_t reg, std::uint32_t value) {
+    if (__builtin_expect(tls_window_room >= 6, 1)) {
+        tls_window_ptr[0] = 0x08;
+        tls_window_ptr[1] = reg;
+        store_be32(tls_window_ptr + 2, value);
+        tls_window_ptr += 6;
+        tls_window_room -= 6;
+        return;
+    }
+    std::uint8_t bytes[6];
+    bytes[0] = 0x08;
+    bytes[1] = reg;
+    store_be32(bytes + 2, value);
+    write_bytes_slow(bytes, 6);
+}
+void galaxy_gx_write_xf(std::uint32_t hdr, std::uint32_t value) {
+    if (__builtin_expect(tls_window_room >= 9, 1)) {
+        tls_window_ptr[0] = 0x10;
+        store_be32(tls_window_ptr + 1, hdr);
+        store_be32(tls_window_ptr + 5, value);
+        tls_window_ptr += 9;
+        tls_window_room -= 9;
+        return;
+    }
+    std::uint8_t bytes[9];
+    bytes[0] = 0x10;
+    store_be32(bytes + 1, hdr);
+    store_be32(bytes + 5, value);
+    write_bytes_slow(bytes, 9);
+}
+void galaxy_gx_write_indx(std::uint8_t cmd, std::uint16_t indx, std::uint16_t addr) {
+    if (__builtin_expect(tls_window_room >= 5, 1)) {
+        tls_window_ptr[0] = cmd;
+        store_be16(tls_window_ptr + 1, indx);
+        store_be16(tls_window_ptr + 3, addr);
+        tls_window_ptr += 5;
+        tls_window_room -= 5;
+        return;
+    }
+    std::uint8_t bytes[5];
+    bytes[0] = cmd;
+    store_be16(bytes + 1, indx);
+    store_be16(bytes + 3, addr);
+    write_bytes_slow(bytes, 5);
+}
+void galaxy_gx_write_2f32(float x, float y) {
+    if (__builtin_expect(tls_window_room >= 8, 1)) {
+        store_f32(tls_window_ptr, x);
+        store_f32(tls_window_ptr + 4, y);
+        tls_window_ptr += 8;
+        tls_window_room -= 8;
+        return;
+    }
+    std::uint8_t bytes[8];
+    store_f32(bytes, x);
+    store_f32(bytes + 4, y);
+    write_bytes_slow(bytes, 8);
+}
+void galaxy_gx_write_3f32(float x, float y, float z) {
+    if (__builtin_expect(tls_window_room >= 12, 1)) {
+        store_f32(tls_window_ptr, x);
+        store_f32(tls_window_ptr + 4, y);
+        store_f32(tls_window_ptr + 8, z);
+        tls_window_ptr += 12;
+        tls_window_room -= 12;
+        return;
+    }
+    std::uint8_t bytes[12];
+    store_f32(bytes, x);
+    store_f32(bytes + 4, y);
+    store_f32(bytes + 8, z);
+    write_bytes_slow(bytes, 12);
+}
+void galaxy_gx_write_xf_f32s(std::uint16_t addr, const float* values, std::uint32_t count) {
+    if (!count) return;
+    const std::size_t total = 5 + std::size_t{count} * 4;
+    const std::uint32_t hdr = (std::uint32_t{count - 1} << 16) | addr;
+    if (__builtin_expect(total <= tls_window_room, 1)) {
+        std::uint8_t* dst = tls_window_ptr;
+        dst[0] = 0x10;
+        store_be32(dst + 1, hdr);
+        dst += 5;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            store_f32(dst + i * 4, values[i]);
+        }
+        tls_window_ptr += total;
+        tls_window_room -= total;
+        return;
+    }
+    std::uint8_t hdr_bytes[5];
+    hdr_bytes[0] = 0x10;
+    store_be32(hdr_bytes + 1, hdr);
+    write_bytes_slow(hdr_bytes, 5);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::uint8_t word[4];
+        store_f32(word, values[i]);
+        write_bytes_fast(word, 4);
+    }
+}
+void galaxy_gx_write_xf_nrm3x4(std::uint16_t addr, const float (*mtx)[4]) {
+    constexpr std::size_t total = 5 + 9 * 4;
+    const std::uint32_t hdr = (8u << 16) | addr;
+    if (__builtin_expect(total <= tls_window_room, 1)) {
+        std::uint8_t* dst = tls_window_ptr;
+        dst[0] = 0x10;
+        store_be32(dst + 1, hdr);
+        store_f32(dst + 5, mtx[0][0]);
+        store_f32(dst + 9, mtx[0][1]);
+        store_f32(dst + 13, mtx[0][2]);
+        store_f32(dst + 17, mtx[1][0]);
+        store_f32(dst + 21, mtx[1][1]);
+        store_f32(dst + 25, mtx[1][2]);
+        store_f32(dst + 29, mtx[2][0]);
+        store_f32(dst + 33, mtx[2][1]);
+        store_f32(dst + 37, mtx[2][2]);
+        tls_window_ptr += total;
+        tls_window_room -= total;
+        return;
+    }
+    std::uint8_t bytes[total];
+    bytes[0] = 0x10;
+    store_be32(bytes + 1, hdr);
+    store_f32(bytes + 5, mtx[0][0]);
+    store_f32(bytes + 9, mtx[0][1]);
+    store_f32(bytes + 13, mtx[0][2]);
+    store_f32(bytes + 17, mtx[1][0]);
+    store_f32(bytes + 21, mtx[1][1]);
+    store_f32(bytes + 25, mtx[1][2]);
+    store_f32(bytes + 29, mtx[2][0]);
+    store_f32(bytes + 33, mtx[2][1]);
+    store_f32(bytes + 37, mtx[2][2]);
+    write_bytes_slow(bytes, total);
 }
 std::uint32_t galaxy_gx_array_address(unsigned attribute, const void* source) {
+    if (auto* ctx = bound_context) return ctx->array_address(attribute, source);
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) return galaxy::gx::SecondaryGxStream::array_address(attribute, source);
     return current().array_address(attribute, source);
 }
 
 void __GXSendFlushPrim(void) {
     if (!galaxy_gx_sdk_guard()) return;
-    galaxy_gx_write_u8(GX_TRIANGLESTRIP);
-    galaxy_gx_write_u16(sdk_data.vNum);
-    const auto bytes = std::uint32_t{sdk_data.vNum} * sdk_data.vLim;
-    for (std::uint32_t i = 0; i < bytes; i += 4) galaxy_gx_write_u32(0);
-    sdk_data.bpSentNot = 1;
+    const std::size_t pad_bytes = (std::size_t{galaxy_gx_data->vNum} * std::size_t{galaxy_gx_data->vLim} + 3u) & ~std::size_t{3};
+    const std::size_t total = 3 + pad_bytes;
+    if (__builtin_expect(total <= tls_window_room, 1)) {
+        tls_window_ptr[0] = 0x98;
+        store_be16(tls_window_ptr + 1, galaxy_gx_data->vNum);
+        if (pad_bytes) std::memset(tls_window_ptr + 3, 0, pad_bytes);
+        tls_window_ptr += total;
+        tls_window_room -= total;
+    } else {
+        std::uint8_t hdr[3];
+        hdr[0] = 0x98;
+        store_be16(hdr + 1, galaxy_gx_data->vNum);
+        write_bytes_slow(hdr, 3);
+        static constexpr std::uint8_t kZeros[256]{};
+        std::size_t rem = pad_bytes;
+        while (rem) {
+            const std::size_t chunk = std::min(rem, sizeof(kZeros));
+            write_bytes_fast(kZeros, chunk);
+            rem -= chunk;
+        }
+    }
+    galaxy_gx_data->bpSentNot = 1;
 }
 void GXBegin(GXPrimitive primitive, GXVtxFmt format, u16 count) {
     if (!galaxy_gx_sdk_guard()) return;
-    __GXSetDirtyState();
-    if (!galaxy_gx_sdk_guard()) return;
-    if (!sdk_data.vNumNot && !sdk_data.bpSentNot) __GXSendFlushPrim();
-    galaxy_gx_write_u8(static_cast<std::uint8_t>(primitive | format));
-    galaxy_gx_write_u16(count);
+    if (galaxy_gx_data->dirtyState) {
+        __GXSetDirtyState();
+        if (!galaxy_gx_sdk_guard()) return;
+    }
+    if (!galaxy_gx_data->vNumNot && !galaxy_gx_data->bpSentNot) __GXSendFlushPrim();
+    if (__builtin_expect(tls_window_room >= 3, 1)) {
+        tls_window_ptr[0] = static_cast<std::uint8_t>(primitive | format);
+        store_be16(tls_window_ptr + 1, count);
+        tls_window_ptr += 3;
+        tls_window_room -= 3;
+        return;
+    }
+    std::uint8_t hdr[3];
+    hdr[0] = static_cast<std::uint8_t>(primitive | format);
+    store_be16(hdr + 1, count);
+    write_bytes_slow(hdr, 3);
 }
 void GXBeginDisplayList(void* list, u32 bytes) {
     if (!galaxy_gx_sdk_guard()) return;
-    __GXSetDirtyState();
+    if (galaxy_gx_data->dirtyState) __GXSetDirtyState();
     current().begin_list(list, bytes);
 }
 u32 GXEndDisplayList(void) {
-    if (current().recording() && galaxy_gx_sdk_guard()) __GXSetDirtyState();
+    if (current().recording() && galaxy_gx_sdk_guard() && galaxy_gx_data->dirtyState) __GXSetDirtyState();
     return current().end_list();
 }
 void GXCallDisplayList(const void* list, u32 bytes) {
     if (!galaxy_gx_sdk_guard()) return;
-    __GXSetDirtyState();
-    if (!galaxy_gx_sdk_guard()) return;
-    if (!sdk_data.vNumNot && !sdk_data.bpSentNot) __GXSendFlushPrim();
+    if (galaxy_gx_data->dirtyState) {
+        __GXSetDirtyState();
+        if (!galaxy_gx_sdk_guard()) return;
+    }
+    if (!galaxy_gx_data->vNumNot && !galaxy_gx_data->bpSentNot) __GXSendFlushPrim();
+    if (auto* ctx = bound_context) { ctx->call_list(list, bytes); return; }
+    if (galaxy::gx::SecondaryGxStream::active_on_thread()) { galaxy::gx::SecondaryGxStream::call_list(list, bytes); return; }
     current().call_list(list, bytes);
+}
+void galaxy_gx_draw_jpa_quad(int is_cross) {
+    static constexpr std::uint8_t kQuad[11] = {
+        0x80, 0x00, 0x04, 0x00, 0x00, 0x01, 0x01, 0x02, 0x02, 0x03, 0x03,
+    };
+    static constexpr std::uint8_t kQuadCross[19] = {
+        0x80, 0x00, 0x08, 0x00, 0x00, 0x01, 0x01, 0x02, 0x02, 0x03, 0x03,
+        0x48, 0x00, 0x49, 0x01, 0x4A, 0x02, 0x4B, 0x03,
+    };
+    if (!galaxy_gx_sdk_guard()) return;
+    if (galaxy_gx_data->dirtyState) {
+        __GXSetDirtyState();
+        if (!galaxy_gx_sdk_guard()) return;
+    }
+    if (!galaxy_gx_data->vNumNot && !galaxy_gx_data->bpSentNot) __GXSendFlushPrim();
+    if (is_cross) {
+        write_bytes_fast(kQuadCross, sizeof(kQuadCross));
+    } else {
+        write_bytes_fast(kQuad, sizeof(kQuad));
+    }
+}
+void galaxy_gx_draw_jpa_quad_mtx0(const float (*mtx)[4], int is_cross) {
+    static constexpr std::uint8_t kQuad[11] = {
+        0x80, 0x00, 0x04, 0x00, 0x00, 0x01, 0x01, 0x02, 0x02, 0x03, 0x03,
+    };
+    static constexpr std::uint8_t kQuadCross[19] = {
+        0x80, 0x00, 0x08, 0x00, 0x00, 0x01, 0x01, 0x02, 0x02, 0x03, 0x03,
+        0x48, 0x00, 0x49, 0x01, 0x4A, 0x02, 0x4B, 0x03,
+    };
+    if (!galaxy_gx_sdk_guard()) return;
+    const std::uint8_t* quad = is_cross ? kQuadCross : kQuad;
+    const std::size_t quadSize = is_cross ? sizeof(kQuadCross) : sizeof(kQuad);
+    if (__builtin_expect(galaxy_gx_data->dirtyState == 0 &&
+                         (galaxy_gx_data->vNumNot != 0 || galaxy_gx_data->bpSentNot != 0) &&
+                         (53 + quadSize) <= tls_window_room, 1)) {
+        std::uint8_t* dst = tls_window_ptr;
+        dst[0] = 0x10;
+        store_be32(dst + 1, 11u << 16);
+        const float* vals = &mtx[0][0];
+        for (std::uint32_t i = 0; i < 12; ++i) {
+            store_f32(dst + 5 + i * 4, vals[i]);
+        }
+        std::memcpy(dst + 53, quad, quadSize);
+        tls_window_ptr += 53 + quadSize;
+        tls_window_room -= 53 + quadSize;
+        return;
+    }
+    galaxy_gx_write_xf_f32s(0, &mtx[0][0], 12);
+    if (galaxy_gx_data->dirtyState) {
+        __GXSetDirtyState();
+        if (!galaxy_gx_sdk_guard()) return;
+    }
+    if (!galaxy_gx_data->vNumNot && !galaxy_gx_data->bpSentNot) __GXSendFlushPrim();
+    write_bytes_fast(quad, quadSize);
+}
+void galaxy_gx_draw_jpa_quad_batch(const float (*mtxs)[3][4], const std::uint8_t (*colors)[4],
+                                   std::uint32_t count, int is_cross, int use_clr0) {
+    if (!count || count > 10 || !galaxy_gx_sdk_guard()) return;
+    // Emit K contiguous 3x4 matrices into XF 0x0000..0x0000+12*K-1 in <=16-word 0x10 commands.
+    const float* vals = &mtxs[0][0][0];
+    const std::uint32_t totalWords = count * 12u;
+    const std::uint32_t numCmds = (totalWords + 15u) / 16u;
+    const std::size_t mtxBytes = std::size_t{totalWords} * 4u + std::size_t{numCmds} * 5u;
+    auto emit_mtxs = [&](std::uint8_t* dst) {
+        std::uint32_t off = 0;
+        while (off < totalWords) {
+            const std::uint32_t chunk = std::min<std::uint32_t>(16u, totalWords - off);
+            dst[0] = 0x10;
+            store_be32(dst + 1, ((chunk - 1u) << 16) | off);
+            dst += 5;
+            for (std::uint32_t i = 0; i < chunk; ++i) {
+                store_f32(dst + i * 4, vals[off + i]);
+            }
+            dst += chunk * 4u;
+            off += chunk;
+        }
+    };
+    if (__builtin_expect(mtxBytes <= tls_window_room, 1)) {
+        emit_mtxs(tls_window_ptr);
+        tls_window_ptr += mtxBytes;
+        tls_window_room -= mtxBytes;
+    } else {
+        std::uint8_t tmp[120 * 4 + 8 * 5];
+        emit_mtxs(tmp);
+        write_bytes_slow(tmp, mtxBytes);
+    }
+
+    if (galaxy_gx_data->dirtyState) {
+        __GXSetDirtyState();
+        if (!galaxy_gx_sdk_guard()) return;
+    }
+    if (!galaxy_gx_data->vNumNot && !galaxy_gx_data->bpSentNot) __GXSendFlushPrim();
+
+    const std::uint32_t vertsPerPtcl = is_cross ? 8u : 4u;
+    const std::uint16_t nVerts = static_cast<std::uint16_t>(count * vertsPerPtcl);
+    const std::size_t vtxStride = use_clr0 ? 7u : 3u;
+    const std::size_t quadBytes = 3u + std::size_t{nVerts} * vtxStride;
+    auto emit_quads = [&](std::uint8_t* dst) {
+        dst[0] = 0x80; // GX_QUADS | GX_VTXFMT0
+        store_be16(dst + 1, nVerts);
+        dst += 3;
+        if (!use_clr0) {
+            for (std::uint32_t k = 0; k < count; ++k) {
+                const std::uint8_t m = static_cast<std::uint8_t>(k * 3u);
+                dst[0] = m; dst[1] = 0x00; dst[2] = 0x00;
+                dst[3] = m; dst[4] = 0x01; dst[5] = 0x01;
+                dst[6] = m; dst[7] = 0x02; dst[8] = 0x02;
+                dst[9] = m; dst[10] = 0x03; dst[11] = 0x03;
+                dst += 12;
+                if (is_cross) {
+                    dst[0] = m; dst[1] = 0x48; dst[2] = 0x00;
+                    dst[3] = m; dst[4] = 0x49; dst[5] = 0x01;
+                    dst[6] = m; dst[7] = 0x4A; dst[8] = 0x02;
+                    dst[9] = m; dst[10] = 0x4B; dst[11] = 0x03;
+                    dst += 12;
+                }
+            }
+        } else {
+            for (std::uint32_t k = 0; k < count; ++k) {
+                const std::uint8_t m = static_cast<std::uint8_t>(k * 3u);
+                const std::uint8_t r = colors[k][0];
+                const std::uint8_t g = colors[k][1];
+                const std::uint8_t b = colors[k][2];
+                const std::uint8_t a = colors[k][3];
+                dst[0]  = m; dst[1]  = 0x00; dst[2]  = r; dst[3]  = g; dst[4]  = b; dst[5]  = a; dst[6]  = 0x00;
+                dst[7]  = m; dst[8]  = 0x01; dst[9]  = r; dst[10] = g; dst[11] = b; dst[12] = a; dst[13] = 0x01;
+                dst[14] = m; dst[15] = 0x02; dst[16] = r; dst[17] = g; dst[18] = b; dst[19] = a; dst[20] = 0x02;
+                dst[21] = m; dst[22] = 0x03; dst[23] = r; dst[24] = g; dst[25] = b; dst[26] = a; dst[27] = 0x03;
+                dst += 28;
+                if (is_cross) {
+                    dst[0]  = m; dst[1]  = 0x48; dst[2]  = r; dst[3]  = g; dst[4]  = b; dst[5]  = a; dst[6]  = 0x00;
+                    dst[7]  = m; dst[8]  = 0x49; dst[9]  = r; dst[10] = g; dst[11] = b; dst[12] = a; dst[13] = 0x01;
+                    dst[14] = m; dst[15] = 0x4A; dst[16] = r; dst[17] = g; dst[18] = b; dst[19] = a; dst[20] = 0x02;
+                    dst[21] = m; dst[22] = 0x4B; dst[23] = r; dst[24] = g; dst[25] = b; dst[26] = a; dst[27] = 0x03;
+                    dst += 28;
+                }
+            }
+        }
+    };
+    if (__builtin_expect(quadBytes <= tls_window_room, 1)) {
+        emit_quads(tls_window_ptr);
+        tls_window_ptr += quadBytes;
+        tls_window_room -= quadBytes;
+    } else {
+        std::uint8_t tmp[3 + 10 * 8 * 7];
+        emit_quads(tmp);
+        write_bytes_slow(tmp, quadBytes);
+    }
+}
+void galaxy_gx_write_instanced_mtxs(const float* const* pos_mtxs, const float* const* nrm_mtxs,
+                                    std::uint32_t count) {
+    if (!count || count > 10 || !galaxy_gx_sdk_guard()) return;
+    const std::uint32_t posWords = count * 12u;
+    const std::uint32_t nrmWords = count * 9u;
+    const std::uint32_t posCmds = (posWords + 15u) / 16u;
+    const std::uint32_t nrmCmds = (nrmWords + 15u) / 16u;
+    const std::size_t totalBytes =
+        std::size_t{posWords + nrmWords} * 4u + std::size_t{posCmds + nrmCmds} * 5u;
+    auto emit_all = [&](std::uint8_t* dst) {
+        // Pack PosMtxs contiguously into XF 0x0000..
+        float posFlat[120];
+        for (std::uint32_t k = 0; k < count; ++k) {
+            std::memcpy(posFlat + k * 12u, pos_mtxs[k], 12u * sizeof(float));
+        }
+        std::uint32_t off = 0;
+        while (off < posWords) {
+            const std::uint32_t chunk = std::min<std::uint32_t>(16u, posWords - off);
+            dst[0] = 0x10;
+            store_be32(dst + 1, ((chunk - 1u) << 16) | off);
+            dst += 5;
+            for (std::uint32_t i = 0; i < chunk; ++i) {
+                store_f32(dst + i * 4, posFlat[off + i]);
+            }
+            dst += chunk * 4u;
+            off += chunk;
+        }
+        // Pack NrmMtxs contiguously into XF 0x0400..
+        float nrmFlat[90];
+        for (std::uint32_t k = 0; k < count; ++k) {
+            std::memcpy(nrmFlat + k * 9u, nrm_mtxs[k], 9u * sizeof(float));
+        }
+        off = 0;
+        while (off < nrmWords) {
+            const std::uint32_t chunk = std::min<std::uint32_t>(16u, nrmWords - off);
+            dst[0] = 0x10;
+            store_be32(dst + 1, ((chunk - 1u) << 16) | (0x0400u + off));
+            dst += 5;
+            for (std::uint32_t i = 0; i < chunk; ++i) {
+                store_f32(dst + i * 4, nrmFlat[off + i]);
+            }
+            dst += chunk * 4u;
+            off += chunk;
+        }
+    };
+    if (__builtin_expect(totalBytes <= tls_window_room, 1)) {
+        emit_all(tls_window_ptr);
+        tls_window_ptr += totalBytes;
+        tls_window_room -= totalBytes;
+    } else {
+        std::uint8_t tmp[(120 + 90) * 4 + (8 + 6) * 5];
+        emit_all(tmp);
+        write_bytes_slow(tmp, totalBytes);
+    }
+}
+void galaxy_gx_flush_dirty_state(void) {
+    if (!galaxy_gx_sdk_guard()) return;
+    if (galaxy_gx_data->dirtyState) __GXSetDirtyState();
 }
 void GXSetMisc(GXMiscToken token, u32 value) {
     if (!galaxy_gx_sdk_guard()) return;
     switch (token) {
     case GX_MT_NULL: break;
     case GX_MT_XF_FLUSH:
-        sdk_data.vNum = static_cast<u16>(value);
-        sdk_data.vNumNot = !sdk_data.vNum;
-        sdk_data.bpSentNot = 1;
-        if (sdk_data.vNum) sdk_data.dirtyState |= 8;
+        galaxy_gx_data->vNum = static_cast<u16>(value);
+        galaxy_gx_data->vNumNot = !galaxy_gx_data->vNum;
+        galaxy_gx_data->bpSentNot = 1;
+        if (galaxy_gx_data->vNum) galaxy_gx_data->dirtyState |= 8;
         break;
     case GX_MT_DL_SAVE_CONTEXT:
-        if (current().recording()) {
+        if (!galaxy::gx::SecondaryGxStream::active_on_thread() && current().recording()) {
             current().fail(galaxy::gx::NativeError::unsupported_state); return;
         }
-        sdk_data.dlSaveContext = value != 0;
+        galaxy_gx_data->dlSaveContext = value != 0;
         break;
-    default: current().fail(galaxy::gx::NativeError::unsupported_state); break;
+    default: object_context().fail(galaxy::gx::NativeError::unsupported_state); break;
     }
 }
 GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback callback) { return current().set_draw_sync_callback(callback); }
 GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback callback) { return current().set_draw_done_callback(callback); }
-void GXSetDrawSync(u16 token) { sdk_data.bpSentNot = GX_FALSE; current().signal_draw_sync(token); }
+void GXSetDrawSync(u16 token) { galaxy_gx_data->bpSentNot = GX_FALSE; current().signal_draw_sync(token); }
 void galaxy_gx_set_effect_draw_sync(u16 token, const void* effect) {
-    sdk_data.bpSentNot = GX_FALSE;
+    galaxy_gx_data->bpSentNot = GX_FALSE;
     current().signal_draw_sync(token, effect);
 }
 void GXSetDrawDone() { current().signal_draw_done(); }
 void GXDrawDone() { current().signal_draw_done(); }
 // GPU-side pipeline syncs: the CPU never waits for them, and this decoder already
 // applies copies and mode changes in FIFO order.
-void GXPixModeSync() { sdk_data.bpSentNot = GX_FALSE; if (!current().recording()) current().finish(); }
-void GXTexModeSync() { sdk_data.bpSentNot = GX_FALSE; if (!current().recording()) current().finish(); }
+void GXPixModeSync() { galaxy_gx_data->bpSentNot = GX_FALSE; if (!galaxy::gx::SecondaryGxStream::active_on_thread() && !current().recording()) current().pipeline_sync(); }
+void GXTexModeSync() { galaxy_gx_data->bpSentNot = GX_FALSE; if (!galaxy::gx::SecondaryGxStream::active_on_thread() && !current().recording()) current().pipeline_sync(); }
 GXBool GXGetCPUFifo(GXFifoObj*) { return GX_FALSE; }
 void GXGetFifoPtrs(const GXFifoObj*, void**, void**) { throw std::logic_error("native renderer has no memory-mapped GPU FIFO"); }
 void GXEnableBreakPt(void*) { throw std::logic_error("native renderer has no hardware FIFO breakpoints"); }
@@ -1798,7 +3382,7 @@ void GXFlush(void) {
     if (!galaxy_gx_sdk_guard()) return;
     __GXSetDirtyState();
     for (unsigned i = 0; i < 8; ++i) galaxy_gx_write_u32(0);
-    if (!current().recording()) current().finish();
+    if (!galaxy::gx::SecondaryGxStream::active_on_thread() && !current().recording()) current().finish();
 }
 }
 
@@ -1807,8 +3391,8 @@ GXFifoObj* galaxy_gx_startup_fifo(void* data,u32 size) {
     return current().initialize_startup_fifo(data,size);
 }
 int galaxy_gx_startup_source(const void* data,u32 bytes) {
-    try {return current().retain_startup_source(data,bytes);}
-    catch(...) {current().fail(galaxy::gx::NativeError::processing_exception);return 0;}
+    try {return object_context().retain_startup_source(data,bytes);}
+    catch(...) {object_context().fail(galaxy::gx::NativeError::processing_exception);return 0;}
 }
 void GXPokeAlphaMode(GXCompare function,u8 threshold) {
     if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(function)<=7)) return;
@@ -1852,12 +3436,12 @@ void GXPokeZMode(GXBool enabled,GXCompare function,GXBool update) {
 }
 void GXSetGPMetric(GXPerf0 first,GXPerf1 second) {
     if (!galaxy_gx_sdk_guard()) return;
-    if(first!=GX_PERF0_NONE||second!=GX_PERF1_NONE) {current().fail(galaxy::gx::NativeError::unsupported_state);return;}
-    sdk_data.perf0=first;sdk_data.perf1=second;
+    if(first!=GX_PERF0_NONE||second!=GX_PERF1_NONE) {object_context().fail(galaxy::gx::NativeError::unsupported_state);return;}
+    galaxy_gx_data->perf0=first;galaxy_gx_data->perf1=second;
 }
 void GXClearGPMetric() {
     if (!galaxy_gx_sdk_guard()) return;
-    if(sdk_data.perf0!=GX_PERF0_NONE||sdk_data.perf1!=GX_PERF1_NONE)
-        current().fail(galaxy::gx::NativeError::unsupported_state);
+    if(galaxy_gx_data->perf0!=GX_PERF0_NONE||galaxy_gx_data->perf1!=GX_PERF1_NONE)
+        object_context().fail(galaxy::gx::NativeError::unsupported_state);
 }
 }

@@ -4,6 +4,7 @@
 #include <JSystem/J3DGraphBase/J3DShapeDraw.hpp>
 #include "graphics/native_gx_writer.h"
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <stdexcept>
 
@@ -14,7 +15,24 @@ void load_j3d_array_base(unsigned attribute, const void* data) {
     if (array>15) throw std::invalid_argument("invalid J3D array attribute");
     // Zero plus an index could alias a live token; the high sentinel cannot.
     const auto token = data ? galaxy_gx_array_address(array,data) : UINT32_MAX;
-    galaxy_gx_write_u8(8); galaxy_gx_write_u8(0xa0+array); galaxy_gx_write_u32(token);
+    galaxy_gx_write_cp(static_cast<uint8_t>(0xa0 + array), token);
+}
+void load_j3d_vtx_arrays(const void* pos, const void* nrm, const void* col, bool hasNBT) {
+    if (!galaxy_gx_sdk_guard()) return;
+    std::uint8_t buf[18];
+    std::uint8_t* dst = buf;
+    const auto emit = [&](unsigned array, const void* data) {
+        const std::uint32_t token = data ? galaxy_gx_array_address(array, data) : UINT32_MAX;
+        const std::uint32_t be = __builtin_bswap32(token);
+        dst[0] = 0x08;
+        dst[1] = static_cast<std::uint8_t>(0xa0 + array);
+        std::memcpy(dst + 2, &be, 4);
+        dst += 6;
+    };
+    emit(0, pos);
+    if (!hasNBT) emit(1, nrm);
+    emit(2, col);
+    galaxy_gx_write_bytes(buf, static_cast<std::size_t>(dst - buf));
 }
 namespace {
 constexpr std::size_t byte_limit = 32 * 1024 * 1024;
@@ -108,7 +126,152 @@ void coalesce_j3d_shape(J3DShape& shape) {
         throw assets::AssetError("invalid J3D shape vertex descriptor");
     starlet::gx::VertexLayout layout;std::string error;
     if(!decoder.state().vertex_layout(0,layout,error))throw assets::AssetError(error);
+    shape.mHasCachedVcdLo = false;
+    shape.mCachedVcdLo = 0;
+    shape.mCachedVtxStride = layout.stride;
+    if (shape.mVcdVatCmd != nullptr) {
+        const std::uint8_t* p = shape.mVcdVatCmd;
+        const std::size_t n = J3DShape::kVcdVatDLSize;
+        for (std::size_t at = 0; at < n;) {
+            const std::uint8_t op = p[at++];
+            if (op == 0x00) continue;
+            if (op == 0x08) {
+                if (at + 5 > n) break;
+                const std::uint8_t reg = p[at];
+                const std::uint32_t val = (std::uint32_t{p[at + 1]} << 24) | (std::uint32_t{p[at + 2]} << 16) |
+                                          (std::uint32_t{p[at + 3]} << 8) | std::uint32_t{p[at + 4]};
+                if (reg == 0x50) {
+                    shape.mCachedVcdLo = val;
+                    shape.mHasCachedVcdLo = true;
+                }
+                at += 5;
+            } else if (op == 0x10) {
+                if (at + 4 > n) break;
+                const std::uint32_t cnt = ((std::uint32_t{p[at]} << 8) | std::uint32_t{p[at + 1]}) + 1u;
+                at += 4 + std::size_t{cnt} * 4u;
+            } else if (op == 0x61) {
+                at += 4;
+            } else {
+                break;
+            }
+        }
+    }
     for(unsigned i=0;i<shape.mMtxGroupNum;++i)if(shape.mShapeDraw[i])shape.mShapeDraw[i]->coalesce(layout.stride);
+}
+
+struct InstancedShapeCache {
+    bool eligible = false;
+    std::uint32_t stride = 0;
+    std::uint32_t triVerts = 0;
+    std::uint32_t maxBatch = 0;
+    std::vector<std::uint8_t> triBytes;
+    std::array<InstancedShapeDL, 9> dls{}; // slots for count = 2..10
+};
+
+std::shared_ptr<InstancedShapeCache> prepare_instanced_shape_cache(assets::ByteView input, std::uint32_t stride) {
+    HostAllocationScope host;
+    auto cache = std::make_shared<InstancedShapeCache>();
+    if (!stride || input.size() == 0 || input.size() > byte_limit) return cache;
+    std::size_t totalVerts = 0;
+    for (std::size_t at = 0; at < input.size();) {
+        const auto opcode = input.u8(at++);
+        if (!opcode) continue;
+        if ((opcode & 7) != 0 || (opcode != 0x80 && opcode != 0x90 && opcode != 0x98 && opcode != 0xA0)) {
+            return cache;
+        }
+        if (at + 2 > input.size()) return cache;
+        const auto count = input.be16(at);
+        at += 2;
+        if (std::size_t{count} * stride > input.size() - at) return cache;
+        if (count < 3 || (opcode == 0x80 && (count % 4)) || (opcode == 0x90 && (count % 3))) return cache;
+        const std::size_t tris = (opcode == 0x80) ? (count / 4 * 2) : (opcode == 0x90) ? (count / 3) : (count - 2);
+        totalVerts += tris * 3;
+        if (totalVerts > 1200) return cache;
+        at += std::size_t{count} * stride;
+    }
+    if (totalVerts < 3) return cache;
+    const std::uint32_t maxBatch = std::min<std::uint32_t>(10u, static_cast<std::uint32_t>(4800u / totalVerts));
+    if (maxBatch < 2) return cache;
+
+    cache->stride = stride;
+    cache->triVerts = static_cast<std::uint32_t>(totalVerts);
+    cache->maxBatch = maxBatch;
+    cache->triBytes.resize(totalVerts * stride);
+    std::uint8_t* dst = cache->triBytes.data();
+    auto emit_tri = [&](const std::uint8_t* base, unsigned a, unsigned b, unsigned c) {
+        std::memcpy(dst, base + std::size_t{a} * stride, stride);
+        dst += stride;
+        std::memcpy(dst, base + std::size_t{b} * stride, stride);
+        dst += stride;
+        std::memcpy(dst, base + std::size_t{c} * stride, stride);
+        dst += stride;
+    };
+    for (std::size_t at = 0; at < input.size();) {
+        const auto opcode = input.u8(at++);
+        if (!opcode) continue;
+        const auto count = input.be16(at);
+        at += 2;
+        const auto* base = input.data() + at;
+        if (opcode == 0x80) {
+            for (unsigned i = 0; i < count; i += 4) {
+                emit_tri(base, i, i + 1, i + 2);
+                emit_tri(base, i, i + 2, i + 3);
+            }
+        } else if (opcode == 0x90) {
+            for (unsigned i = 0; i < count; i += 3) {
+                emit_tri(base, i, i + 1, i + 2);
+            }
+        } else {
+            for (unsigned i = 2; i < count; ++i) {
+                if (opcode == 0xA0) emit_tri(base, 0, i - 1, i);
+                else if (i % 2) emit_tri(base, i - 2, i, i - 1);
+                else emit_tri(base, i - 2, i - 1, i);
+            }
+        }
+        at += std::size_t{count} * stride;
+    }
+    cache->eligible = true;
+    return cache;
+}
+
+std::uint32_t instanced_shape_max_batch(const InstancedShapeCache* cache) noexcept {
+    return (cache && cache->eligible) ? cache->maxBatch : 0u;
+}
+
+const InstancedShapeDL* get_instanced_shape_dl(InstancedShapeCache* cache, std::uint32_t count) {
+    if (!cache || !cache->eligible || count < 2 || count > cache->maxBatch) return nullptr;
+    auto& dl = cache->dls[count - 2];
+    if (dl.source) return &dl;
+    HostAllocationScope host;
+    const std::uint32_t stride = cache->stride;
+    const std::uint32_t triVerts = cache->triVerts;
+    const std::uint32_t outVerts = count * triVerts;
+    const std::size_t rawBytes = 3u + std::size_t{outVerts} * (stride + 1u);
+    const std::size_t paddedBytes = (rawBytes + 31u) & ~std::size_t{31};
+    dl.bytes.assign(paddedBytes, 0u);
+    std::uint8_t* dst = dl.bytes.data();
+    dst[0] = 0x90;
+    dst[1] = static_cast<std::uint8_t>(outVerts >> 8);
+    dst[2] = static_cast<std::uint8_t>(outVerts);
+    dst += 3;
+    const std::uint8_t* const srcBase = cache->triBytes.data();
+    for (std::uint32_t k = 0; k < count; ++k) {
+        const std::uint8_t mtxIdx = static_cast<std::uint8_t>(k * 3u);
+        const std::uint8_t* src = srcBase;
+        for (std::uint32_t v = 0; v < triVerts; ++v) {
+            *dst++ = mtxIdx;
+            std::memcpy(dst, src, stride);
+            dst += stride;
+            src += stride;
+        }
+    }
+    dl.source = gx::register_bound_source(dl.bytes.data(), dl.bytes.size(),
+                                          gx::SourceEncoding::canonical_big_endian);
+    if (!dl.source) {
+        dl.bytes.clear();
+        return nullptr;
+    }
+    return &dl;
 }
 std::uint32_t shape_vertex_count(assets::ByteView input, std::uint32_t stride) {
     return inspect(input, stride).vertices;
