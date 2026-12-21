@@ -2,7 +2,7 @@
 
 A native version for the RG CubeXX, RG35XX H, RG40XX H and other Allwinner H700 handhelds, made with [Pocket Native](https://github.com/whovian64/pocket-native). Pocket Native turns your own cartridge dump into an ARM program on your PC; we add the settings and the menu entry for the H700.
 
-Speed on an RG CubeXX without overclocking: 59-60 fps.
+World 1-1 ran at full game speed on the RG CubeXX at stock clocks. The frontend renders about 60 frames per second. The game supplies about 30 new top-screen pictures per second in this course. The [handheld measurements](../PROGRESS.md) count both separately.
 
 ## Optional square view
 

@@ -11,7 +11,7 @@ Native ports of Wii, Nintendo 3DS and Xbox games for handhelds with the **Allwin
 | Game | Original | Speed on an RG CubeXX | Status |
 | --- | --- | --- | --- |
 | [Mario Kart 7](mk7/) | Nintendo 3DS | 60 fps | Playable |
-| [Super Mario 3D Land](3dland/) | Nintendo 3DS | 59-60 fps | Playable |
+| [Super Mario 3D Land](3dland/) | Nintendo 3DS | Full speed, about 30 top-screen pictures/s in World 1-1 | Playable |
 | [New Super Mario Bros. Wii](nsmbw/) | Wii | 60 fps | Playable |
 | [Super Mario Galaxy](galaxy/) | Wii | 60 fps in most levels, 41-56 in the heaviest | Playable |
 | [Super Smash Bros. Brawl](brawl/) | Wii | 35-60 fps with 2 fighters, about 30 with 4 | Playable |

@@ -5,7 +5,7 @@
 ## Games
 
 - [Mario Kart 7](https://github.com/kirklandsig/h700-ports/tree/main/mk7): Nintendo 3DS game, 60 fps on an RG CubeXX. Playable.
-- [Super Mario 3D Land](https://github.com/kirklandsig/h700-ports/tree/main/3dland): Nintendo 3DS game, 59-60 fps on an RG CubeXX. Playable.
+- [Super Mario 3D Land](https://github.com/kirklandsig/h700-ports/tree/main/3dland): Nintendo 3DS game, Full speed, about 30 top-screen pictures/s in World 1-1 on an RG CubeXX. Playable.
 - [New Super Mario Bros. Wii](https://github.com/kirklandsig/h700-ports/tree/main/nsmbw): Wii game, 60 fps on an RG CubeXX. Playable.
 - [Super Mario Galaxy](https://github.com/kirklandsig/h700-ports/tree/main/galaxy): Wii game, 60 fps in most levels, 41-56 in the heaviest on an RG CubeXX. Playable.
 - [Super Smash Bros. Brawl](https://github.com/kirklandsig/h700-ports/tree/main/brawl): Wii game, 35-60 fps with 2 fighters, about 30 with 4 on an RG CubeXX. Playable.
