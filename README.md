@@ -20,6 +20,8 @@ Native ports of Wii, Nintendo 3DS and Xbox games for handhelds with the **Allwin
 
 Speeds were measured on one RG CubeXX at its normal 1.5 GHz, in the levels and matches we played. When the picture rate drops, the Wii games skip pictures to keep their real speed.
 
+**What we are working on:** dated updates in [PROGRESS.md](PROGRESS.md).
+
 ## Which handhelds have the H700 chip?
 
 | Handheld | Screen | Analog sticks | Shape |
