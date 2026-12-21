@@ -1,0 +1,1502 @@
+diff --git a/engine/core/src/recompiled.rs b/engine/core/src/recompiled.rs
+index 0a9125b..63015e2 100644
+--- a/engine/core/src/recompiled.rs
++++ b/engine/core/src/recompiled.rs
+@@ -311,6 +311,10 @@ fn store(cpu: &Cpu, ctx: &mut Context) {
+ }
+
+ impl Library {
++    pub fn set_projection(&mut self, project: extern "C" fn(f32) -> f32) -> bool {
++        self.code.set_projection(project)
++    }
++
+     /// a library 3dsrecomp built.
+     pub fn open(path: &Path) -> Result<Library, String> {
+         recomp_abi::Library::open(path).map(Library::new)
+diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
+index f99cd1b..3aacebb 100644
+--- a/engine/gpu/src/lib.rs
++++ b/engine/gpu/src/lib.rs
+@@ -597,6 +597,11 @@ impl Gpu {
+             return;
+         }
+         let length = (end - start) as usize;
++        #[cfg(feature = "gles")]
++        let value = if value == 0x0000ffff && length == 240 * 400 * 4
++            && self.resources.land.as_ref().is_some_and(|view| view.map()) {
++            0xd1fbffff
++        } else { value };
+         let address = memory.translate(start);
+         self.twins_touch((address, length as u32), Some(value));
+         journal::note(address, length as u32);
+@@ -826,6 +831,10 @@ impl Gpu {
+
+         // what the host GPU drew it transfers itself, keeping the output
+         #[cfg(feature = "gles")]
++        if self.resources.land.is_some() && input_width == 240 && output_width == 240 && !output_tiled {
++            self.resources.land_transfer(memory, input_base, output_height);
++        }
++        #[cfg(feature = "gles")]
+         if let Some(hardware) = self.resources.hardware.as_mut() {
+             let transfer = raster::host::Transfer {
+                 input: input_base,
+@@ -1032,6 +1041,11 @@ impl Gpu {
+         Ok(name)
+     }
+
++    #[cfg(feature = "gles")]
++    pub fn has_hardware_renderer(&self) -> bool {
++        self.resources.hardware.is_some()
++    }
++
+     /// draws the texture pack's pictures in place of the textures they
+     /// replace, or no pack's. only the host's GPU draws them, so a pack waits
+     /// for enable_hardware_renderer, and says whether it is drawn.
+diff --git a/engine/gpu/src/raster.rs b/engine/gpu/src/raster.rs
+index 3cfb322..c472dc1 100644
+--- a/engine/gpu/src/raster.rs
++++ b/engine/gpu/src/raster.rs
+@@ -13,6 +13,8 @@ pub(crate) mod host;
+ #[cfg(feature = "gles")]
+ pub(crate) mod gles;
+ #[cfg(feature = "gles")]
++pub mod land;
++#[cfg(feature = "gles")]
+ pub(crate) type HostRenderer = gles::Gles;
+ use crate::texture::TextureFormat;
+ use crate::shader::{self, ShaderUnit, Vec4};
+@@ -909,7 +911,9 @@ pub(crate) struct DrawnTexture {
+ }
+
+ /// texture unit 0's configuration and backing data for one draw call.
++#[derive(Clone)]
+ struct BoundTexture {
++    ui_key: u32,
+     /// the texture decoded, row by row from the top, none when it is drawn
+     /// or packed.
+     texels: Arc<[[u8; 4]]>,
+@@ -968,6 +972,8 @@ fn texture_levels(format: TextureFormat, width: u32, height: u32, levels: u32) -
+ /// what draws keep from one to the next.
+ #[derive(Default)]
+ pub struct Resources {
++    #[cfg(feature = "gles")]
++    pub(crate) land: Option<Box<land::View>>,
+     pub textures: TextureCache,
+     meshes: MeshCache,
+     pub light_tables: Tables,
+@@ -1066,6 +1072,7 @@ impl MeshCache {
+ /// of them when filtering, costs far more than looking one up.
+ #[derive(Default)]
+ pub struct TextureCache {
++    identify_ui: bool,
+     /// by address, format and size.
+     entries: rustc_hash::FxHashMap<TextureKey, Decoded>,
+     texels: usize,
+@@ -1090,9 +1097,10 @@ pub(crate) type Packed = (crate::texture::Packing, Arc<[u8]>);
+
+ /// a texture's texels, packed or not, and the texture pack's picture
+ /// replacing it.
+-type Found = (Arc<[[u8; 4]]>, Option<Packed>, Option<Arc<crate::pack::Material>>);
++type Found = (Arc<[[u8; 4]]>, Option<Packed>, Option<Arc<crate::pack::Material>>, u32);
+
+ struct Decoded {
++    ui_key: u32,
+     /// the hash of the bytes it was decoded from.
+     hash: u64,
+     texels: Arc<[[u8; 4]]>,
+@@ -1163,7 +1171,7 @@ impl TextureCache {
+             true => list - checked < lists,
+             false => checked == list,
+         };
+-        trusted.then(|| (decoded.texels.clone(), decoded.packed.clone(), decoded.replacement.clone()))
++        trusted.then(|| (decoded.texels.clone(), decoded.packed.clone(), decoded.replacement.clone(), decoded.ui_key))
+     }
+
+     /// the texture decoded from data, which was read after stamp.
+@@ -1175,7 +1183,7 @@ impl TextureCache {
+         texture_stats(key, data.len(), hit);
+         if let Some(decoded) = self.entries.get_mut(&key).filter(|decoded| decoded.hash == hash) {
+             decoded.checked = checked;
+-            return (decoded.texels.clone(), decoded.packed.clone(), decoded.replacement.clone());
++            return (decoded.texels.clone(), decoded.packed.clone(), decoded.replacement.clone(), decoded.ui_key);
+         }
+         let count = texture_levels(format, width, height, levels).map(|(w, h, _)| (w * h) as usize).sum::<usize>();
+         // a handheld in fast mode has little memory to spare, a quarter
+@@ -1218,12 +1226,21 @@ impl TextureCache {
+         }
+         // the pack's picture for these bytes, hashed only when there is a pack
+         let replacement = self.pack.as_deref().and_then(|pack| pack.find(base, format, width, height, &mut self.rows));
+-        let decoded = Decoded { hash, texels: texels.clone(), packed: packed.clone(), replacement: replacement.clone(), checked };
++        // Identify an original image just once, before a texture pack can
++        // replace it. Reuse the texture cache's normal invalidation rules.
++        let ui_key = if self.identify_ui {
++            let kind = (0..14).find(|&i| TextureFormat::from_raw(i) == format).unwrap_or(15);
++            let seed = 2166136261 ^ (width << 20 | height << 8 | kind);
++            base.chunks_exact(4).take(16384).fold(seed, |hash, word| {
++                (hash ^ u32::from_le_bytes(word.try_into().unwrap())).wrapping_mul(16777619)
++            }).max(1)
++        } else { 0 };
++        let decoded = Decoded { hash, texels: texels.clone(), packed: packed.clone(), replacement: replacement.clone(), checked, ui_key };
+         if let Some(old) = self.entries.insert(key, decoded) {
+             self.texels -= old.texels.len() + old.packed.map_or(0, |(_, bytes)| bytes.len() / 4);
+         }
+         self.texels += texels.len() + packed.as_ref().map_or(0, |(_, bytes)| bytes.len() / 4);
+-        (texels, packed, replacement)
++        (texels, packed, replacement, ui_key)
+     }
+ }
+
+@@ -1382,6 +1399,7 @@ fn color_words(r: &[u32]) -> impl Iterator<Item = u32> + '_ {
+ fn empty_texture() -> BoundTexture {
+     static TEXELS: std::sync::OnceLock<Arc<[[u8; 4]]>> = std::sync::OnceLock::new();
+     BoundTexture {
++        ui_key: 0,
+         texels: TEXELS.get_or_init(|| Arc::from([[0u8; 4]].as_slice())).clone(),
+         packed: None,
+         replacement: None,
+@@ -1434,8 +1452,8 @@ fn bind_texture<M: GpuMemory>(
+     let size = texture_levels(format, width, height, levels + 1).last().map_or(0, |(_, _, end)| end);
+
+     let key = (addr, format, width, height, packs, levels);
+-    let (texels, packed, replacement) = match (drawn, cache.checked(key, size as u32)) {
+-        (Some(_), _) => (Arc::from([]), None, None),
++    let (texels, packed, replacement, ui_key) = match (drawn, cache.checked(key, size as u32)) {
++        (Some(_), _) => (Arc::from([]), None, None, 0),
+         (None, Some(decoded)) => decoded,
+         (None, None) => {
+             let stamp = crate::journal::now();
+@@ -1456,6 +1474,7 @@ fn bind_texture<M: GpuMemory>(
+     let lod = registers[base + 3];
+     let max = ((lod >> 16) & 0xF).min(levels - 1);
+     Some(BoundTexture {
++        ui_key,
+         texels,
+         packed,
+         replacement,
+@@ -2268,7 +2287,8 @@ pub fn draw<M: GpuMemory>(
+     let index_short = index_config & 0x8000_0000 != 0;
+     let index_base = memory.translate(attribute_base + (index_config & 0x0FFF_FFFF));
+     #[cfg(feature = "gles")]
+-    let fetches = resources.hardware.as_ref().is_some_and(|hardware| hardware.fetches());
++    let fetches = resources.hardware.as_ref().is_some_and(|hardware| hardware.fetches())
++        && !(resources.land.is_some() && land::interface(registers));
+
+
+     // shade every vertex once.
+@@ -2608,10 +2628,16 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
+     #[cfg(feature = "gles")]
+     let mut compiling = false;
+     #[cfg(feature = "gles")]
++    let ui = resources.land.is_some() && land::interface(registers);
++    #[cfg(feature = "gles")]
++    let (viewport, projection_x) = if let Some(view) = resources.land.as_mut() {
++        view.viewport(&state, registers, unshaded.map(|u| u.0), viewport)
++    } else { (viewport, None) };
++    #[cfg(feature = "gles")]
+     if let (Some((vertex_shader, inputs, order, fetched)), Some(hardware)) = (unshaded, resources.hardware.as_mut()) {
+         let target = &state.target;
+         let whole = target.buffer_width.is_multiple_of(8) && target.buffer_height.is_multiple_of(8);
+-        if hardware.shades() && whole && registers[REG_GEOSTAGE_CONFIG] & 0x3 != 2 {
++        if !ui && hardware.shades() && whole && registers[REG_GEOSTAGE_CONFIG] & 0x3 != 2 {
+             let vertex = |i: usize| match fetched {
+                 Some((_, counted, _)) => counted[i],
+                 None => order.map_or(i, |order| order[i]) as u32,
+@@ -2636,6 +2662,7 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
+                 indices: &indices,
+                 semantics: output_semantics(registers),
+                 viewport,
++                projection_x,
+                 cull: cull_mode,
+                 fetched,
+                 prepared,
+@@ -2668,6 +2695,14 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
+         #[cfg(feature = "gles")]
+         Vertices::Fetched { .. } => return NOT_FETCHED,
+     };
++    #[cfg(feature = "gles")]
++    let viewport = if ui && viewport_height == 400.0 {
++        let view = resources.land.as_mut().unwrap();
++        match view.top(&state, unshaded.map(|u| u.0), shaded, viewport) {
++            Some(area) => area,
++            None => return 0,
++        }
++    } else { viewport };
+     let triangle_indices = assemble(topology, shaded.len());
+     // RUST_LOG=zakuro_gpu::inspect=trace, drawing in software: each draw's
+     // place on its target and the state it draws with, and with
+@@ -2683,7 +2718,12 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
+     let mut stats = FillStats::default();
+     let mut triangles = Vec::new();
+     for (ia, ib, ic) in triangle_indices {
+-        let polygon = clip_triangle([shaded[ia], shaded[ib], shaded[ic]]);
++        let triangle = [shaded[ia], shaded[ib], shaded[ic]];
++        #[cfg(feature = "gles")]
++        let triangle = if let Some((_, scale)) = projection_x {
++            triangle.map(|mut v| { v.clip[0] *= scale; v })
++        } else { triangle };
++        let polygon = clip_triangle(triangle);
+         // on a buffer upside down the window's rows run from its top, and the
+         // triangles that turns over cull as they would the right way up
+         let to_window = |vertex: &Vertex| {
+@@ -2710,6 +2750,14 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
+         }
+     }
+
++    #[cfg(feature = "gles")]
++    if ui {
++        if viewport_height == 320.0 {
++            resources.land.as_mut().unwrap().record(registers, &state, &triangles);
++        } else {
++            land::extend_panel(&state, &mut triangles);
++        }
++    }
+     #[cfg(feature = "gles")]
+     if let Some(hardware) = resources.hardware.as_mut() {
+         let target = &state.target;
+@@ -3127,6 +3175,7 @@ mod tests {
+     #[test]
+     fn clamp_to_border_reads_the_border_color() {
+         let texture = |wrap: Wrap| BoundTexture {
++            ui_key: 0,
+             drawn: None,
+             packed: None,
+             replacement: None,
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 5872198..232002f 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -5171,6 +5171,16 @@ impl Gles {
+         let count = registers().count();
+         // SAFETY: the floats' own bits
+         let floats: &[u32] = unsafe { std::slice::from_raw_parts(unit.float_uniforms.as_ptr().cast(), FLOAT_UNIFORMS * 4) };
++        // A map camera may need a wider clip volume. Adjust only the
++        // uniforms sent to GL, leaving the guest and shader cache intact.
++        let mut adjusted;
++        let floats = if let Some((index, scale)) = shading.projection_x {
++            adjusted = [0; FLOAT_UNIFORMS * 4];
++            adjusted.copy_from_slice(floats);
++            let row = unit.float_uniforms[index].map(|f| (f * scale).to_bits());
++            adjusted[index * 4..][..4].copy_from_slice(&row);
++            &adjusted[..]
++        } else { floats };
+         let mut rest = [0; 28];
+         for (words, [count, start, step, _]) in rest.as_chunks_mut::<4>().0.iter_mut().zip(unit.int_uniforms) {
+             *words = [count as u32, start as u32, step as i8 as u32, 0];
+@@ -5413,7 +5423,7 @@ mod tests {
+                 return;
+             }
+         };
+-        let bound = |texels: Arc<[[u8; 4]]>| BoundTexture { texels, packed: None, replacement: None, drawn: None, linear: false, wrap_s: Wrap::ClampToEdge, wrap_t: Wrap::ClampToEdge, width: 8, height: 8, border: [0.0; 4], levels: 1, lod: Lod::default() };
++        let bound = |texels: Arc<[[u8; 4]]>| BoundTexture { ui_key: 0, texels, packed: None, replacement: None, drawn: None, linear: false, wrap_s: Wrap::ClampToEdge, wrap_t: Wrap::ClampToEdge, width: 8, height: 8, border: [0.0; 4], levels: 1, lod: Lod::default() };
+         // one the cache keeps, and a video's pictures, each held only until
+         // the next takes its place
+         let kept: Arc<[[u8; 4]]> = vec![[1, 2, 3, 4]; 64].into();
+diff --git a/engine/gpu/src/raster/host.rs b/engine/gpu/src/raster/host.rs
+index ede96be..97b3eea 100644
+--- a/engine/gpu/src/raster/host.rs
++++ b/engine/gpu/src/raster/host.rs
+@@ -72,6 +72,8 @@ pub(super) struct Shading<'a> {
+     pub(super) semantics: [u32; 24],
+     /// left, bottom, width and height.
+     pub(super) viewport: (f32, f32, f32, f32),
++    /// Optional scale of the projection's clip X row, before clipping.
++    pub(super) projection_x: Option<(usize, f32)>,
+     /// the face culling register.
+     pub(super) cull: u32,
+     pub(super) fetched: Option<&'a Fetched>,
+diff --git a/engine/gpu/src/raster/land.rs b/engine/gpu/src/raster/land.rs
+new file mode 100644
+index 0000000..aefb171
+--- /dev/null
++++ b/engine/gpu/src/raster/land.rs
+@@ -0,0 +1,621 @@
++//! Super Mario 3D Land. Coordinates here follow the rotated PICA viewport:
++//! X goes up the panel and Y goes left. The guest still renders at 1x.
++//! Scene signatures and placement rules informed by gminustwo's 3DNewLand.
++
++use super::*;
++use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
++
++type Area = (f32, f32, f32, f32);
++
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
++pub enum Mode {
++    #[default]
++    Hidden,
++    Map,
++    Course,
++    Menu,
++}
++
++/// The frontend needs only the classification of the completed picture.
++/// It can ask to see the map without changing the game's own scene.
++#[derive(Default)]
++pub struct Panel {
++    pub mode: Mutex<Mode>,
++    pub show_map: AtomicBool,
++    pub navigation: Mutex<Navigation>,
++    pub focus: Mutex<Option<Point>>,
++}
++
++pub type Point = (u16, u16);
++
++/// Positions in original HID pixels, before scaling to the panel.
++#[derive(Default)]
++pub struct Navigation {
++    pub columns: Vec<Point>,
++    pub player: Option<Point>,
++    pub character: Option<Point>,
++    pub tab: Option<Point>,
++    pub notebook: Option<Point>,
++    pub copy: Option<Point>,
++    pub erase: Option<Point>,
++}
++
++impl crate::Gpu {
++    pub fn land_panel(&mut self) -> Option<Arc<Panel>> {
++        self.resources.hardware.as_ref()?;
++        let view = Box::new(View {
++            diagnostics: std::env::var_os("PN_LAND_TRACE").is_some(),
++            projection_index: 86,
++            ..Default::default()
++        });
++        let panel = view.panel.clone();
++        self.resources.textures.identify_ui = true;
++        self.resources.land = Some(view);
++        Some(panel)
++    }
++}
++
++const MENU: &[u32] = &[
++    0x4f79fdd0, 0x6f4d42ec, 0x0573b779, 0x4ea50f87, 0x9ff559b7, 0xad45bbfd, 0x171a67a3,
++    0xca1f3915, 0xafe5f24b, 0x6eda0dd8, 0xc092a841, 0xe581d045,
++];
++const GUIDE: &[u32] = &[0xffb245fa, 0xaf0b94e4, 0xebe9c903, 0xdeba7f8d];
++const COURSE: &[u32] = &[0x42bb2088, 0xb9677785, 0x7a9afa54, 0x43275a89];
++const MAP: &[u32] = &[
++    0x249082f4, 0x552492bd, 0x92fff6da, 0x146c412f, 0x96b0a9a9, 0xd14c4afc,
++    0xb912b655, 0x2102ccb7, 0xa448ef7a,
++];
++
++/// Only layout geometry needs CPU bounds. Keep world meshes, shadows and
++/// render-to-texture copies on the normal resident vertex path.
++pub(super) fn interface(r: &[u32]) -> bool {
++    if read_float24(r, REG_VIEWPORT_WIDTH) != 120.0 { return false; }
++    match read_float24(r, REG_VIEWPORT_HEIGHT) {
++        160.0 => true,
++        200.0 => r[REG_DEPTH_COLOR_MASK] & 1 == 0
++            && (r[REG_TEXTURE_CONFIG] & 1 == 0
++                || !(0x18000000..0x18600000).contains(&loc_register(r, REG_TEXTURE0_ADDRESS))),
++        _ => false,
++    }
++}
++
++/// Keep the outer black edges of a circular wipe offscreen. For a
++/// repeating full-height background, fit extra repeats into the expanded
++/// area. A clamped picture's texture coordinates are left alone.
++pub(super) fn extend_panel(state: &DrawState, triangles: &mut [[Screen; 3]]) {
++    let Some(tex) = &state.textures[0] else { return };
++    let wipe = tex.ui_key == 0xdc38d7a7 && triangles.len() == 8;
++    let repeat = [tex.wrap_s, tex.wrap_t].map(|wrap| matches!(wrap, Wrap::Repeat | Wrap::MirroredRepeat));
++    if !wipe && !repeat[0] && !repeat[1] { return; }
++    let mut bounds = Bounds::default();
++    for v in triangles.iter().flatten() { bounds.add(v.x, v.y); }
++    if wipe && bounds.height() > 144.0 && bounds.width() > 400.0 {
++        for v in triangles.iter_mut().flatten() {
++            if v.x == bounds.x0 { v.x = v.x.min(0.0); }
++            if v.x == bounds.x1 { v.x = v.x.max(240.0); }
++        }
++        return;
++    }
++    if bounds.height() < 235.2 || bounds.width() < 392.0 { return; }
++    for tri in triangles {
++        let [a, b, c] = *tri;
++        if a.inv_w != b.inv_w || a.inv_w != c.inv_w { continue; }
++        let det = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
++        if det.abs() < 0.01 { continue; }
++        for axis in 0..2 {
++            if !repeat[axis] { continue; }
++            let uv = |v: Screen| v.texcoords_over_w[0][axis];
++            let slope = ((uv(b) - uv(a)) * (c.y - a.y) - (uv(c) - uv(a)) * (b.y - a.y)) / det;
++            for v in tri.iter_mut() {
++                v.texcoords_over_w[0][axis] += slope * (v.x - 120.0) * (2.0 / 3.0);
++            }
++        }
++    }
++}
++
++fn aspect(rows: &[Vec4]) -> Option<f32> {
++    let [a, b, _, d, ..] = rows else { return None };
++    (a[0] == 0.0 && a[1] > 0.0 && a[2].abs() < 0.25 && a[3] == 0.0
++        && b[0] < 0.0 && b[1] == 0.0 && b[2].abs() < 0.25 && b[3] == 0.0
++        && *d == [0.0, 0.0, -1.0, 0.0]).then(|| a[1] / -b[0])
++}
++
++#[derive(Clone, Copy, Debug)]
++struct Bounds {
++    x0: f32,
++    x1: f32,
++    y0: f32,
++    y1: f32,
++}
++
++impl Default for Bounds {
++    fn default() -> Self {
++        Self { x0: f32::INFINITY, x1: f32::NEG_INFINITY, y0: f32::INFINITY, y1: f32::NEG_INFINITY }
++    }
++}
++
++impl Bounds {
++    fn add(&mut self, x: f32, y: f32) {
++        self.x0 = self.x0.min(x);
++        self.x1 = self.x1.max(x);
++        self.y0 = self.y0.min(y);
++        self.y1 = self.y1.max(y);
++    }
++
++    fn join(&mut self, b: Self) {
++        self.add(b.x0, b.y0);
++        self.add(b.x1, b.y1);
++    }
++
++    fn height(self) -> f32 { self.x1 - self.x0 }
++    fn width(self) -> f32 { self.y1 - self.y0 }
++    fn touch(self) -> Point {
++        ((320.0 - self.y()).round().clamp(0.0, 319.0) as u16, (240.0 - self.x()).round().clamp(0.0, 239.0) as u16)
++    }
++    fn x(self) -> f32 { (self.x0 + self.x1) * 0.5 }
++    fn y(self) -> f32 { (self.y0 + self.y1) * 0.5 }
++
++    fn area(self) -> f32 { self.width() * self.height() }
++    fn overlaps(self, other: Self) -> bool {
++        let h = (self.x1.min(other.x1) - self.x0.max(other.x0)).max(0.0);
++        let w = (self.y1.min(other.y1) - self.y0.max(other.y0)).max(0.0);
++        h * w >= 0.25 * self.area().min(other.area())
++    }
++
++    // Coordinates on the original 240x320 touch viewport, in pixels.
++    fn full(self) -> bool {
++        self.x0 <= 3.6 && self.x1 >= 236.4 && self.y0 <= 4.8 && self.y1 >= 315.2
++    }
++
++    fn piece(self) -> Option<usize> {
++        if self.x() > 192.0 {
++            if self.width() > 192.0 { return None; }
++            return Some(if self.y() > 224.0 { 1 } else if self.y() < 112.0 { 3 } else { 2 });
++        }
++        (self.x0 >= 24.0 && self.x1 <= 192.0 && self.y0 >= 80.0 && self.y1 <= 240.0).then_some(0)
++    }
++}
++
++/// Everything the GPU needs to draw a touch element later. Keep the
++/// already shaded triangles and reference-counted textures, never guest
++/// vertex pointers, GL handles or a copy of the command stream.
++struct Element {
++    key: u32,
++    bounds: Bounds,
++    triangles: Vec<[Screen; 3]>,
++    registers: Box<[u32]>,
++    textures: [Option<BoundTexture>; 3],
++    fragment: u64,
++    lighting: Option<Lighting>,
++    depth: bool,
++    depth_map: DepthMap,
++}
++
++#[derive(Default)]
++struct Frame {
++    elements: Vec<Element>,
++    keys: Vec<u32>,
++    groups: [Bounds; 4],
++    course: bool,
++    map: bool,
++    menu: bool,
++}
++
++impl Frame {
++    fn navigation(&self) -> Navigation {
++        let find = |id| self.elements.iter().find(|e| e.key == id).map(|e| e.bounds.touch());
++        let mut nav = Navigation::default();
++        if self.menu {
++            nav.copy = find(0x30d31362);
++            nav.erase = find(0x7e51bbde);
++            let mut marks = Bounds::default();
++            for e in self.elements.iter().filter(|e| e.key == 0x0a82e8f0) { marks.join(e.bounds); }
++            nav.notebook = self.elements.iter()
++                .find(|e| e.key == 0x760e3712 && (marks.x0..=marks.x1).contains(&e.bounds.x()))
++                .map(|e| e.bounds.touch());
++        } else if self.map {
++            nav.tab = find(0xd29bd3ff);
++            nav.player = find(0xb912b655);
++            nav.character = find(0x0c300b4f);
++            // Course marks share their top and bottom. Ignore other rows
++            // such as the tabs and coalesce an icon's multiple layers.
++            let mut rows = std::collections::BTreeMap::<_, Vec<u16>>::new();
++            for e in &self.elements {
++                let b = e.bounds;
++                if b.x1 < 194.0 && (25.0..50.0).contains(&b.height()) && (10.0..45.0).contains(&b.width()) {
++                    rows.entry((b.x0.round() as i32, b.x1.round() as i32)).or_default().push(b.touch().0);
++                }
++            }
++            if let (Some(mut xs), Some((_, track))) = (rows.into_values().max_by_key(Vec::len), find(0x92fff6da)) {
++                xs.sort_unstable();
++                xs.dedup_by(|a, b| a.abs_diff(*b) < 8);
++                if xs.len() >= 3 { nav.columns = xs.into_iter().map(|x| (x, track)).collect(); }
++            }
++        }
++        nav
++    }
++
++    fn finish(&mut self) {
++        let matches = |set: &[u32]| set.iter().filter(|key| self.keys.contains(key)).count();
++        self.course = matches(COURSE) >= 2;
++        self.map = matches(MAP) >= 2;
++        self.menu = matches(MENU) > 0 && matches(GUIDE) < 2;
++        if self.course {
++            for element in &self.elements {
++                if let Some(i) = element.bounds.piece() {
++                    self.groups[i].join(element.bounds);
++                }
++            }
++        }
++    }
++}
++
++#[derive(Default)]
++pub(crate) struct View {
++    panel: Arc<Panel>,
++    previous: Frame,
++    current: Frame,
++    top_target: Option<u32>,
++    depth: Option<(u32, u32)>,
++    projection_index: usize,
++    stacks: Vec<Bounds>,
++    building: Vec<Bounds>,
++    timer: Bounds,
++    stable_timer: Bounds,
++    blink: u8,
++    diagnostics: bool,
++    touch_frames: u32,
++    trace: bool,
++}
++
++impl View {
++    pub(crate) fn map(&self) -> bool { self.previous.map }
++
++    pub(super) fn viewport(&mut self, state: &DrawState, r: &[u32], unit: Option<&ShaderUnit>, area: Area) -> (Area, Option<(usize, f32)>) {
++        let (x, y, w, h) = area;
++        if w != 240.0 || h != 400.0 { return (area, None); }
++        self.top_target = Some(state.target.addr);
++        if let Some(d) = &state.depth_stencil { self.depth = Some((d.addr, d.bytes)); }
++        if r[REG_DEPTH_COLOR_MASK] & 1 == 0 || r[REG_COLOR_OPERATION] & 3 == 3 { return (area, None); }
++        let Some(unit) = unit else { return (area, None) };
++        let rows = &unit.float_uniforms[..];
++        let ratio = aspect(&rows[self.projection_index..]).or_else(|| {
++            let (i, a) = rows.windows(4).enumerate().find_map(|(i, row)| aspect(row).map(|a| (i, a)))?;
++            self.projection_index = i;
++            Some(a)
++        }).unwrap_or(0.0);
++        // The game's square projection is already correct. Only draws made
++        // with the old camera need the vertical scale of an interface draw.
++        let scale = if (0.999..1.657).contains(&ratio) { 1.0 / ratio } else { 0.6 };
++        if self.trace && first_time(&format!("land aspect {ratio:.3}")) {
++            log::info!("land world u{} aspect {ratio:.3}, scale {scale:.3}", self.projection_index);
++        }
++        // The native map projects geometry past the top and bottom edges.
++        // A reduced GL viewport would discard it at the old clip planes.
++        if ratio > 0.0 {
++            return (area, ((scale - 1.0).abs() > 0.0001).then_some((self.projection_index, scale)));
++        }
++        ((x + w * (1.0 - scale) * 0.5, y, w * scale, h), None)
++    }
++
++    // The pieces of an illustration can straddle different edge anchors.
++    // Use their combined bounds from the last frame to place them together.
++    fn anchor(&mut self, b: Bounds) -> f32 {
++        if self.previous.course || b.area() <= 0.0 || b.height() >= 1.96 || b.width() >= 1.96 {
++            return b.x();
++        }
++        let mut joined = b;
++        self.building.retain(|&other| {
++            if !other.overlaps(b) { return true; }
++            joined.join(other);
++            false
++        });
++        if self.building.len() < 128 { self.building.push(joined); }
++        self.stacks.iter()
++            .filter(|s| (s.x0..=s.x1).contains(&b.x()) && (s.y0..=s.y1).contains(&b.y()))
++            .min_by(|a, b| a.area().total_cmp(&b.area()))
++            .map_or(joined.x(), |s| s.x())
++    }
++
++    pub(super) fn top(&mut self, state: &DrawState, unit: Option<&ShaderUnit>, vertices: &[Vertex], area: Area) -> Option<Area> {
++        let mut bounds = Bounds::default();
++        let mut near = f32::INFINITY;
++        let mut far = 0.0_f32;
++        for vertex in vertices {
++            let [x, y, _, w] = vertex.clip;
++            if w <= 1e-6 { return Some(area); }
++            bounds.add(x / w, y / w);
++            near = near.min(w);
++            far = far.max(w);
++        }
++        if far > 1.15 * near || vertices.is_empty() { return Some(area); }
++        let tex = state.textures[0].as_ref();
++        let key = tex.map_or(0, |t| t.ui_key);
++        if self.trace {
++            log::info!("land top {key:08x} n={} w={near:.2} box {bounds:.2?}", vertices.len());
++        }
++        let (x, y, w, h) = area;
++        let circle = matches!(key, 0xed7fc8ed | 0x0d7b4b9f);
++        let binocular = key == 0x93b139ce && vertices.len() == 12 && bounds.height() > 2.2 && bounds.width() > 2.2;
++        if binocular || (matches!(key, 0x64a44b66 | 0x257f31fa | 0xdc38d7a7)
++            && bounds.x1 < 0.0 && bounds.y0 > 0.3 && vertices.len() <= 6) {
++            return None;
++        }
++        let surround = key == 0xdc38d7a7 && vertices.len() == 24 && bounds.height() > 2.0 && bounds.width() > 2.0;
++        if !circle && !surround && bounds.height() >= 1.96 {
++            // Cover the extra height with fades and panel patterns. Keep
++            // complete illustrations in proportion, except screen copies.
++            let mut uv = Bounds::default();
++            for v in vertices { uv.add(v.texcoords[0][0], v.texcoords[0][1]); }
++            let picture = tex.is_some_and(|t| {
++                t.width >= 64 && t.height >= 64 && uv.x0 >= -0.01 && uv.x1 <= 1.01 && uv.y0 >= -0.01 && uv.y1 <= 1.01
++                    && ((uv.height() - 240.0 / t.width as f32).abs() > 0.01 || (uv.width() - 400.0 / t.height as f32).abs() > 0.01)
++            });
++            if !picture { return Some(area); }
++        }
++        if near > 1.5 && !circle && !surround && !unit.is_some_and(|unit| {
++            let rows = &unit.float_uniforms;
++            rows[0][0] == 0.0 && rows[0][1] == 0.0 && rows[0][2] > 0.0 && rows[0][3] == 0.0
++                && rows[3][1..] == [-1.0, 0.0, 0.0]
++        }) {
++            return Some(area);
++        }
++        let center = if circle || surround { 0.0 } else { self.anchor(bounds) };
++        let offset = if center.abs() <= 1.0 / 3.0 { 0.0 } else { 0.4 * center.signum() };
++        if offset > 0.0 && bounds.y() < -1.0 / 3.0 {
++            self.timer.add(120.0 * (1.0 + 0.6 * bounds.x0 + offset), 200.0 * (1.0 + bounds.y0));
++            self.timer.add(120.0 * (1.0 + 0.6 * bounds.x1 + offset), 200.0 * (1.0 + bounds.y1));
++        }
++        Some((x + (0.4 + offset) * w * 0.5, y, w * 0.6, h))
++    }
++
++    pub(super) fn record(&mut self, r: &[u32], state: &DrawState, triangles: &[[Screen; 3]]) {
++        let key = state.textures[0].as_ref().map_or(0, |texture| texture.ui_key);
++        let frame = &mut self.current;
++        if key != 0 && frame.keys.len() < 64 && !frame.keys.contains(&key) {
++            frame.keys.push(key);
++        }
++        if triangles.is_empty() || frame.elements.len() >= 256 { return; }
++        let mut bounds = Bounds::default();
++        for v in triangles.iter().flatten() { bounds.add(v.x, v.y); }
++        if bounds.full() || bounds.height() <= 0.0 || bounds.width() <= 0.0 { return; }
++        frame.elements.push(Element {
++            key, bounds, triangles: triangles.to_vec(), registers: r.into(), textures: state.textures.clone(),
++            lighting: state.lighting.clone(), fragment: state.fragment_state,
++            depth: state.depth_stencil.is_some(), depth_map: state.depth_map,
++        });
++    }
++
++    fn publish(&mut self) {
++        let mut frame = std::mem::take(&mut self.current);
++        frame.finish();
++        let changed = (self.previous.course, self.previous.map, self.previous.menu) != (frame.course, frame.map, frame.menu);
++        // Sample the occasional unrecognized frame as well. A change to a
++        // localized image or draw path can otherwise leave no trace.
++        let sample = self.diagnostics && self.touch_frames.is_multiple_of(300);
++        self.touch_frames = self.touch_frames.wrapping_add(1);
++        if changed || sample {
++            log::info!("land touch course={} map={} menu={} elements={}", frame.course, frame.map, frame.menu, frame.elements.len());
++            self.trace = self.diagnostics;
++            if self.trace {
++                log::info!("land keys {:08x?}", frame.keys);
++                for e in &frame.elements { log::info!("land {:08x} {:.1?}", e.key, e.bounds); }
++            }
++        }
++        *self.panel.navigation.lock().unwrap() = frame.navigation();
++        self.previous = frame;
++    }
++
++    fn active(&mut self) -> Mode {
++        if self.previous.menu { return Mode::Menu; }
++        if self.previous.map { return Mode::Map; }
++        if !self.previous.course {
++            self.stable_timer = Bounds::default();
++            self.blink = 0;
++            return Mode::Hidden;
++        }
++        if self.timer.x1 >= 228.0 && self.timer.y0 <= 20.0 && self.timer.height() > 1.0 {
++            // The timer briefly grows when it changes. Use its resting size.
++            let enlarged = self.timer.height() > 18.45;
++            if !enlarged || self.stable_timer.height() < 0.0 {
++                self.stable_timer = self.timer;
++            }
++            self.blink = if enlarged { 15 } else { 0 };
++            return Mode::Course;
++        }
++        if self.blink > 0 {
++            self.blink -= 1;
++            return Mode::Course;
++        }
++        Mode::Hidden
++    }
++}
++
++impl Element {
++    fn placement(&self, frame: &Frame, timer: Bounds, panel: bool, started: &mut bool) -> Option<Area> {
++        if panel {
++            let button = MENU.contains(&self.key);
++            *started |= button;
++            if frame.map && !button && self.bounds.x1 < 24.0 { return None; }
++            if (frame.course || frame.map) && frame.menu && (!*started || (!button && self.bounds.x0 >= 192.0)) {
++                return None;
++            }
++            return Some((55.2, 56.0, 0.54, 0.9));
++        }
++        let i = self.bounds.piece()?;
++        let group = frame.groups[i];
++        let h = timer.height();
++        let sx = h / group.height();
++        let sy = sx / 0.6;
++        let x = if i == 0 { timer.x1 - h } else { 240.0 - timer.x1 };
++        let y = match i {
++            1 => 400.0 - timer.y0 - group.width() * sy,
++            3 => timer.y0,
++            _ => 200.0 - group.width() * sy * 0.5,
++        };
++        Some((x - group.x0 * sx, y - group.y0 * sy, sx, sy))
++    }
++}
++
++fn solid([left, bottom, right, top]: [f32; 4], color: Vec4) -> [[Screen; 3]; 2] {
++    let v = |x, y| Screen {
++        x, y, z: -0.999, inv_w: 1.0, color_over_w: color,
++        texcoords_over_w: [[0.0; 2]; 3], quaternion_over_w: [0.0, 0.0, 0.0, 1.0], view_over_w: [0.0; 4],
++    };
++    let (a, b, c, d) = (v(left, bottom), v(right, bottom), v(left, top), v(right, top));
++    [[a, b, c], [b, d, c]]
++}
++
++impl Resources {
++    pub(crate) fn land_transfer<M: GpuMemory>(&mut self, memory: &mut M, input: u32, height: u32) {
++        let Some(view) = self.land.as_mut() else { return };
++        if height == 320 {
++            view.publish();
++            return;
++        }
++        if height != 400 { return; }
++        view.current = Frame::default();
++        if view.top_target.take() != Some(input) { return; }
++        std::mem::swap(&mut view.stacks, &mut view.building);
++        view.building.clear();
++        let mode = view.active();
++        let timer = view.stable_timer;
++        let depth = view.depth.take();
++        if view.trace {
++            log::info!("land top {mode:?}, timer {:.2?}, depth {depth:?}", view.timer);
++            view.trace = false;
++        }
++        view.timer = Bounds::default();
++        *view.panel.mode.lock().unwrap() = mode;
++        let panel = mode == Mode::Menu || (mode == Mode::Map && view.panel.show_map.load(Ordering::Relaxed));
++        if !panel && mode != Mode::Course { return; }
++        let Some(gpu) = self.hardware.as_mut() else { return };
++        let frame = &view.previous;
++        let mut started = false;
++        let mut triangles = Vec::new();
++        let mut submit = |registers: &[u32], textures: &[Option<BoundTexture>; 3], geometry: &[[Screen; 3]],
++                          fragment_state, depth_map, depth, lighting: Option<&Lighting>, scissor| {
++            let draw = host::Draw {
++                registers, textures, geometry: host::Geometry::Triangles(geometry), fragment_state,
++                depth_map, depth, lighting, scissor, target: input, format: ColorFormat::Rgba8, width: 240, height: 400,
++                tables: &self.light_tables, proctex_tables: &self.proctex_tables, fog_table: &self.fog_table,
++                proctex: false, fog: false, stand_in: false, skippable: false, small: true,
++            };
++            if let Err(error) = gpu.draw(memory, &draw) {
++                if first_time(&error) { log::warn!("3D Land overlay draw failed, {error}"); }
++            }
++        };
++        // The model inside the item ring needs its own depth. Only clear
++        // depth when a model uses it. A menu also darkens the world.
++        let model = frame.elements.iter().any(|e| e.depth && (panel || e.bounds.piece() == Some(0)));
++        if panel || model {
++            let mut r = [0u32; 0x300];
++            r[REG_COLOR_OPERATION] = 0x100;
++            r[REG_BLEND_FUNC] = 0x71760000;
++            r[REG_COLOR_BUFFER_WRITE] = panel as u32;
++            r[REG_DEPTH_STENCIL_WRITE] = model as u32;
++            r[REG_DEPTH_COLOR_MASK] = 0xf00 | if model { 0x1011 } else { 0 };
++            let backdrop = solid([0.0, 0.0, 240.0, 400.0], [0.0, 0.0, 0.0, 0.5]);
++            submit(&r, &[None, None, None], &backdrop, u64::MAX,
++                DepthMap { scale: -1.0, offset: 0.0, w_buffer: false }, depth.filter(|_| model), None, [0, 0, 240, 400]);
++        }
++        for e in &frame.elements {
++            let Some((x, y, sx, sy)) = e.placement(frame, timer, panel, &mut started) else { continue };
++            triangles.clear();
++            triangles.extend_from_slice(&e.triangles);
++            for v in triangles.iter_mut().flatten() {
++                v.x = x + v.x * sx;
++                v.y = y + v.y * sy;
++            }
++            let clip = [x.round() as i32, y.round() as i32, (x + 240.0 * sx).round() as i32, (y + 320.0 * sy).round() as i32];
++            submit(&e.registers, &e.textures, &triangles, e.fragment, e.depth_map, depth.filter(|_| e.depth), e.lighting.as_ref(), clip);
++        }
++        if panel {
++            if let Some((across, down)) = *view.panel.focus.lock().unwrap() {
++                let x = 55.2 + (240.0 - down as f32) * 0.54;
++                let y = 56.0 + (320.0 - across as f32) * 0.9;
++                triangles.clear();
++                for rect in [
++                    [x - 10.0, y - 17.0, x - 8.0, y + 17.0], [x + 8.0, y - 17.0, x + 10.0, y + 17.0],
++                    [x - 8.0, y - 17.0, x + 8.0, y - 14.0], [x - 8.0, y + 14.0, x + 8.0, y + 17.0],
++                ] {
++                    triangles.extend(solid(rect, [1.0, 0.22, 0.0, 1.0]));
++                }
++                let mut r = [0u32; 0x300];
++                r[REG_COLOR_OPERATION] = 0x100;
++                r[REG_BLEND_FUNC] = 0x71760000;
++                r[REG_COLOR_BUFFER_WRITE] = 1;
++                r[REG_DEPTH_COLOR_MASK] = 0xf00;
++                submit(&r, &[None, None, None], &triangles, u64::MAX,
++                    DepthMap { scale: -1.0, offset: 0.0, w_buffer: false }, None, None, [0, 0, 240, 400]);
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn square_and_native_projections_remain_distinguishable() {
++        let mut rows = [
++            [0.0, 1.5, 0.0, 0.0], [-1.5, 0.0, -0.02, 0.0],
++            [0.0; 4], [0.0, 0.0, -1.0, 0.0],
++        ];
++        assert_eq!(aspect(&rows), Some(1.0));
++        rows[0][1] = 2.5;
++        assert_eq!(aspect(&rows), Some(5.0 / 3.0));
++        rows[3][2] = 0.0;
++        assert_eq!(aspect(&rows), None);
++    }
++
++    #[test]
++    fn overlapping_layers_share_a_center_without_moving_the_corner_hud() {
++        let mut view = View::default();
++        let upper = Bounds { x0: 0.31, x1: 0.91, y0: -0.07, y1: 0.65 };
++        let lower = Bounds { x0: -0.75, x1: -0.16, y0: -0.69, y1: 0.73 };
++        let middle = Bounds { x0: -0.37, x1: 0.82, y0: -0.70, y1: 0.73 };
++        let corner = Bounds { x0: 0.80, x1: 0.98, y0: -0.98, y1: -0.80 };
++        for layer in [upper, lower, middle, corner] { view.anchor(layer); }
++        view.stacks = std::mem::take(&mut view.building);
++        for layer in [upper, lower, middle] { assert!(view.anchor(layer).abs() < 1.0 / 3.0); }
++        assert_eq!(view.anchor(corner), corner.x());
++    }
++
++    #[test]
++    fn course_waits_for_timer_and_keeps_its_size_during_a_blink() {
++        let mut view = View::default();
++        view.previous.course = true;
++        assert_eq!(view.active(), Mode::Hidden);
++        view.timer = Bounds { x0: 221.5, x1: 239.0, y0: 3.0, y1: 85.0 };
++        assert_eq!(view.active(), Mode::Course);
++        view.timer.x0 = 217.0;
++        assert_eq!(view.active(), Mode::Course);
++        assert_eq!(view.stable_timer.height(), 17.5);
++        view.timer = Bounds::default();
++        for _ in 0..15 { assert_eq!(view.active(), Mode::Course); }
++        assert_eq!(view.active(), Mode::Hidden);
++        view.previous.menu = true;
++        assert_eq!(view.active(), Mode::Menu);
++    }
++
++    #[test]
++    fn menu_wins_over_course_but_not_title_guide() {
++        let mut frame = Frame::default();
++        frame.keys = vec![COURSE[0], COURSE[1], MENU[1]];
++        frame.finish();
++        assert!(frame.course && frame.menu);
++        frame.keys.extend_from_slice(GUIDE);
++        frame.finish();
++        assert!(!frame.menu);
++    }
++
++    #[test]
++    fn ring_excludes_camera_arrows() {
++        let centered = |x: f32, y: f32| Bounds { x0: x - 15.0, x1: x + 15.0, y0: y - 15.0, y1: y + 15.0 };
++        assert_eq!(centered(112.0, 160.0).piece(), Some(0));
++        assert_eq!(centered(35.0, 80.0).piece(), None);
++        assert_eq!(centered(75.0, 30.0).piece(), None);
++    }
++}
+diff --git a/frontend/src/land.rs b/frontend/src/land.rs
+new file mode 100644
+index 0000000..b290227
+--- /dev/null
++++ b/frontend/src/land.rs
+@@ -0,0 +1,264 @@
++//! One-screen view for the US release of Super Mario 3D Land.
++
++use crate::settings::GameSettings;
++use crate::profile::Profile;
++use std::time::{Duration, Instant};
++use std::sync::atomic::Ordering;
++use zakuro_core::services::hid::{InputState, PadState};
++use zakuro_core::System;
++use zakuro_gpu::raster::land::{Mode, Panel, Point};
++
++const ID: u64 = 0x0004_0000_0005_4000;
++const OPTION: &str = "Square view";
++
++// Preserve the horizontal half-angle of the 5:3 camera at every zoom.
++extern "C" fn square(angle: f32) -> f32 {
++    let tall = (2.0 * ((angle as f64 * 0.5).tan() * (5.0 / 3.0)).atan()) as f32;
++    static FIRST: std::sync::Once = std::sync::Once::new();
++    FIRST.call_once(|| log::info!("3D Land vertical field {:.3} to {:.3} degrees", angle.to_degrees(), tall.to_degrees()));
++    tall
++}
++
++pub fn start(system: &mut System, title: u64, game: &GameSettings, profile: &Profile) -> bool {
++    let (w, h) = zakuro_gpu::layout_size();
++    if title != ID || w != h || zakuro_gpu::second_window() || zakuro_gpu::stacked()
++        || !system.gpu.has_hardware_renderer() {
++        return false;
++    }
++    let default = profile.options.iter().find(|option| option.name == OPTION).is_none_or(|option| option.default);
++    if !game.options.get(OPTION).copied().unwrap_or(default) {
++        return false;
++    }
++    // The title ID alone cannot distinguish revisions. Check the five
++    // direct calls, the projection prologue and the map object's far limit.
++    let word = |at| {
++        let mut bytes = [0; 4];
++        system.memory.read_bytes_quiet(at, &mut bytes);
++        u32::from_le_bytes(bytes)
++    };
++    let calls: [(u32, u32); 5] = [
++        (0x274638, 0x265bc0),
++        (0x158cb4, 0x2684b0),
++        (0x324334, 0x2684b0),
++        (0x2cdd80, 0x2684b0),
++        (0x1c5994, 0x24ddf8),
++    ];
++    if word(0x265bc0) >> 16 != 0xe92d || word(0x1c59c0) != 2000.0f32.to_bits()
++        || !calls.iter().all(|&(at, target)| word(at) == 0xeb00_0000 | (target.wrapping_sub(at + 8) >> 2 & 0xff_ffff))
++    {
++        log::warn!("3D Land camera calls differ on this release, keeping the original view");
++        return false;
++    }
++    if !system.recompiled.as_mut().and_then(std::sync::Arc::get_mut).is_some_and(|code| code.set_projection(square)) {
++        log::warn!("3D Land square view needs a title rebuilt with camera.c");
++        return false;
++    }
++    log::info!("3D Land square camera enabled");
++    true
++}
++
++/// Map a manual touch/cursor back to the centered 4:3 menu. A swapped
++/// screen uses the frontend's normal bottom-only mapping instead.
++pub fn menu_area() -> [i32; 4] {
++    let (w, h) = zakuro_gpu::layout_size();
++    let width = (w as f32 * 0.72).round() as i32;
++    let height = (h as f32 * 0.54).round() as i32;
++    [(w as i32 - width) / 2, (h as i32 - height) / 2, width, height]
++}
++
++#[derive(Default)]
++pub struct Controls {
++    previous: PadState,
++    held_item: bool,
++    tap_until: Option<Instant>,
++    lift_until: Option<Instant>,
++    turn: Option<(u16, u16)>,
++    closed: bool,
++    focus: Option<Point>,
++    tap: Option<(Point, Instant)>,
++    consumed: PadState,
++    map_until: Option<Instant>,
++}
++
++impl Controls {
++    fn navigate(&mut self, panel: &Panel, input: &mut InputState, mode: Mode, pressed: PadState, now: Instant) {
++        let nav = panel.navigation.lock().unwrap();
++        let has = |button| pressed.contains(button);
++        let mut touch = None;
++        let select = PadState::A | PadState::LEFT | PadState::RIGHT;
++        if mode == Mode::Map && panel.show_map.load(Ordering::Relaxed) {
++            self.consumed |= input.buttons & (select | PadState::L | PadState::R | PadState::UP | PadState::DOWN);
++            if has(PadState::L) || has(PadState::R) {
++                if let Some((x, y)) = nav.tab {
++                    let target = (x as i32 / 40 + if has(PadState::R) { 1 } else { -1 }) * 40 + 20;
++                    if (0..320).contains(&target) { touch = Some((target as u16, y)); }
++                }
++                self.focus = None;
++            } else if has(PadState::DOWN) && nav.character.is_some() {
++                self.focus = nav.character;
++            } else if self.focus.is_none() || self.focus != nav.character || pressed.intersects(PadState::LEFT | PadState::RIGHT | PadState::UP) {
++                let from = self.focus.or(nav.player).unwrap_or_default().0;
++                let marks = &nav.columns;
++                self.focus = marks.iter().enumerate().min_by_key(|(_, p)| p.0.abs_diff(from)).map(|(at, _)| {
++                    let by = has(PadState::RIGHT) as isize - has(PadState::LEFT) as isize;
++                    marks[at.saturating_add_signed(by).min(marks.len() - 1)]
++                });
++            }
++        } else if mode == Mode::Menu && nav.copy.is_some() && nav.erase.is_some() {
++            if has(PadState::LEFT) { self.focus = nav.copy; }
++            if has(PadState::RIGHT) { self.focus = nav.erase; }
++            if self.focus != nav.copy && self.focus != nav.erase { self.focus = None; }
++        } else if mode == Mode::Menu && nav.notebook.is_some() {
++            if has(PadState::LEFT) { self.focus = nav.notebook; }
++            if self.focus != nav.notebook || pressed.intersects(PadState::RIGHT | PadState::B | PadState::UP | PadState::DOWN) {
++                if self.focus.is_some() { self.consumed |= pressed & (PadState::B | PadState::RIGHT); }
++                self.focus = None;
++            }
++        } else {
++            self.focus = None;
++        }
++        if self.focus.is_some() {
++            self.consumed |= input.buttons & select;
++            if has(PadState::A) { touch = self.focus; }
++        }
++        input.buttons.remove(self.consumed);
++        if let Some(point) = touch { self.tap = Some((point, now + Duration::from_millis(120))); }
++        if let Some((point, until)) = self.tap {
++            if now < until { input.touch = Some(point); } else { self.tap = None; }
++        }
++        *panel.focus.lock().unwrap() = self.focus;
++    }
++
++    pub fn update(&mut self, panel: &Panel, input: &mut InputState, now: Instant) {
++        let mode = *panel.mode.lock().unwrap();
++        let raw = input.buttons;
++        let pressed = raw - self.previous;
++        self.previous = raw;
++        self.consumed &= raw;
++        input.buttons.remove(self.consumed);
++        self.closed &= raw.contains(PadState::B);
++        if self.closed { input.buttons.remove(PadState::B); }
++        if mode == Mode::Map {
++            self.map_until = Some(now + Duration::from_millis(250));
++            input.buttons.remove(PadState::SELECT);
++            if pressed.contains(PadState::SELECT) {
++                panel.show_map.fetch_xor(true, Ordering::Relaxed);
++            }
++            if panel.show_map.load(Ordering::Relaxed) && pressed.contains(PadState::B) {
++                panel.show_map.store(false, Ordering::Relaxed);
++                self.closed = true;
++                input.buttons.remove(PadState::B);
++            }
++        } else if mode == Mode::Menu || self.map_until.is_none_or(|until| now >= until) {
++            panel.show_map.store(false, Ordering::Relaxed);
++        }
++        if mode != Mode::Course {
++            self.navigate(panel, input, mode, pressed, now);
++            self.held_item = false;
++            self.tap_until = None;
++            self.lift_until = None;
++            self.turn = None;
++            return;
++        }
++        self.tap = None;
++        self.focus = None;
++        input.buttons.remove(PadState::LEFT | PadState::RIGHT | PadState::SELECT);
++        let turn = if raw.contains(PadState::RIGHT) {
++            Some((290, 165))
++        } else if raw.contains(PadState::LEFT) {
++            Some((240, 205))
++        } else { None };
++        let item = pressed.contains(PadState::SELECT);
++        if self.turn.is_some() && (item || (turn.is_some() && turn != self.turn)) {
++            self.lift_until = Some(now + Duration::from_millis(50));
++        }
++        if item {
++            self.tap_until = Some(now + Duration::from_millis(120));
++            log::info!("3D Land stock touch");
++        }
++        self.held_item = item || (self.held_item && raw.contains(PadState::SELECT));
++        if turn != self.turn && turn.is_some() {
++            log::info!("3D Land camera touch {turn:?}");
++        }
++        self.turn = turn;
++        if self.lift_until.is_some_and(|until| now < until) { return; }
++        if self.held_item || self.tap_until.is_some_and(|until| now < until) {
++            input.touch = Some((160, 128));
++        } else if turn.is_some() {
++            input.touch = turn;
++        }
++    }
++}
++
++pub fn menu_visible(panel: &Panel) -> bool {
++    let mode = *panel.mode.lock().unwrap();
++    mode == Mode::Menu || (mode == Mode::Map && panel.show_map.load(Ordering::Relaxed))
++}
++
++#[cfg(test)]
++mod input_tests {
++    use super::*;
++
++    #[test]
++    fn map_selects_nearest_then_right_and_lifts_after_tap() {
++        let panel = Panel::default();
++        *panel.mode.lock().unwrap() = Mode::Map;
++        {
++            let mut nav = panel.navigation.lock().unwrap();
++            nav.player = Some((72, 95));
++            nav.columns = vec![(30, 110), (70, 110), (115, 110)];
++        }
++        let mut controls = Controls::default();
++        let now = Instant::now();
++        let mut sample = |ms, buttons| {
++            let mut input = InputState { buttons, ..Default::default() };
++            controls.update(&panel, &mut input, now + Duration::from_millis(ms));
++            assert!(input.buttons.is_empty());
++            input.touch
++        };
++        assert_eq!(sample(0, PadState::SELECT), None);
++        assert_eq!(*panel.focus.lock().unwrap(), Some((70, 110)));
++        assert_eq!(sample(50, PadState::RIGHT), None);
++        assert_eq!(sample(100, PadState::A), Some((115, 110)));
++        assert_eq!(sample(150, PadState::empty()), Some((115, 110)));
++        assert_eq!(sample(225, PadState::empty()), None);
++        assert_eq!(sample(300, PadState::B), None);
++        assert_eq!(sample(320, PadState::B), None);
++        assert!(!menu_visible(&panel));
++    }
++
++    #[test]
++    fn select_lifts_from_turn_and_does_not_carry_in_from_map() {
++        let panel = Panel::default();
++        let mut controls = Controls::default();
++        let start = Instant::now();
++        let mut sample = |ms, mode, buttons| {
++            *panel.mode.lock().unwrap() = mode;
++            let mut input = InputState { buttons, ..Default::default() };
++            controls.update(&panel, &mut input, start + Duration::from_millis(ms));
++            (input.buttons, input.touch)
++        };
++        let (empty, item, left) = (PadState::empty(), PadState::SELECT, PadState::LEFT);
++        assert_eq!(sample(0, Mode::Map, item), (empty, None));
++        assert!(menu_visible(&panel));
++        assert_eq!(sample(100, Mode::Course, item), (empty, None));
++        assert_eq!(sample(200, Mode::Course, left), (empty, Some((240, 205))));
++        assert_eq!(sample(220, Mode::Course, left | item), (empty, None));
++        assert_eq!(sample(280, Mode::Course, empty), (empty, Some((160, 128))));
++        assert_eq!(sample(345, Mode::Course, empty), (empty, None));
++        assert_eq!(sample(365, Mode::Menu, left), (left, None));
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn horizontal_view_is_unchanged_during_a_zoom() {
++        for degrees in [5.0_f32, 30.0, 45.0, 90.0, 139.0] {
++            let angle = degrees.to_radians();
++            let taller = super::square(angle);
++            assert!(taller > angle);
++            assert!(((taller * 0.5).tan() - (angle * 0.5).tan() * (5.0 / 3.0)).abs() < 0.00001);
++        }
++    }
++}
+diff --git a/frontend/src/layout.rs b/frontend/src/layout.rs
+index acf52f0..591c85a 100644
+--- a/frontend/src/layout.rs
++++ b/frontend/src/layout.rs
+@@ -20,6 +20,13 @@ fn stretch(settings: &crate::settings::Settings) -> Stretch {
+ /// there the whole of its own size, which the second window fills.
+ pub fn shown(settings: &crate::settings::Settings) -> [Option<[i32; 4]>; 2] {
+     let size = zakuro_gpu::layout_size();
++    if settings.square_view {
++        zakuro_gpu::set_top_crop(0.0);
++        if settings.peek_bottom {
++            return areas(Layout::TopOnly, true, Aspect::Original, size);
++        }
++        return [Some([0, 0, size.0 as i32, size.1 as i32]), None];
++    }
+     // the second window's screens keep the 3DS's shapes
+     zakuro_gpu::set_top_crop(if zakuro_gpu::second_window() && !zakuro_gpu::stacked() { 0.0 } else { settings.aspect.crop() });
+     if zakuro_gpu::stacked() {
+@@ -159,6 +166,22 @@ fn stretched(shown: [Option<[i32; 4]>; 2], (width, height): (i32, i32)) -> [Opti
+ mod tests {
+     use super::*;
+
++    #[test]
++    fn square_view_always_restarts_on_top_and_preserves_the_users_layout() {
++        let mut settings = crate::settings::Settings {
++            square_view: true, swapped: true, layout: Layout::BigTop, ..Default::default()
++        };
++        let (w, h) = zakuro_gpu::layout_size();
++        assert_eq!(shown(&settings), [Some([0, 0, w as i32, h as i32]), None]);
++        settings.peek_bottom = true;
++        assert_eq!(shown(&settings), areas(Layout::TopOnly, true, Aspect::Original, (w, h)));
++        let saved = toml::to_string(&settings).unwrap();
++        let restored: crate::settings::Settings = toml::from_str(&saved).unwrap();
++        assert!(!restored.square_view && !restored.peek_bottom);
++        assert!(restored.swapped);
++        assert_eq!(restored.layout, Layout::BigTop);
++    }
++
+     /// the R36S's 640x480 keeps the places the layouts always had.
+     #[test]
+     fn r36s_places_stay() {
+@@ -235,4 +258,4 @@ mod tests {
+         assert_eq!(with(&mut settings, Aspect::Stretch), [Some([0, 0, 640, 480]), Some([0, 480, 640, 480])]);
+         assert_eq!(Aspect::Crop.crop(), 0.1);
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
+index eb34411..d9b989c 100644
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -22,6 +22,7 @@ mod hint;
+ pub mod input;
+ mod keyboard;
+ mod layout;
++mod land;
+ mod menu;
+ mod probe;
+ mod profile;
+@@ -195,6 +196,13 @@ pub fn run(mut args: Vec<String>) {
+     }
+
+     let title_id = system.title.as_ref().map_or(0, |title| title.program_id());
++    let land_panel = (advanced.gpu_drawing && land::start(&mut system, title_id, &game, &profile))
++        .then(|| system.gpu.land_panel()).flatten();
++    settings.square_view = land_panel.is_some();
++    if settings.square_view {
++        settings.frame_cap = game.frame_cap.unwrap_or(60);
++    }
++    let mut land_controls = land::Controls::default();
+     let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
+     log::info!("Pocket Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
+     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
+@@ -513,7 +521,11 @@ pub fn run(mut args: Vec<String>) {
+         // L2 let go soon and without tilting swaps the screens
+         let l2_tapped = !c_stick && held.contains(&L2) && !keys.contains(&L2) && !tilt_from.1 && tilt_from.0.elapsed() < Duration::from_millis(300);
+         if hotkey && l1 || l2_tapped {
+-            settings.swapped = !settings.swapped;
++            if settings.square_view {
++                settings.peek_bottom = !settings.peek_bottom;
++            } else {
++                settings.swapped = !settings.swapped;
++            }
+         }
+         if hotkey && r1 {
+             settings.layout = if settings.layout == Layout::TopOnly { Layout::BigTop } else { Layout::TopOnly };
+@@ -580,8 +592,9 @@ pub fn run(mut args: Vec<String>) {
+             cursor = ((across * 320.0).clamp(0.0, 319.0), (down * 240.0).clamp(0.0, 239.0));
+             touching = true;
+         }
++        let land_menu = !settings.peek_bottom && land_panel.as_deref().is_some_and(land::menu_visible);
+         if let Some((x, y)) = screen_touch.filter(|_| !bottom_alone) {
+-            if let Some([left, top, width, height]) = layout::shown(&settings)[1] {
++            if let Some([left, top, width, height]) = land_menu.then(land::menu_area).or_else(|| layout::shown(&settings)[1]) {
+                 let (across, down) = ((x - left as f32) / width as f32, (y - top as f32) / height as f32);
+                 if (0.0..1.0).contains(&across) && (0.0..1.0).contains(&down) {
+                     cursor = (across * 320.0, down * 240.0);
+@@ -589,13 +602,17 @@ pub fn run(mut args: Vec<String>) {
+                 }
+             }
+         }
+-        if probe.is_some() && script.is_empty() {
+-            system.set_input(InputState { buttons: probe::Probe::buttons(frame_number), ..Default::default() });
++        let mut sample = if probe.is_some() && script.is_empty() {
++            InputState { buttons: probe::Probe::buttons(frame_number), ..Default::default() }
+         } else if script.is_empty() {
+-            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion: motion.filter(|_| tilt == (0.0, 0.0)) });
++            InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion: motion.filter(|_| tilt == (0.0, 0.0)) }
+         } else {
+-            system.set_input(scripted_input(&script, frame_number));
++            scripted_input(&script, frame_number)
++        };
++        if let Some(panel) = land_panel.as_deref().filter(|_| !settings.peek_bottom) {
++            land_controls.update(panel, &mut sample, Instant::now());
+         }
++        system.set_input(sample);
+         if let Some((from, frames)) = host_profile {
+             if frame_number == from {
+                 profiler::start();
+@@ -701,7 +718,9 @@ pub fn run(mut args: Vec<String>) {
+                 Cursor::Hidden => false,
+                 Cursor::Auto => !two_screens || cursor_moved.is_some_and(|moved| moved.elapsed() < Duration::from_secs(2)),
+             };
+-            let pointer = areas[1].filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
++            let active = touching || cursor_moved.is_some_and(|moved| moved.elapsed() < Duration::from_secs(2));
++            let touch_area = areas[1].or_else(|| (land_menu && active).then(land::menu_area));
++            let pointer = touch_area.filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
+             system.present_panel(areas, pointer, overlays(&overlay, &controls_overlay), settings.smooth, interpolating);
+         }
+
+diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
+index 655e069..8a6b8ce 100644
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -708,8 +708,8 @@ impl Status {
+                 Some(milli) => format!("{fps} fps · {}°C", milli / 1000),
+                 None => format!("{fps} fps"),
+             }),
+-            battery: settings.show_clock.then(battery).flatten(),
+-            clock: settings.show_clock.then(clock),
++            battery: (settings.show_clock && !settings.square_view).then(battery).flatten(),
++            clock: (settings.show_clock && !settings.square_view).then(clock),
+             note,
+             building: building.filter(|_| settings.show_building),
+             saving: saving && settings.show_saving,
+diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
+index f1701ac..044e639 100644
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -159,6 +159,13 @@ pub enum Rotation {
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ #[serde(default)]
+ pub struct Settings {
++    /// Active only for a verified title and camera override on this run.
++    #[serde(skip)]
++    pub square_view: bool,
++    /// Temporary inspection of the touch screen, independent of the
++    /// user's persisted two-screen layout and swap preference.
++    #[serde(skip)]
++    pub peek_bottom: bool,
+     pub layout: Layout,
+     /// the bottom screen in the top one's place.
+     pub swapped: bool,
+@@ -208,6 +215,8 @@ pub struct Settings {
+ impl Default for Settings {
+     fn default() -> Self {
+         Settings {
++            square_view: false,
++            peek_bottom: false,
+             layout: Layout::BigTop,
+             swapped: false,
+             smooth: true,
+diff --git a/recompiler/abi/src/lib.rs b/recompiler/abi/src/lib.rs
+index fbdf6ba..39fb160 100644
+--- a/recompiler/abi/src/lib.rs
++++ b/recompiler/abi/src/lib.rs
+@@ -180,6 +180,21 @@ pub struct Library {
+ unsafe impl Send for Library {}
+
+ impl Library {
++    /// Optional override entry point, set once before guest execution. This
++    /// lets a freestanding title use the host's math library for projection.
++    #[cfg(feature = "load")]
++    pub fn set_projection(&mut self, project: extern "C" fn(f32) -> f32) -> bool {
++        let Some(library) = &self._library else { return false };
++        type SetProjection = unsafe extern "C" fn(extern "C" fn(f32) -> f32);
++        // SAFETY: the optional export in the override takes one permanent
++        // function pointer. The library is exclusively held at startup.
++        unsafe {
++            let Ok(set) = library.get::<SetProjection>(b"recomp_set_projection") else { return false };
++            set(project);
++        }
++        true
++    }
++
+     /// a library 3dsrecomp build made.
+     #[cfg(feature = "load")]
+     pub fn open(path: &Path) -> Result<Library, String> {
+diff --git a/titles/0004000000054000/overrides/camera.c b/titles/0004000000054000/overrides/camera.c
+new file mode 100644
+index 0000000..fedfb1f
+--- /dev/null
++++ b/titles/0004000000054000/overrides/camera.c
+@@ -0,0 +1,69 @@
++#include "overrides.h"
++
++/* USA 0004000000054000. The frontend checks the call sites before opting
++   in and supplies the angle conversion (title libraries have no libm).
++   Addresses and camera behaviour from gminustwo's 3DNewLand. */
++typedef float (*Projection)(float);
++static Projection project;
++static uint64_t angles[4];
++static unsigned next_angle;
++
++RECOMP_EXPORT void recomp_set_projection(Projection convert) {
++    project = convert;
++    for (unsigned i = 0; i < 4; ++i)
++        angles[i] = 0;
++    next_angle = 0;
++}
++
++/* Publish both angles together. Other guest threads can read a camera
++   while the main camera is blending. The reader returns degrees. */
++static void remember(float before, float after) {
++    const float degrees = 57.29577951308232f;
++    union { float f; uint32_t bits; } a = {before * degrees}, b = {after * degrees};
++    uint64_t pair = ((uint64_t)b.bits << 32) | a.bits;
++    for (unsigned i = 0; i < 4; ++i)
++        if (__atomic_load_n(&angles[i], __ATOMIC_RELAXED) == pair)
++            return;
++    unsigned slot = __atomic_fetch_add(&next_angle, 1, __ATOMIC_RELAXED) % 4;
++    __atomic_store_n(&angles[slot], pair, __ATOMIC_RELAXED);
++}
++
++RECOMP_OVERRIDE(0x00265BC0) {
++    if (project && ctx->r[14] == 0x27463C) {
++        float aspect = vfp_s(ctx, 3), angle = vfp_s(ctx, 2);
++        if (__builtin_fabsf(aspect - 5.0f / 3.0f) < 0.001f && angle > 0.01f && angle < 2.5f) {
++            float tall = project(angle);
++            if (tall < 3.0f) {
++                remember(angle, tall);
++                vfp_set_s(ctx, 2, tall);
++                vfp_set_s(ctx, 3, 1.0f);
++            }
++        }
++    }
++    CALL(RECOMP_ORIGINAL(0x00265BC0));
++}
++
++/* Only the callers which seed another camera or size the binocular view
++   need the unmodified angle. Culling and effects use the tall angle. */
++RECOMP_OVERRIDE(0x002684B0) {
++    uint32_t caller = ctx->r[14];
++    CALL(RECOMP_ORIGINAL(0x002684B0));
++    if (!project || (caller != 0x158CB8 && caller != 0x324338 && caller != 0x2CDD84))
++        return;
++    float angle = vfp_s(ctx, 0);
++    for (unsigned i = 0; i < 4; ++i) {
++        uint64_t pair = __atomic_load_n(&angles[i], __ATOMIC_RELAXED);
++        union { uint32_t bits; float f; } tall = {(uint32_t)(pair >> 32)};
++        if (pair && __builtin_fabsf(tall.f - angle) < 0.001f) {
++            ctx->vfp[0] = (uint32_t)pair;
++            break;
++        }
++    }
++}
++
++/* Map objects such as crates can be further away on a high lift. */
++RECOMP_OVERRIDE(0x0024DDF8) {
++    if (project && ctx->r[14] == 0x1C5998 && vfp_s(ctx, 3) < 3000.0f)
++        vfp_set_s(ctx, 3, 3000.0f);
++    CALL(RECOMP_ORIGINAL(0x0024DDF8));
++}
+diff --git a/titles/0004000000054000/profile.toml b/titles/0004000000054000/profile.toml
+index a5ab3e3..8146a91 100644
+--- a/titles/0004000000054000/profile.toml
++++ b/titles/0004000000054000/profile.toml
+@@ -1 +1,6 @@
+ name = "Super Mario 3D Land"
++
++[[option]]
++name = "Square view"
++default = true
++help = "Restart to apply. Select uses the item. Left and right turn the camera."
+diff --git a/titles/0004000000054000/settings.toml b/titles/0004000000054000/settings.toml
+new file mode 100644
+index 0000000..a107801
+--- /dev/null
++++ b/titles/0004000000054000/settings.toml
+@@ -0,0 +1,8 @@
++language = 1
++region = 1
++layout = "BigTop"
++swapped = false
++frame_cap = 60
++
++[options]
++"Square view" = true

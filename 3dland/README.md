@@ -4,6 +4,10 @@ A native version for the RG CubeXX, RG35XX H, RG40XX H and other Allwinner H700 
 
 Speed on an RG CubeXX without overclocking: 59-60 fps.
 
+## Optional square view
+
+A separate [source patch for Pocket Native 0.6.6](square/) fills the CubeXX display with a square camera, repositions the HUD and adds controls for the touch panel. The build steps below still use the standard two-screen layout.
+
 ## What you need
 
 - Your own cartridge dump, **USA, revision 1 (title ID 0004000000054000)**, decrypted, as `.cci` or `.3ds`.

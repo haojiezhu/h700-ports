@@ -6,6 +6,18 @@ PC measurements and fixed tests are labelled as such. Nothing here is in a relea
 
 ## 2026-12-21
 
+### What you can play
+
+The [v0.1.0 packages](https://github.com/kirklandsig/h700-ports/releases/tag/v0.1.0) cover Brawl and New Super Mario Bros. Wii. The [Mario Kart 7](mk7/), [Super Mario 3D Land](3dland/) and [Super Mario Galaxy](galaxy/) guides cover the other playable ports. All require your own game files. The newer Galaxy and Brawl changes below are in the source tree. The existing release packages are unchanged.
+
+### Testing the square screen
+
+The [3D Land patch and controls](3dland/square/) are available for developers using Pocket Native 0.6.6. On the CubeXX the camera shows more of the course vertically. Select brings up the touch panel on the map and uses the stored item during a course. The standard installer still builds the two-screen version.
+
+The patch passed 280 tests across the core, graphics and frontend crates with three ignored. A clean ARM64 build reached World 1-1 through the usual menus. In the final 40 seconds it reported 100% game speed and drew 1,194 top-screen pictures, about 30 per second. The frontend itself updates about 60 times per second.
+
+### Measurements on the RG CubeXX
+
 **Super Mario Galaxy** now shares drawing and animation work with a helper thread. On the RG CubeXX
 at stock speed, the new build of [Producdevity's port](https://github.com/Producdevity/galaxy-linux-arm-port)
 gave the following results. Each figure is the average number of pictures shown per second in a sampled
