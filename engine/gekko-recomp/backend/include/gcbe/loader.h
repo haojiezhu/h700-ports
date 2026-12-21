@@ -15,7 +15,7 @@ extern "C" {
 typedef struct gcbe_program gcbe_program;
 
 /* Guest thread only. Translated function entries with GCBE_FLAG_COUNT_CALLS. */
-extern uint64_t gcbe_calls;
+#define gcbe_calls gc_hot.calls
 
 /* Loads and links a translated image. Runtime symbols are bound from the gcrt runtime;
    hle_ and wrap_ replacements are looked up in the executable (link it with exported

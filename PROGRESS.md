@@ -33,10 +33,17 @@ sections, the square build drew 1,047 top-screen pictures and the installed buil
 100% game speed. Both also reported the same 8 MiB buffer mapping warning and switched to regular GL
 writes. The square view is still a test build. The installer here uses the original two-screen kit.
 
-**Super Smash Bros. Brawl: a change to the code translator.** gekko-recomp converts the game's PowerPC code into ARM
-code on the handheld. In a fixed test with the game clock controlled, a new version of that conversion used 10.57%
-fewer processor cycles and gave identical output. A first comparison in real time on the handheld did not show a clear
-difference yet: the game thread is busy all the time in both versions, and the picture rate varies too much from run
-to run. We are measuring it differently before it goes in.
+**Super Smash Bros. Brawl** now uses an updated version of Producdevity's gekko-recomp
+translator. The game thread used **5.8% fewer CPU cycles** for a comparable mix of simulation and
+drawing work across two four-fighter matches on the CubeXX. The matches ran in real time with
+screen rendering disabled. We still need to measure the effect on visible frame rates.
+
+We switched between translator versions during each match. The two matches gave reductions of
+6.2% and 5.7% across 73 complete rounds of 64 pictures. We checked the roster before counting
+a match and excluded runs with only three fighters. In a separate fixed-clock comparison, all
+4,555 steps, 3,500 pictures and 6,190 actor records matched the original run.
+
+The translator cache version changes from 1060 to 1065. Games using that cache need to translate
+their code again on the first launch with the new build.
 
 **Halo 3** has its own repository: see the [Halo 3 devlog](https://github.com/kirklandsig/halo-3-anbernic-h700/blob/main/docs/DEVLOG.md).

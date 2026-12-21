@@ -206,8 +206,6 @@ void gc_io_write32(uint32_t ea, uint32_t v) {
     d->write32(o, v);
 }
 
-gc_gather gc_gp = {};
-
 void gc_gather_burst(void) {
     const std::uint32_t count = gc_gp.fill / 32, carry = gc_gp.fill % 32;
     if (!count) return;

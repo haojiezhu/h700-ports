@@ -44,8 +44,27 @@ extern const unsigned long long gc_dol_hash;
 extern uint8_t* gc_mem;
 /* Nonzero when an interrupt, timer or device event may need attention. */
 extern volatile uint32_t gc_attn;
-extern uint32_t gc_msr;
 extern uint32_t gc_sr[16];
+
+/* Shared across guest contexts. In the zero-based A64 mapping x28 holds
+   &gc_hot instead of a memory base. Put the gather bytes at offset zero
+   and the frequently used scalar fields together after them. */
+#define GC_GATHER_BATCH 256u
+typedef struct gc_gather {
+    uint8_t bytes[GC_GATHER_BATCH + 8];   /* a store may run up to 8 bytes past the batch */
+    uint32_t fill;                        /* below GC_GATHER_BATCH between stores */
+} gc_gather;
+typedef struct gc_hot_state {
+    gc_gather gp;
+    uint32_t msr;
+    uint64_t steps, step_deadline, calls;
+} gc_hot_state;
+extern gc_hot_state gc_hot;
+/* Same lvalues for generated C, native code and the A64 backend. */
+#define gc_gp gc_hot.gp
+#define gc_msr gc_hot.msr
+#define gc_steps gc_hot.steps
+#define gc_step_deadline gc_hot.step_deadline
 
 void gc_safepoint(gc_ctx*);
 void gc_spin(gc_ctx*);
@@ -110,7 +129,6 @@ void gc_io_write64(uint32_t, uint64_t);
 
 /* Loop back-edges. With GC_VIRTUAL_TIME (deterministic debugging), every back-edge is a
    step of guest time and the runtime stops at the step its next event is due. */
-extern uint64_t gc_steps, gc_step_deadline;
 #ifdef GC_VIRTUAL_TIME
 #define GC_BACKEDGE(r1) do { if (GC_UNLIKELY(gc_attn | (++gc_steps >= gc_step_deadline))) { c->r[1] = (r1); gc_safepoint(c); } } while (0)
 #else
@@ -141,12 +159,6 @@ static inline int gc_is_io(uint32_t ea) { return (ea & 0x08000000u) != 0; }
 /* The write-gather pipe: stores to 0xCC008000 append big-endian bytes here, and the
    runtime takes the complete 32-byte bursts once GC_GATHER_BATCH bytes are gathered
    (gc_gather_burst), and before any other hardware access (gc_gather_sync). */
-#define GC_GATHER_BATCH 256u
-typedef struct gc_gather {
-    uint8_t bytes[GC_GATHER_BATCH + 8];   /* a store may run up to 8 bytes past the batch */
-    uint32_t fill;                        /* below GC_GATHER_BATCH between stores */
-} gc_gather;
-extern gc_gather gc_gp;
 void gc_gather_burst(void);
 /* Appends size bytes of v, most significant first; false when the store is not a whole
    gather-pipe write (0xCC008000). Bytes past a completed burst open the next one. */

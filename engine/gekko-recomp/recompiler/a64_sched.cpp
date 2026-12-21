@@ -121,6 +121,11 @@ Info decode(std::uint32_t w, bool zero_mem) {
         d.rf = true;
         d.wx = gx(rd);
         d.wf = (w >> 29) & 1;
+    } else if ((w & 0x7FE00C10u) == 0x7A400800u) {     // conditional compare (immediate)
+        fg(5);
+        alu(3);
+        d.rx = gx(rn);
+        d.rf = d.wf = true;
     } else if ((w & 0x1F000000u) == 0x0A000000u) {     // logical (shifted register)
         fg(0); fg(5); fg(16);
         alu(3);
@@ -329,6 +334,11 @@ Info decode(std::uint32_t w, bool zero_mem) {
     } else if ((w & 0x9F3E0C00u) == 0x0E200800u) {     // AdvSIMD two-register miscellaneous
         fsimd(0); fsimd(5);
         d.rv = vx(rn) | (((w >> 30) & 1) ? vx(rd) : 0u);
+        d.wv = vx(rd);
+        fp(U_FPALU, 6);
+    } else if ((w & 0xFFE0FC00u) == 0x4EC03800u) {     // ZIP1 (2D)
+        fsimd(0); fsimd(5); fsimd(16);
+        d.rv = vx(rn) | vx(rm);
         d.wv = vx(rd);
         fp(U_FPALU, 6);
     } else if ((w & 0xFFE08400u) == 0x6E000400u) {     // INS (element)
@@ -606,7 +616,11 @@ Mask writes(const Info& c) { return (c.wx & 0x7FFFFFFFull) | (Mask(c.wv) << 32);
 // target is known (after then includes the target's live registers).
 Mask live_before(std::uint32_t w, const Info& c, Mask after, bool has_target) {
     if (c.barrier) return kAll;
-    if (is_call(w)) return (after & ~kCallClobbers & ~writes(c)) | kCallUses | reads(c);
+    if (is_call(w)) {
+        // The r1 dispatcher takes the target in w17, an implicit input to BLR.
+        const Mask implicit = (w & 0xFE000000u) == 0xD6000000u ? gx(17) : 0;
+        return (after & ~kCallClobbers & ~writes(c)) | kCallUses | implicit | reads(c);
+    }
     if ((w & 0xFE000000u) == 0xD6000000u) {
         if (((w >> 21) & 15) == 2) return kExitUses | reads(c);   // ret
         return kAll;                                               // br: tail jumps and tables
@@ -747,23 +761,55 @@ Flow::Flow(const std::vector<std::uint32_t>& code, const std::vector<Info>& info
     }
 }
 
+// Retarget a single-use scalar result to the register that would receive
+// the copy. MOV W and FMOV D clear the upper bits, so exclude wider results
+// (including ADR and SIMD vectors) even if their low parts would match.
+bool fold_copy(std::vector<std::uint32_t>& code, std::vector<Info>& info, std::size_t start,
+               std::size_t k, Mask live, bool zero_mem) {
+    const auto w = code[k];
+    const bool fp = (w & 0xFFFFFC00u) == 0x1E604000u;   // FMOV Dd, Dn
+    if (!fp && (w & 0xFFE0FFE0u) != 0x2A0003E0u) return false;   // MOV Wd, Wm
+    const unsigned dst = w & 31, src = (w >> (fp ? 5 : 16)) & 31;
+    if (!fp && (src >= 27 || dst >= 27)) return false;
+    const Mask from = reads(info[k]), to = writes(info[k]);
+    if (!(live & to)) return true;    // the copy itself is dead
+    if ((live & from) || from == to) return false;
+    for (std::size_t j = k; j-- > start && k - j <= 12;) {
+        const Info& p = info[j];
+        if (!((reads(p) | writes(p)) & (from | to))) continue;
+        if (p.barrier || p.term || writes(p) != from || (reads(p) & from) || (code[j] & 31) != src) break;
+        const bool scalar = fp ? (code[j] & 0xFE000000u) == 0x1E000000u
+                               : p.int_result && !(code[j] >> 31) && (code[j] & 0x9F000000u) != 0x10000000u;
+        if (!scalar && !(p.mem == 1 && p.size == (fp ? 8 : 4) && p.slots == 1)) break;
+        code[j] = (code[j] & ~31u) | dst;
+        info[j] = decode(code[j], zero_mem);
+        return true;
+    }
+    return false;
+}
+
 } // namespace
 
-std::vector<std::uint32_t> share_bases(std::vector<std::uint32_t>& code, const std::vector<bool>& leader,
+std::vector<std::uint32_t> compact_a53(std::vector<std::uint32_t>& code, const std::vector<bool>& leader,
                                        const std::vector<int>& target, bool zero_mem) {
     const std::size_t end = code.size();
     std::vector<Info> info(end);
     for (std::size_t k = 0; k < end; ++k) info[k] = decode(code[k], zero_mem);
     const Flow flow(code, info, end, leader, target);
     std::vector<Mask> after(end);
+    std::vector<bool> gone(end, false);
     for (std::size_t b = 0; b + 1 < flow.start.size(); ++b) {
         Mask live = flow.live_out[b];
         for (std::size_t k = flow.start[b + 1]; k-- > flow.start[b];) {
             after[k] = live;
+            if (fold_copy(code, info, flow.start[b], k, live, zero_mem)) {
+                gone[k] = true;
+                info[k] = {};
+                continue;
+            }
             live = live_before(code[k], info[k], live, target[k] >= 0);
         }
     }
-    std::vector<bool> gone(end, false);
     // Base-register mode: ADD Xt, X28, Wr, UXTW, with an optional ADD/SUB Xt, Xt, #far, LSL #12 right after it.
     // Zero-based mode: ADD/SUB X16, Xbase, #far, LSL #12 (for far or negative D-form displacements).
     auto base_add = [&](std::size_t k) {

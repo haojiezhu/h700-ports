@@ -21,11 +21,12 @@ std::vector<std::uint32_t> schedule_a53(std::vector<std::uint32_t>& code, std::s
                                         const std::vector<int>& target, const std::vector<std::uint8_t>& refs,
                                         bool zero_mem = false);
 
-// Computes a repeated guest base address once over straight-line code when a register is free
+// Folds local copies into their producers before scheduling. Also computes a repeated
+// guest base address once over straight-line code when a register is free
 // to hold it (ADD Xt, X28, Wr, UXTW plus optional far offset in base-register mode; ADD/SUB
 // X16, Xbase, #far, LSL #12 in zero-based mode), and removes the repeats from code. Returns
 // the new position of each instruction, and of the end.
-std::vector<std::uint32_t> share_bases(std::vector<std::uint32_t>& code, const std::vector<bool>& leader,
+std::vector<std::uint32_t> compact_a53(std::vector<std::uint32_t>& code, const std::vector<bool>& leader,
                                        const std::vector<int>& target, bool zero_mem = false);
 
 } // namespace a64

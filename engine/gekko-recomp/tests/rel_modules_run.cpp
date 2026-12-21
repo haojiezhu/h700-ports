@@ -18,6 +18,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <set>
 #include <string>
 #include <sys/wait.h>
@@ -229,6 +230,113 @@ void unlink_code(gc_ctx& c) {
     hle_OSNotifyUnlink(&c);
 }
 
+void run_pair_copies(const std::string& dir) {
+    constexpr std::uint32_t data = 0x80190000, dest = data + 32;
+    auto r = test_image(dir + "/pair-copies.gcbe", 0x80042000, {
+        0xE0630000, 0xF0640000,   // psq_l f3,0(r3) / psq_st f3,0(r4)
+        0xE0230008, 0xF0240008,   // f1 is also a return value
+        0xF0640010,               // store the earlier f3 again
+        0xE0A30000, 0xF0A40018,   // neither half of f5 is used again
+        0x4E800020,
+    });
+    auto* p = translate_test(r);
+    if (!p) return;
+    gc_ctx c{};
+    c.mem = gc_mem;
+    c.r[3] = data;
+    c.r[4] = dest;
+    put_guest32(data, 0x80000000);        // negative zero
+    put_guest32(data + 4, 0x7F800000);    // positive infinity
+    put_guest32(data + 8, 0x3FA00000);
+    put_guest32(data + 12, 0xC0200000);
+    gcbe_functions(p)[0].func(&c);
+    for (unsigned off : {0u, 16u, 24u})
+        check(get_guest32(dest + off) == 0x80000000 && get_guest32(dest + off + 4) == 0x7F800000, "paired copy");
+    check(c.f[1] == 1.25 && c.ps1[1] == -2.5 && get_guest32(dest + 8) == 0x3FA00000 &&
+          get_guest32(dest + 12) == 0xC0200000, "both paired lanes survive the store");
+}
+
+void run_shared_state(const std::string& dir, bool timed) {
+    constexpr std::uint32_t entry = 0x80043000;
+    auto r = test_image(dir + (timed ? "/shared-state.gcbe" : "/shared-state-rt.gcbe"), entry, {
+        0x7CA000A6, 0x7C600124, 0x7C8000A6,   // mfmsr r5 / mtmsr r3 / mfmsr r4
+        0x3CC0CC01, 0x90A68000,               // stw r5 to 0xcc008000
+        0x38600003, 0x7C6903A6,               // li r3,3 / mtctr r3
+        0x38630001, 0x4200FFFC, 0x4E800020,   // addi r3,r3,1 / bdnz / blr
+    });
+    r.options.count_calls = r.options.virtual_time = timed;
+    auto* p = translate_test(r);
+    if (!p) return;
+    gcrt::cpu_init({gcbe_functions(p), gcbe_function_count(p), gcbe_dol_hash(p)});
+    gc_ctx c{};
+    c.mem = gc_mem;
+    c.r[1] = 0x801A0000;
+    c.r[3] = 0x2032;
+    const auto saved = gc_hot;
+    gc_msr = 0xA032;
+    gc_gp.fill = 0;
+    gc_step_deadline = ~0ull;
+    gc_call(&c, entry);
+    check(c.r[3] == 6 && c.r[4] == 0x2032 && gc_msr == 0x2032, "MSR write with EE cleared");
+    check(gc_gp.fill == 4 && gc_gp.bytes[0] == 0 && gc_gp.bytes[1] == 0 &&
+          gc_gp.bytes[2] == 0xA0 && gc_gp.bytes[3] == 0x32, "big-endian gather after MSR read");
+    if (!timed) {
+        check(!(gcbe_flags(p) & (GCBE_FLAG_VIRTUAL_TIME | GCBE_FLAG_COUNT_CALLS)), "untimed image flags");
+        check(gc_steps == saved.steps && gcbe_calls == saved.calls, "no backedge or entry counts in real time");
+        gc_hot = saved;
+        return;
+    }
+    check(gc_steps - saved.steps == 2 && gcbe_calls - saved.calls == 1, "two taken backedges and one entry");
+    // Isolate each reason for the safepoint. The callback records which
+    // taken branch delivered it, before the next iteration starts.
+    for (bool attention : {false, true}) {
+        const auto before = gc_steps;
+        std::uint64_t delivered = 0;
+        auto event = gcrt::schedule_at(0, [&] { delivered = gc_steps - before; });
+        c.r[3] = 0x2032;
+        c.attn = attention;
+        gc_step_deadline = attention ? ~0ull : before + 2;
+        gc_call(&c, entry);
+        gcrt::cancel(event);
+        check(delivered == (attention ? 1u : 2u) && gc_steps - before == 2,
+              "attention at first backedge or deadline at second");
+    }
+    gc_hot = saved;
+}
+
+// Non-exact functions let the translator discard the temporary GPR and CR bits.
+void run_branches(const std::string& dir) {
+    constexpr std::uint32_t bits = 0x80044000, le = bits + 28, ge = le + 28, data = 0x80190000;
+    auto r = test_image(dir + "/branches.gcbe", bits, {
+        0x80630000, 0x54604FFF, 0x4082000C,   // lwz r3,0(r3) / rlwinm. r0,r3,9,31,31 / bne
+        0x38600000, 0x4E800020, 0x38600001, 0x4E800020,
+        0xFC011000, 0x4C401382, 0x4182000C,   // fcmpu cr0,f1,f2 / cror 2,0,2 / bt 2
+        0x38600000, 0x4E800020, 0x38600001, 0x4E800020,
+        0xFC011000, 0x4C220B82, 0x4081000C,   // fcmpu cr0,f1,f2 / cror 1,2,1 / bf 1
+        0x38600001, 0x4E800020, 0x38600000, 0x4E800020,
+    });
+    r.module_entries = {{le, true}, {ge, true}};
+    auto* p = translate_test(r);
+    if (!p) return;
+    gcrt::cpu_init({gcbe_functions(p), gcbe_function_count(p), gcbe_dol_hash(p)});
+    gc_ctx c{};
+    c.mem = gc_mem;
+    for (auto value : {0u, 0x00800000u, 0xFF7FFFFFu, 0xFFFFFFFFu}) {
+        put_guest32(data, value);
+        c.r[3] = data;
+        gc_call(&c, bits);
+        check(c.r[3] == ((value >> 23) & 1), "rotated mask on big-endian word");
+    }
+    for (double value : {-1.0, -0.0, 1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        c.f[1] = value;
+        c.f[2] = 0.0;
+        gc_call(&c, le);
+        check(c.r[3] == (value <= 0.0), "ordered less or equal");
+        gc_call(&c, ge);
+        check(c.r[3] == (value >= 0.0), "ordered greater or equal");
+    }
+}
+
 void run_dispatch(const std::string& dir) {
     constexpr std::uint32_t call = 0x80040200, tail = call + 44, target = 0x80180000;
     constexpr std::uint32_t data = 0x80190000, stack = 0x801A0000;
@@ -261,8 +369,24 @@ void run_dispatch(const std::string& dir) {
     };
     // A counted loop takes one safepoint with the caller's adjusted stack.
     link_code(c, target, 31, {0x38000002, 0x7C0903A6, 0x38630003, 0x4200FFFC, 0x902A0004, 0x4E800020});
+    // Same dispatch set, different convention. Hit both ways from both
+    // lookup() and translated code, then invalidate a resident entry.
+    static const gc_func_entry alias{target + 0x8000, target + 0x8004, [](gc_ctx* ctx) {
+        put_guest32(ctx->r[10] + 4, ctx->r[1]);
+        ctx->r[3] += 17;
+    }, 0};
+    gcrt::register_functions(&alias, 1);
     run(call, 13);
+    const auto translated = gcrt::lookup(target);
+    put_guest32(data, alias.start);
+    run(call, 24);
+    put_guest32(data, target);
     run(tail, 13);
+    check(translated && gcrt::lookup(target) == translated && gcrt::lookup(alias.start) == alias.func,
+          "colliding entries retain the correct C function");
+    gcrt::unregister_functions(alias.start, alias.end);
+    check(!gcrt::lookup(alias.start) && gcrt::lookup(target) == translated, "invalidate colliding entries");
+    run(call, 13);
     // An actual decrementer exception resumes the translated loop via OSLoadContext.
     constexpr std::uint32_t os_context = 0x801B0000, handler = 0x80070000;
     static const gc_func_entry exception{handler, handler + 4, [](gc_ctx* ctx) {
@@ -824,6 +948,10 @@ int main(int argc, char** argv) {
     }
     run_sites(argv[1]);
     run_helpers(argv[1]);
+    run_pair_copies(argv[1]);
+    run_shared_state(argv[1], false);
+    run_shared_state(argv[1], true);
+    run_branches(argv[1]);
     run_dispatch(argv[1]);
     run_constants(argv[1]);
 

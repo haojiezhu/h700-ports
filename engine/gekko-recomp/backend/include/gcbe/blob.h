@@ -10,7 +10,7 @@
 #define GCBE_MAGIC 0x45424347u /* "GCBE" */
 #define GCBE_VERSION 7u
 /* Bumped whenever generated code changes; images from another translator are retranslated. */
-#define GCBE_TRANSLATOR 1060u
+#define GCBE_TRANSLATOR 1065u
 
 /* DISCOVERED: functions found in the DOL rather than taken from a symbol list.
    ZERO_MEM: guest address equals host address (gc_mem == nullptr). */

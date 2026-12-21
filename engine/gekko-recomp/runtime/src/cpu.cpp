@@ -12,8 +12,7 @@
 #include <ctime>
 #include <sys/mman.h>
 
-uint32_t gc_msr = 0x00002032u;  // FP, IR, DR, RI
-uint64_t gc_steps = 0, gc_step_deadline = ~0ull;
+alignas(64) gc_hot_state gc_hot = {{}, 0x00002032u, 0, ~0ull, 0};   // MSR: FP, IR, DR, RI
 uint32_t gc_sr[16];
 volatile uint32_t gc_attn = 0;
 
@@ -62,12 +61,18 @@ struct Recent {
     std::uint32_t address, r1_offset;
     gc_func func;
 };
+// Keep two potentially colliding targets in the same cache line. A hit in
+// either position needs no stores. The next fill replaces the older entry.
+struct RecentSet {
+    Recent first, second;
+};
 extern "C" {
-alignas(64) __attribute__((visibility("hidden"))) Recent gc_recent[8192];
+alignas(64) __attribute__((visibility("hidden"))) RecentSet gc_recent[4096];
 }
 #if defined(__aarch64__)
 static_assert(sizeof(Recent) == 16 && offsetof(Recent, r1_offset) == 4 && offsetof(Recent, func) == 8);
-static_assert(std::size(gc_recent) == (1 << 13) && offsetof(gc_ctx, r) == 0);
+static_assert(sizeof(RecentSet) == 32 && offsetof(RecentSet, second) == 16);
+static_assert(std::size(gc_recent) == (1 << 12) && offsetof(gc_ctx, r) == 0);
 #endif
 
 // Virtual time for deterministic runs: guest time advances by kStepNs per loop back-edge
@@ -219,18 +224,25 @@ static void modules_changed() {
     reported = true;
 }
 
+static RecentSet& recent_set(std::uint32_t address) {
+    return gc_recent[(address >> 2) % std::size(gc_recent)];
+}
+
 static Recent fill_recent(std::uint32_t address) {
     std::uint32_t index = (address - table_base) / 4;
     if ((address & 3) || index >= table_size || !table[index]) return {};
     const gc_func_entry& f = *table[index];
-    Recent& r = gc_recent[(address >> 2) % std::size(gc_recent)];
-    r = {address, f.r1_offset, f.func};
-    return r;
+    RecentSet& set = recent_set(address);
+    set.second = set.first;
+    set.first = {address, f.r1_offset, f.func};
+    return set.first;
 }
 
 gc_func lookup(std::uint32_t address) {
-    const Recent& r = gc_recent[(address >> 2) % std::size(gc_recent)];
-    return r.address == address && r.func ? r.func : fill_recent(address).func;
+    const RecentSet& set = recent_set(address);
+    if (set.first.address == address && set.first.func) return set.first.func;
+    if (set.second.address == address && set.second.func) return set.second.func;
+    return fill_recent(address).func;
 }
 
 // AAPCS64 returns the two words in x0 and x1, just like the dispatcher's ldp.

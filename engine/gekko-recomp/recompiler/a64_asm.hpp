@@ -306,6 +306,7 @@ public:
     void fcvtl_2d(unsigned d, unsigned n) { emit(0x0E617800u | (n << 5) | d); }
     void fcvtn_2s(unsigned d, unsigned n) { emit(0x0E616800u | (n << 5) | d); }
     void dup_d1(unsigned d, unsigned n) { emit(0x5E180400u | (n << 5) | d); }
+    void zip1_2d(unsigned d, unsigned n, unsigned m) { emit(0x4EC03800u | (m << 16) | (n << 5) | d); }
     void ins_d1(unsigned d, unsigned n) { emit(0x6E180400u | (n << 5) | d); }
     void fcvtzs_wd(unsigned wd, unsigned dn) { emit(0x1E780000u | (dn << 5) | wd); }
     void fcvtzs_ws(unsigned wd, unsigned sn) { emit(0x1E380000u | (sn << 5) | wd); }

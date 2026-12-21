@@ -28,8 +28,6 @@
 
 extern "C" {
 
-uint64_t gcbe_calls = 0;
-
 uint64_t gcbe_io_read64(uint32_t ea) { return (uint64_t(gc_io_read32(ea)) << 32) | gc_io_read32(ea + 4); }
 
 struct gcbe_pair { double ps0, ps1; };
@@ -75,7 +73,7 @@ struct Symbol {
 };
 
 const Symbol kRuntime[] = {
-    {"gcbe_calls", &gcbe_calls},
+    {"gcbe_calls", &gcbe_calls}, {"gc_hot", &gc_hot},
     {"gc_mem", &gc_mem}, {"gc_attn", (const void*)&gc_attn}, {"gc_steps", &gc_steps},
     {"gc_step_deadline", &gc_step_deadline}, {"gc_msr", &gc_msr}, {"gc_sr", gc_sr},
     {"gc_safepoint", (const void*)&gc_safepoint}, {"gc_spin", (const void*)&gc_spin}, {"gc_call", (const void*)&gc_call},
@@ -230,21 +228,25 @@ void fail(char* error, std::size_t size, const std::string& message) {
 asm(".text\n.p2align 6\n.globl " GCBE_NAME(gc_call_r1) "\n" GCBE_NAME(gc_call_r1) ":\n"
 #ifdef __APPLE__
     "adrp x16, _gc_recent@PAGE\n"
-    "ubfx w0, w17, #2, #13\n"
+    "ubfx w0, w17, #2, #12\n"
     "add x16, x16, _gc_recent@PAGEOFF\n"
 #else
     "adrp x16, gc_recent\n"
-    "ubfx w0, w17, #2, #13\n"
+    "ubfx w0, w17, #2, #12\n"
     "add x16, x16, :lo12:gc_recent\n"
 #endif
-    "add x16, x16, x0, lsl #4\n"
+    "add x16, x16, x0, lsl #5\n"
     "ldp x0, x1, [x16]\n"
     "cmp w0, w17\n"
-    "b.ne 2f\n"
-    "1: lsr x0, x0, #32\n"
-    "cbz w0, 3f\n"
-    "add x16, x1, x0\n"
+    "b.ne 4f\n"
+    "1: tst x0, #0xffffffff00000000\n"   // r1_offset in the upper word
+    "add x16, x1, x0, lsr #32\n"
+    "b.eq 3f\n"
     "br x16\n"
+    // The second entry is in the line just fetched. Check its full tag too.
+    "4: ldp x0, x1, [x16, #16]\n"
+    "cmp w0, w17\n"
+    "b.eq 1b\n"
     // Miss. Preserve the caller's frame chain and w8 across the C lookup.
     "2: stp x29, x30, [sp, #-32]!\n"
     "mov x29, sp\n"
