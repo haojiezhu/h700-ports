@@ -4,6 +4,27 @@ Dated updates on the work in progress, newest first. Handheld figures are from o
 PC measurements and fixed tests are labelled as such. Nothing here is in a release yet unless it says so: the
 [games table](README.md#games) shows what the current release does.
 
+## 2026-12-22
+
+### Halo 2 campaign test
+
+On the CubeXX the experimental 32-bit build drew the council chamber in The Heretic. After two
+physics fixes, another run reached the first-person tutorial in The Armory. We used scripted
+input and a temporary profile with audio disabled. The [display helper and tests](halo2/#optional-cubexx-display)
+are available for developers.
+
+The software renderer finished 45 frames in 64.9 seconds in The Armory (0.69 fps).
+The drawing thread spent 49.0 seconds of that sample on rasterization.
+The prototype is too slow for play.
+
+### Galaxy lighting
+
+The Observatory restores parts of its scenery as the story advances. In a separate test build we
+changed only the scenery check to show the first restored state. The dark platforms lit up with
+the worker enabled. The scene averaged 49.9 displayed pictures per second over 18 seconds.
+This checks rendering of the restored scene. We still need a naturally progressed save to test
+the transition. The regular build and saves are unchanged.
+
 ## 2026-12-21
 
 ### What you can play
@@ -54,7 +75,7 @@ The [Halo 2 controller tools](halo2/) cover the built-in CubeXX pad on Knulli. A
 and eight stick directions reached the game's controller update, compiled for the H700.
 All 1,828 game source files compiled for ARM. A separate 32-bit build links with 66 platform files and the ARM helpers. It uses the handheld kernel's support for 32-bit applications. The [math and timer tests](halo2/#arm-math-and-timer-tests) ran under Cortex-A53 emulation.
 
-The 32-bit executable reached the Halo 2 title screen and profile keyboard on the CubeXX. We verified both screens by reading the displayed framebuffer. Scripted input also reached Campaign Options. The software renderer drew fewer than one frame per second in the animated menus. This is an early startup test. Gameplay is still unverified.
+The 32-bit executable reached the Halo 2 title screen and profile keyboard on the CubeXX. We verified both screens by reading the displayed framebuffer. Scripted input also reached Campaign Options. The software renderer drew fewer than one frame per second in the animated menus. See the December 22 update above for the campaign test.
 
 ### Testing the square screen
 

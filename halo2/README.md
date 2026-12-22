@@ -1,6 +1,7 @@
 # Halo 2 development on the RG CubeXX
 
-These developer tools translate and check input for the Linux port. There is no game installer here.
+These developer tools cover input and display for the Linux port. There is no game installer here.
+
 ## Startup on the CubeXX
 
 The experimental Linux port linked all 1,828 game source files with 66 platform files and ARM helpers.
@@ -9,8 +10,40 @@ The build preserves 16-byte vector layout and uses unaligned reads and writes fo
 
 On Knulli the game drew the title screen and profile keyboard. The display test scaled the game's
 640 by 480 picture to 720 by 540, centered on the square screen. With a temporary profile and scripted
-buttons the game reached Campaign Options. The software renderer ran below one frame per second in the
-animated menus. Audio, persistent saves and campaign play remain unverified.
+buttons the game reached Campaign Options and then drew the opening cinematic of The Heretic.
+After fixes to packed animation data and two physics calls, a second test reached the first-person
+view in The Armory. We verified this on the handheld display with the optional presenter below.
+
+The software renderer finished 45 frames in 64.9 seconds in The Armory (0.69 fps).
+The drawing thread spent 49.0 seconds of that sample on rasterization.
+The prototype is too slow for play. Both runs used scripted inputs and disabled audio.
+We have yet to verify real-time controls in the tutorial, sound or persistent saves.
+
+## Optional CubeXX display
+
+The test handheld uses a 720 by 720 framebuffer. The 32-bit SDL window failed to open EGL on this image.
+The optional presenter in [h2-fb.c](h2-fb.c) draws directly to the active framebuffer page at its
+current offset. It keeps the video mode and centers a 720 by 540 picture between two black bars.
+It expects a 640 by 480 input with a multiple of four bytes per row, a 32-bit BGRX or BGRA pixel
+format and a fixed pan offset for the whole run.
+
+Compile the presenter with the same target as the Linux port. Add its object and
+`-Wl,--wrap=port_window_present` at link time. Only enable it in a process that owns the screen.
+Set both `HALO2_PORT_WINDOW=1` and `HALO2_CUBEXX_VIDEO=1` for that process. Leave the second variable
+unset to keep the normal window code. This helper only presents frames. The launcher still has to
+handle gamepad input, the exit shortcut and restoring the handheld menu.
+
+To test the scaling and layout checks on a Linux PC without a framebuffer or game files, run the
+following from this directory. It checks both page offsets, row padding, repeated frames, the
+disabled path, an invalid pitch and an incompatible color layout.
+
+```sh
+cc -std=c11 -O2 -Wall -Wextra -Werror h2-fb-check.c -o /tmp/h2-fb-check
+for mode in front back reject badpitch
+do
+    /tmp/h2-fb-check "$mode" || exit 1
+done
+```
 
 ## Input tests
 
