@@ -22,23 +22,30 @@ The two builds used different profiling settings. Scripted stick input moved the
 1,536 runtime comparisons of the optimized vertex code matched the original results.
 Audio was off. We have yet to test combat.
 
-At 640×480 the latest test averaged 9.87 fps over roughly 71 seconds facing the same station.
-The renderer can now submit work while it waits for visibility results. Two passes on the
-GPU still took about 41 ms and 33 ms each in that view. The entire frame budget at 30 fps
-is 33.3 ms.
+At 640×480, direct display output and deferred visibility checks brought the average to
+9.87 fps. Two GPU passes took roughly 41 and 33 ms. Using the GPU's depth test instead
+of writing depth in the fragment shader brought those passes down to about 13 and 12 ms.
+That run averaged 12.24 fps. We still need to check depth precision in other scenes.
+
+With hardware clipping the same view averaged 13.26 fps. A follow-up using indexed
+geometry averaged 13.85 fps over 60.6 seconds. Both tests used scripted input and disabled
+audio. These results cover the stationary tutorial view.
 
 ### Rogue Squadron II flight test
 
-In Death Star Attack, the test build now records when the player has control. We excluded
-cutscenes and counted only full five-second samples in flight. The first run averaged 6.33 fps
-over 150 seconds (3.5–8.8 fps in individual samples). A second run with a change to how the
-renderer submits individual draws averaged 6.54 fps over 145 seconds. Both runs had audio gaps.
+In Death Star Attack we counted full five-second intervals with player control, excluding
+cutscenes. The first build averaged 6.33 fps over 150 seconds. We then tested tighter
+visibility checks and grouped consecutive draws while retaining their original order.
 
-We then grouped up to four adjacent draws with matching graphics state, keeping their
-vertices together in memory. This build averaged 10.89 fps over 135 seconds of flight
-(6.2–13.8 fps in five-second samples) with 112 reported audio gaps. The prior build
-averaged 7.14 fps with 423 gaps in 135 seconds. The timing of collisions and respawns
-varied between runs, so the two tests covered different views.
+| Change | Seconds in flight | Mean fps | Five-second range | Audio gaps |
+| --- | ---: | ---: | ---: | ---: |
+| Visibility checks | 135 | 7.14 | 3.6–10.1 | 423 |
+| Groups of up to four | 135 | 10.89 | 6.2–13.8 | 112 |
+| Groups of up to eight | 125 | 11.21 | 6.5–14.2 | 69 |
+| Additional triangle lists and larger uniform blocks | 125 | 12.21 | 8.1–14.9 | 23 |
+
+Collision and respawn timing varied, so each run covered a different mix of views.
+The last column counts the gaps reported by the audio system during the same intervals.
 
 Both prototypes are still below our first goal of 30 rendered frames per second in gameplay.
 The longer-term target is 60 fps.

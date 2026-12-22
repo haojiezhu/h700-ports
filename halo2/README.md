@@ -30,10 +30,21 @@ Scripted stick input changed the view. The frame rate depends on which part of t
 is visible. Audio was disabled and we have yet to test combat. Our first target is 30 fps
 in gameplay, with 60 fps as the longer-term goal. The renderer remains experimental.
 
-With direct display output and deferred visibility checks, a subsequent 640×480 run averaged
-9.87 fps in about 71 seconds at the calibration station. We measured only windows without
-shader compilation and with 41,000 to 42,000 submitted triangles per frame. This was a
-stationary tutorial view with audio disabled. We still need measurements in combat.
+At 640×480 we measured the following changes while facing the calibration station.
+These are separate runs on the same handheld, with scripted input and audio off.
+
+| Rendering path | Average fps |
+| --- | ---: |
+| Direct display and deferred visibility checks | 9.87 |
+| Fixed-function depth test | 12.24 |
+| GPU clipping | 13.26 |
+| Indexed vertices | 13.85 |
+
+The earlier path submitted about 41,400 triangles per frame. Moving the near-plane clip
+to the GPU increased the submitted count to about 44,100 in the same view. We checked
+the camera in captured frames and excluded shader compilation windows. The new depth
+mapping changes how the available precision is distributed. We still need to check
+moving geometry and distant surfaces in other levels.
 
 ## Optional CubeXX display
 
