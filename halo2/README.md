@@ -188,6 +188,27 @@ The same camera position can have different enemies and effects. For
 example, the last view drew about 56,200 triangles in the repeat and
 74,300 on the first run. The measured difference includes that variation.
 
+### Stereo mixer repeat
+
+The third run kept the same route, stereo output and resolution. The
+mixer chooses the active stereo channels before it processes a block.
+An ARM test compared the original and updated calculations on
+26.7 million stereo frames and found identical results. During the run,
+all 450,857 sampled vertices matched. Available memory stayed at or above
+161,356 KiB at the periodic checks.
+
+| Interval in Cairo | Seconds | Mean fps | Five-second range |
+| --- | ---: | ---: | ---: |
+| Approach and waits | 50.2 | 27.46 | 22.13–30.05 |
+| First firefight | 60.3 | 19.59 | 15.88–23.33 |
+| After the encounter | 75.3 | 26.70 | 25.81–27.17 |
+| All complete windows after control returned | 231.0 | 25.16 | 15.88–30.05 |
+
+The controller stopped behind cover before the encounter. The enemy
+activity varied, so this comparison cannot isolate the mixer's effect.
+A separate test grouping vertex buffer fences in the Armory averaged
+20.34 fps over 85.4 seconds with stereo output and about 44,200 triangles.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

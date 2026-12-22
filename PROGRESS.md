@@ -52,7 +52,7 @@ include the comparisons with a simpler approach and a vertex cache trial.
 
 A follow-up with a persistently mapped buffer averaged 18.45 fps over 60.3
 seconds. In a longer run with the faster build the scripted controls stalled at
-calibration. We have yet to verify the transition to Cairo Station on this device.
+calibration. Later runs reached Cairo Station as described below.
 
 Copying only the constants a shader can use gave 19.42 fps over 90.3 seconds.
 A follow-up that also reduced queue locking averaged 19.49 fps over 105.4 seconds.
@@ -81,8 +81,10 @@ control in Cairo averaged **21.11 fps**. The opening walk and waits averaged
 26.65 fps, but the first 70.6 seconds sampled during the firefight averaged
 14.79 fps. See the [test conditions](halo2/README.md#first-cairo-station-encounter).
 A second run averaged **24.22 fps** overall and **18.46 fps** in the
-firefight. Geometry counts varied between runs. Sustained 30 fps in
-action is still the first milestone.
+firefight. With the revised stereo mixer the next run averaged **25.16 fps**
+overall and **19.59 fps** in the firefight. Enemy positions and visible
+geometry varied between runs. Sustained 30 fps in action is still the
+first milestone for Halo 2 and Rogue Squadron II. The goal is 60 fps.
 
 ### Rogue Squadron II flight test
 
@@ -170,6 +172,14 @@ vector reads, the game clock advanced at 56.1% of real time. Graphics
 submission alone took a median 39.4 ms, above the 33.3 ms budget for a
 whole frame at 30 fps. The 65% resolution and earlier terrain detail
 transition remain diagnostic settings.
+
+Two full-size tests shared material data across draws. The first averaged
+14.17 fps over 123 seconds of control. A second run reused shader
+descriptions and changed the audio command code. It averaged 16.34 fps
+over 105 seconds with 26 audio gaps. The driver still compiled shaders.
+Median submission took 41.1 ms, and the simulation ran at 55.3% of
+real time. The earlier vector read test remains the faster full-size
+result in this comparison.
 
 ### Galaxy lighting
 
