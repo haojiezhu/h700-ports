@@ -1,8 +1,8 @@
 # Progress
 
-Dated updates on the work in progress, newest first. Handheld figures are from one RG CubeXX at its normal 1.5 GHz;
-PC measurements and fixed tests are labelled as such. Nothing here is in a release yet unless it says so: the
-[games table](README.md#games) shows what the current release does.
+Dated updates on the work in progress, newest first. Handheld figures are from one RG CubeXX.
+The CPU targets 1.5 GHz and can slow down under sustained load. We label PC measurements and fixed tests.
+The [games table](README.md#games) shows what the current release does.
 
 ## 2026-12-22
 
@@ -54,6 +54,11 @@ A follow-up with a persistently mapped buffer averaged 18.45 fps over 60.3
 seconds. In a longer run with the faster build the scripted controls stalled at
 calibration. We have yet to verify the transition to Cairo Station on this device.
 
+Copying only the constants a shader can use gave 19.42 fps over 90.3 seconds.
+A follow-up that also reduced queue locking averaged 19.49 fps over 105.4 seconds.
+Both tests used the full calibration view with stereo output enabled. The small
+difference between these samples needs repeat testing.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -93,6 +98,13 @@ to justify changing the default. A separate full-size trial with larger groups
 and a cold shader cache averaged 12.83 fps over 137 seconds with 70 audio gaps.
 The game advances slowly at these frame rates. In a 10-second stretch at
 roughly 16.6 fps it advanced about 5.5 seconds.
+
+Two more runs at full internal resolution averaged 14.95 fps over 120 seconds
+and 14.94 fps over 150 seconds of player control. The latter reused the shader
+cache and recorded 46 audio gaps. During 120.33 seconds of complete timing
+intervals the simulation advanced 57.97 seconds. We observed lower CPU and
+GPU clocks near 70 °C. An experiment with immediate OpenGL execution failed
+at startup with EGL_BAD_ACCESS. Subsequent builds use deferred execution.
 
 ### Galaxy lighting
 

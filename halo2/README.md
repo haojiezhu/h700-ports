@@ -89,6 +89,14 @@ GL buffer. The same view averaged 18.45 fps in 60.3 seconds. All 49,360
 sampled vertices matched, but the driver thread waited on 304,312 of
 786,432 queued draws. We kept the previous path for subsequent tests.
 
+In the stationary Armory test the next build copied an average of 1,095
+bytes of constants per transform job, down from 3,072. Shaders that use
+dynamic indexing still receive the entire block. This measured 19.42 fps
+over 90.3 seconds. With fewer locks when reserving space for commands
+we measured 19.49 fps over 105.4 seconds. All 88,175 sampled vertices in
+the second run matched. The main opaque and blended passes took about
+11.9 and 11.3 ms respectively. The 30 fps goal remains open.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
