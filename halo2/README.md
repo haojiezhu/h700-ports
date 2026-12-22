@@ -1,7 +1,18 @@
 # Halo 2 development on the RG CubeXX
 
 These developer tools translate and check input for the Linux port. There is no game installer here.
-The test covers the controller path. Startup, graphics, audio, saves and gameplay remain unverified.
+## Startup on the CubeXX
+
+The experimental Linux port linked all 1,828 game source files with 66 platform files and ARM helpers.
+The handheld's 32-bit compatibility support lets this build keep the original pointer sizes.
+The build preserves 16-byte vector layout and uses unaligned reads and writes for packed game data.
+
+On Knulli the game drew the title screen and profile keyboard. The display test scaled the game's
+640 by 480 picture to 720 by 540, centered on the square screen. With a temporary profile and scripted
+buttons the game reached Campaign Options. The software renderer ran below one frame per second in the
+animated menus. Audio, persistent saves and campaign play remain unverified.
+
+## Input tests
 
 The built-in pad on the tested Knulli image reports three system keys before the game buttons.
 EmulationStation counts those keys first. The port's Linux event reader counts joystick
