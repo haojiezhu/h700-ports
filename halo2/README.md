@@ -65,6 +65,25 @@ and strafed across the room. That interval averaged 17.48 fps including pauses i
 and shader compilation. All 57,631 sampled vertices across the run matched the serial path.
 This test used stereo output and stayed inside the tutorial. We have yet to measure combat.
 
+### Vertex work on a separate thread
+
+These station tests kept stereo output and the 640×480 game image. The scene had
+about 44,000 triangles per frame. We excluded startup and intervals with shader compilation.
+
+| Approach | Seconds | Mean fps |
+| --- | ---: | ---: |
+| Optimized path for smaller draws | 65.4 | 17.44 |
+| Cache transformed vertices when every input matches | 70.3 | 15.38 |
+| Queue decoded inputs and transform them on a worker | 65.4 | 17.18 |
+| Queue packed inputs and let the worker decode and transform them | 65.4 | 19.35 |
+
+The cache reused fewer than 1% of the vertices it checked, so we removed it from
+the queued builds. The packed queue keeps a private copy of the input bytes and
+shader constants until the worker finishes. The graphics thread waited for the
+worker on 67,909 of 1,015,808 queued draws in the logged sample. All 60,064 sampled
+vertices from those jobs matched the serial calculation. We still need a 55% speedup
+to reach 30 fps in this scene.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

@@ -45,6 +45,11 @@ With fewer wakeups on the graphics queue the station averaged 17.06 fps for 65.4
 seconds. The following 130.7 seconds averaged 17.48 fps and included scripted movement,
 time standing still and shader compilation. These tests stayed in The Armory.
 
+The station benchmark reached 19.35 fps over 65.4 seconds at 640×480 with stereo
+output. The game queues packed vertex data, a worker decodes and transforms it,
+and the graphics thread submits the draws in order. The [Halo 2 notes](halo2/README.md)
+include the comparisons with a simpler approach and a vertex cache trial.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -62,6 +67,14 @@ visibility checks and grouped consecutive draws while retaining their original o
 | Larger groups for small uniform blocks | 110 | 15.44 | 8.7–18.5 | 22 |
 | Skip unused vertex and attribute buffer uploads | 135 | 15.83 | 11.6–18.9 | 17 |
 | Pack grouped shader parameters once | 140 | 15.75 | 11.3–19.5 | 12 |
+| Compact line and point transforms | 105 | 15.69 | 10.0–19.7 | 19 |
+| Group across gaps between projected objects | 135 | 16.16 | 12.3–19.5 | 20 |
+
+The last trial allowed a draw to move ahead of another when their projected
+bounds had a clear gap. We saw few such moves in many frames. In a separate
+trial with a new light layout and a cold cache, we saw long stalls as scenes changed.
+That build averaged 10.62 fps including the stalls over 159 seconds of control,
+with 81 audio gaps. Several measurement intervals lasted longer than five seconds.
 
 Collision and respawn timing varied, so each run covered a different mix of views.
 The last column counts the gaps reported by the audio system during the same intervals.
