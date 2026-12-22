@@ -17,6 +17,21 @@ The software renderer finished 45 frames in 64.9 seconds in The Armory (0.69 fps
 The drawing thread spent 49.0 seconds of that sample on rasterization.
 The prototype is too slow for play.
 
+A later OpenGL ES test measured 7.5–7.6 fps facing the calibration station in The Armory.
+The two builds used different profiling settings. Scripted stick input moved the view, and all
+1,536 runtime comparisons of the optimized vertex code matched the original results.
+Audio was off. We have yet to test combat.
+
+### Rogue Squadron II flight test
+
+In Death Star Attack, the test build now records when the player has control. We excluded
+cutscenes and counted only full five-second samples in flight. The first run averaged 6.33 fps
+over 150 seconds (3.5–8.8 fps in individual samples). A second run with a change to how the
+renderer submits individual draws averaged 6.54 fps over 145 seconds. Both runs had audio gaps.
+
+Both prototypes are still below our first goal of 30 rendered frames per second in gameplay.
+The longer-term target is 60 fps.
+
 ### Galaxy lighting
 
 The Observatory restores parts of its scenery as the story advances. In a separate test build we

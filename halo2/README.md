@@ -19,6 +19,17 @@ The drawing thread spent 49.0 seconds of that sample on rasterization.
 The prototype is too slow for play. Both runs used scripted inputs and disabled audio.
 We have yet to verify real-time controls in the tutorial, sound or persistent saves.
 
+### Experimental OpenGL ES renderer
+
+In a later test on the same CubeXX the game ran at 7.5–7.6 fps while looking at the calibration
+station in The Armory. This test used a graphics worker thread, tracked texture changes and
+compiled frequently used vertex programs to native ARM code. We compared 1,536 groups of
+vertex results with the original implementation during the run. All matched for those inputs.
+
+Scripted stick input changed the view. The frame rate depends on which part of the room
+is visible. Audio was disabled and we have yet to test combat. Our first target is 30 fps
+in gameplay, with 60 fps as the longer-term goal. The renderer remains experimental.
+
 ## Optional CubeXX display
 
 The test handheld uses a 720 by 720 framebuffer. The 32-bit SDL window failed to open EGL on this image.
