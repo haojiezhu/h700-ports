@@ -80,7 +80,9 @@ In that run the first 226.4 seconds of full timing windows under player
 control in Cairo averaged **21.11 fps**. The opening walk and waits averaged
 26.65 fps, but the first 70.6 seconds sampled during the firefight averaged
 14.79 fps. See the [test conditions](halo2/README.md#first-cairo-station-encounter).
-We still need sustained 30 fps in action.
+A second run averaged **24.22 fps** overall and **18.46 fps** in the
+firefight. Geometry counts varied between runs. Sustained 30 fps in
+action is still the first milestone.
 
 ### Rogue Squadron II flight test
 
@@ -160,11 +162,14 @@ binary and scaled each internal dimension. The new lookup used full size.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 65% resolution | 125 | 18.14 | 15.2–21.8 | 3 | 59.66 / 100.27 s |
 | Full size with object lookup table | 90 | 16.82 | 13.9–19.1 | 7 | 44.47 / 80.24 s |
+| Earlier terrain detail transition | 95 | 16.82 | 11.0–21.8 | 24 | 48.05 / 90.32 s |
+| Full size with vector reads of 16-bit attributes | 100 | 17.09 | 14.0–20.2 | 3 | 44.97 / 80.11 s |
 
-The time ratio uses only complete simulation timing intervals. Median
-graphics submission took 33.8 ms and 40.3 ms respectively. Neither flight
-reached 30 fps or kept up with real time. The resolution change remains
-a diagnostic.
+The time ratio uses only complete simulation timing intervals. With the
+vector reads, the game clock advanced at 56.1% of real time. Graphics
+submission alone took a median 39.4 ms, above the 33.3 ms budget for a
+whole frame at 30 fps. The 65% resolution and earlier terrain detail
+transition remain diagnostic settings.
 
 ### Galaxy lighting
 

@@ -168,6 +168,26 @@ performance problem. In a separate Armory comparison, halving both
 internal dimensions raised the fixed view from 20.15 to 22.49 fps. That
 setting remains experimental.
 
+### Repeat at the same position
+
+A second run used the same controller route, display size and stereo
+output. The test reused 64,576 KiB of identical map pages, combined
+mixer updates less than a millisecond apart and used 120 specialized
+vertex programs. Available memory at the lowest periodic check rose
+from 99,096 to 161,300 KiB. All 429,579 sampled vertices matched.
+
+| Interval in Cairo | Seconds | Mean fps | Five-second range |
+| --- | ---: | ---: | ---: |
+| Approach and waits | 45.4 | 27.97 | 22.96–30.00 |
+| First firefight | 65.4 | 18.46 | 10.78–24.92 |
+| After the encounter | 65.3 | 25.66 | 25.11–26.03 |
+| All complete windows after control returned | 221.2 | 24.22 | 10.78–30.00 |
+
+The comparison uses the game's tick counter to select the encounter.
+The same camera position can have different enemies and effects. For
+example, the last view drew about 56,200 triangles in the repeat and
+74,300 on the first run. The measured difference includes that variation.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
