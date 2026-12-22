@@ -10,6 +10,21 @@ PC measurements and fixed tests are labelled as such. Nothing here is in a relea
 
 The [v0.1.0 packages](https://github.com/kirklandsig/h700-ports/releases/tag/v0.1.0) cover Brawl and New Super Mario Bros. Wii. The [Mario Kart 7](mk7/), [Super Mario 3D Land](3dland/) and [Super Mario Galaxy](galaxy/) guides cover the other playable ports. All require your own game files. The newer Galaxy and Brawl changes below are in the source tree. The existing release packages are unchanged.
 
+### On-screen checks on the RG CubeXX
+
+All four checks used the stock CPU limit and separate saves. These are short gameplay samples. We have
+yet to test a full campaign, a whole cup or four human players.
+
+| Game | What we checked | What we measured |
+| --- | --- | --- |
+| [Brawl](brawl/) | Halberd with Mario and three CPU fighters, Kirby, Fox and Samus. The HUD, stage transition and effects were visible. | Translator 1065 displayed an average of 29.3 and 31.4 pictures per second over two 18-second intervals. The lowest three-second sample was 22.7. |
+| [New Super Mario Bros. Wii](nsmbw/) | World 1-1, including a restart, jumps and collecting coins. | With translator 1065, the last two in-level readings were both 59.9 frames per second. We excluded an earlier run that only reached the Items panel. |
+| [Mario Kart 7](mk7/) | Eight karts, steering, pause and resume on Pocket Native 0.6.6 with the cap set to 60. | The top screen showed 2,089 pictures in 35 seconds of racing, about 59.7 per second. Game speed ranged from 98% to 100%. |
+| [Galaxy](galaxy/) | Comet Observatory with zero stars. The platforms looked equally dark with the worker enabled and disabled. | The separate run with the worker disabled averaged 51.6 pictures per second over 18 seconds. The run with it enabled averaged 50.0. |
+
+The Brawl result measures the new build alone. The CPU comparison below used different runs with
+the display disabled. We cannot infer a percentage gain in visible frame rate from it.
+
 ### Testing the square screen
 
 The [3D Land patch and controls](3dland/square/) are available for developers using Pocket Native 0.6.6. On the CubeXX the camera shows more of the course vertically. Select brings up the touch panel on the map and uses the stored item during a course. The standard installer still builds the two-screen version.
@@ -29,7 +44,8 @@ part of the level. The game continues to run 60 simulation steps per second.
 | Comet Observatory | 47.8 | 51.0 | 50.0 | 49.3 |
 
 The three columns come from separate runs. The change helps most in Honey Hive. We still want 60 in both
-places. The Observatory looked unusually dark in our capture, so the lighting needs a separate check.
+places. The dark Observatory also appears with the worker disabled at zero stars. The game
+changes the platform lighting as domes open. We still need to check a later save with lit domes.
 
 The game state and audio matched the reference for 6,200 steps in each of nine PC runs across Honey Hive,
 the Observatory and Freezeflame. Both standard runs of each level also matched the reference pictures.
@@ -48,7 +64,7 @@ writes. The square view is still a test build. The installer here uses the origi
 **Super Smash Bros. Brawl** now uses an updated version of Producdevity's gekko-recomp
 translator. The game thread used **5.8% fewer CPU cycles** for a comparable mix of simulation and
 drawing work across two four-fighter matches on the CubeXX. The matches ran in real time with
-screen rendering disabled. We still need to measure the effect on visible frame rates.
+screen rendering disabled. The visible Halberd test above used the updated translator.
 
 We switched between translator versions during each match. The two matches gave reductions of
 6.2% and 5.7% across 73 complete rounds of 64 pictures. We checked the roster before counting
