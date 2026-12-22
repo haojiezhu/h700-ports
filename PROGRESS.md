@@ -29,7 +29,11 @@ That run averaged 12.24 fps. We still need to check depth precision in other sce
 
 With hardware clipping the same view averaged 13.26 fps. A follow-up using indexed
 geometry averaged 13.85 fps over 60.6 seconds. Both tests used scripted input and disabled
-audio. These results cover the stationary tutorial view.
+audio. Reducing temporary work in the vertex programs brought the same view to
+14.29 fps over 65.4 seconds. Including smaller draws in the threaded vertex path
+raised it to 14.78 fps over 65.2 seconds. The game also reached 30 fps when scripted stick input
+pointed the camera at the floor. That view submitted about 14,000 triangles per frame
+compared with 44,000 facing the station. We track the full station view here.
 
 ### Rogue Squadron II flight test
 
@@ -43,6 +47,8 @@ visibility checks and grouped consecutive draws while retaining their original o
 | Groups of up to four | 135 | 10.89 | 6.2–13.8 | 112 |
 | Groups of up to eight | 125 | 11.21 | 6.5–14.2 | 69 |
 | Additional triangle lists and larger uniform blocks | 125 | 12.21 | 8.1–14.9 | 23 |
+| Warm cache and additional blending states | 130 | 13.15 | 8.5–15.9 | 24 |
+| Grouped line and point instances | 120 | 15.37 | 8.9–18.0 | 14 |
 
 Collision and respawn timing varied, so each run covered a different mix of views.
 The last column counts the gaps reported by the audio system during the same intervals.

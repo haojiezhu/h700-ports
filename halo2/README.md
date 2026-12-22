@@ -39,12 +39,19 @@ These are separate runs on the same handheld, with scripted input and audio off.
 | Fixed-function depth test | 12.24 |
 | GPU clipping | 13.26 |
 | Indexed vertices | 13.85 |
+| Fewer temporary vertex operations | 14.29 |
+| Smaller draws on the threaded vertex path | 14.78 |
 
 The earlier path submitted about 41,400 triangles per frame. Moving the near-plane clip
 to the GPU increased the submitted count to about 44,100 in the same view. We checked
 the camera in captured frames and excluded shader compilation windows. The new depth
 mapping changes how the available precision is distributed. We still need to check
 moving geometry and distant surfaces in other levels.
+
+In the 14.78 fps test all 39,178 sampled vertices matched the serial output. Another
+run reached 30 fps facing the floor with substantially less geometry visible. We
+exclude that view from the table. The first sound test selected silent output
+because a 32-bit library link on the handheld led to a 64-bit dependency.
 
 ## Optional CubeXX display
 
