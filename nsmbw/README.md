@@ -31,9 +31,11 @@ If it goes back to the menu, the reason is in `h700-ports/nsmbw/log.txt`.
 | L1 or L2 | A on the remote: bubble with more players |
 | R1 | - (minus) |
 | Start | + (pause) |
+| Right stick left or right | Tilt the Wii Remote (experimental) |
+| Select + D-pad left or right | Full tilt without a right stick (experimental) |
 | FN + Start | Quit |
 
-**Not there yet:** tilting the remote. Platforms and gadgets that are steered by tilting stay level.
+Tilt requires a build newer than v0.1.0. Release the stick or the D-pad to return to level. The change is gradual to avoid triggering a shake. We have tested the controller reports and still need to verify the direction on a moving platform.
 
 Up to three more controllers join as further players.
 

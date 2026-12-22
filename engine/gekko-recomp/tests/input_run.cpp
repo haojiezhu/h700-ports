@@ -37,6 +37,15 @@ int main() {
     check(side.buttons == (gcrt::remote::kTwo | gcrt::remote::kPlus | gcrt::remote::kDown) && side.shaking,
           "sideways remote: A as 2, stick right as d-pad down, X shakes");
     check(!gcrt::remote_from_pad(gcrt::PadState{}, gcrt::RemoteHold::sideways).connected, "no pad, no remote");
+    for (const int x : {0, 28, 78, 128, 178, 228, 255}) {
+        pad.cstick_x = static_cast<std::uint8_t>(x);
+        const auto tilted = gcrt::remote_from_pad(pad, gcrt::RemoteHold::sideways);
+        check(tilted.tilt == (x < 28 ? -100 : x > 228 ? 100 : x - 128), "sideways remote tilt");
+        check(tilted.buttons == side.buttons && tilted.shaking, "tilt leaves buttons and shake alone");
+        check(gcrt::remote_from_pad(pad, gcrt::RemoteHold::upright).tilt == 0, "upright remote ignores tilt");
+    }
+    pad.connected = false;
+    check(gcrt::remote_from_pad(pad, gcrt::RemoteHold::sideways).tilt == 0, "disconnected remote rests flat");
     if (failures) return 1;
     std::printf("input: ok\n");
     return 0;

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <optional>
@@ -81,6 +82,7 @@ private:
     bool continuous_ = false, ir_ = false, speaker_ = false, mute_ = false;
     std::uint16_t last_buttons_ = 0xFFFF;
     std::uint32_t shake_phase_ = 0;
+    int tilt_ = 0;
     std::array<std::uint8_t, 0x1700> eeprom_ = initial_eeprom();
     std::array<std::uint8_t, 0x100> speaker_regs_ = {}, ir_regs_ = {};
 
@@ -372,10 +374,13 @@ private:
         } while (offset < size);
     }
 
-    // Ten-bit acceleration: lying flat, face up (one g on Z), or swinging while shaken.
+    // Ten-bit acceleration. A sideways remote tilts around X. Keep the length
+    // of gravity at the calibrated 104 counts per g. Full tilt is about 60 degrees.
     void acceleration(std::uint16_t a[3], bool shaking) {
-        a[0] = a[1] = 0x200;
-        a[2] = 0x268;
+        const int y = tilt_ * 90 / 100;
+        a[0] = 0x200;
+        a[1] = static_cast<std::uint16_t>(0x200 + y);
+        a[2] = static_cast<std::uint16_t>(0x200 + std::lround(std::sqrt(104 * 104 - y * y)));
         if (shaking) {
             const bool phase = (shake_phase_++ / 3) & 1;
             a[0] = phase ? 0x3FF : 0x000;
@@ -415,7 +420,10 @@ private:
         if (!reporting_) return;
         const std::uint16_t buttons = r.connected ? r.buttons : 0;
         const bool shaking = r.connected && r.shaking;
-        if (!continuous_ && buttons == last_buttons_ && !shaking && !shake_phase_) return;
+        const int tilt = r.connected ? std::clamp(r.tilt, -100, 100) : 0;
+        if (!continuous_ && buttons == last_buttons_ && !shaking && !shake_phase_ && tilt == tilt_) return;
+        // Spread changes across reports so a reversal does not look like a shake.
+        tilt_ += std::clamp(tilt - tilt_, -10, 10);
         last_buttons_ = buttons;
         data_report(buttons, shaking);
     }
@@ -840,6 +848,7 @@ void WiiRemote::disconnect(std::uint8_t reason) {
     mode_ = 0x30;
     leds_ = 0;
     shake_phase_ = 0;
+    tilt_ = 0;
     speaker_regs_.fill(0);
     ir_regs_.fill(0);
     controller_.disconnected(handle, reason);

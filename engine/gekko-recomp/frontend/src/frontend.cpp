@@ -473,7 +473,18 @@ struct Pads {
             if (state.connected && (!state.left_stick_bound || (port == 0 && no_stick))) dpad_as_stick(state);
             PadState& p = sampled[port] = {};
             p.connected = port == 0 || state.connected;
-            if (p.connected && !captured) read_pad(starlet::host::to_gamecube(state, layout), p);
+            if (p.connected && !captured) {
+                using starlet::host::bit;
+                using starlet::host::Input;
+                // On models without a right stick, Select reserves the D-pad for tilt.
+                if (controls == Controls::remotes_sideways && (state.buttons & bit(Input::back))) {
+                    const bool left = state.buttons & bit(Input::dpad_left);
+                    const bool right = state.buttons & bit(Input::dpad_right);
+                    state.buttons &= ~(bit(Input::dpad_left) | bit(Input::dpad_right));
+                    if (left || right) state.right_x = (int(right) - int(left)) * 32767;
+                }
+                read_pad(starlet::host::to_gamecube(state, layout), p);
+            }
         }
         if (!captured) read_keyboard(sampled[0]);
     }

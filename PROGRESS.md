@@ -8,7 +8,13 @@ PC measurements and fixed tests are labelled as such. Nothing here is in a relea
 
 ### What you can play
 
-The [v0.1.0 packages](https://github.com/kirklandsig/h700-ports/releases/tag/v0.1.0) cover Brawl and New Super Mario Bros. Wii. The [Mario Kart 7](mk7/), [Super Mario 3D Land](3dland/) and [Super Mario Galaxy](galaxy/) guides cover the other playable ports. All require your own game files. The newer Galaxy and Brawl changes below are in the source tree. The existing release packages are unchanged.
+The [stable packages](https://github.com/kirklandsig/h700-ports/releases/tag/v0.1.0) cover Brawl and New Super Mario Bros. Wii. See [Mario Kart 7](mk7/), [Super Mario 3D Land](3dland/) and [Super Mario Galaxy](galaxy/) for the other playable ports. All require your own game files.
+
+### Wii build candidate
+
+The two ports now use translator 1065 with the reviewed Starlet renderer. The New Super Mario Bros. Wii candidate adds sideways remote tilt on the right stick. Hold Select and press left or right on the D-pad for digital tilt. Both methods are experimental.
+
+The controller tests checked neutral position, both directions and return to level. The ARM64 executables loaded each disc, built a translation cache, reused it on a second run, drew the startup screen and exited normally under QEMU with software graphics. The CubeXX gameplay samples below used an earlier revision of the renderer. The new build still needs a handheld check on a tilt platform.
 
 ### On-screen checks on the RG CubeXX
 
@@ -29,12 +35,8 @@ The CPU comparison below used separate runs with the display disabled.
 
 ### Halo CE
 
-The local [Halo CE](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx) candidate
-averaged 51.2 fps over the final 30 seconds of a campaign check with a warm cache. The
-first 85-second run was still building the cache. The candidate passed 1,720 host tests
-and four two-player checks against the release on Blood Gulch and Beaver Creek. With a
-newer OpenCE host, two Beaver Creek sessions failed during setup before a retry passed.
-Dedicated-server play still needs verification.
+[Halo CE v2026.12.21](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx/releases/tag/v2026.12.21)
+is available for Knulli, PortMaster and Batocera PC. The candidate averaged 51.2 fps over the last 30 seconds of a warm-cache campaign run on the CubeXX. All 1,720 host tests passed. The packaged PC client passed four two-player checks with the November release, played on a local version 44 dedicated server and voted. One of six automated games with OpenCE 46 stalled before play. That also happened in a control run between two copies of OpenCE 46.
 
 ### Early ports
 
@@ -47,8 +49,9 @@ needs substantial performance work.
 
 The [Halo 2 controller tools](halo2/) cover the built-in CubeXX pad on Knulli. All 16 buttons
 and eight stick directions reached the game's controller update, compiled for the H700.
-An initial compile check also combined 1,536 of 1,828 game source files into a
-relocatable ARM object. That leaves 292 files to address and 3,140 symbols unresolved.
+An ARM build combined 1,795 of 1,828 game source files in a relocatable object. There are
+33 files left to port and 898 unresolved symbols, including platform functions. The
+[math and timer tests](halo2/#arm-math-and-timer-tests) ran under Cortex-A53 emulation.
 The game has yet to boot on the handheld.
 
 ### Testing the square screen

@@ -1,4 +1,4 @@
-# Halo 2 controller bring-up on the RG CubeXX
+# Halo 2 development on the RG CubeXX
 
 These developer tools translate and check input for the Linux port. There is no game installer here.
 The test covers the controller path. Startup, graphics, audio, saves and gameplay remain unverified.
@@ -45,3 +45,22 @@ A hand-operated stick can produce intermediate samples outside this test format.
 python3 halo2/check_pad.py < pad.log
 python3 -B -m unittest discover -s halo2
 ```
+
+## ARM math and timer tests
+
+These standalone C routines implement the scalar conversions, reciprocal square root, bit
+scans, floating-point status changes and timestamp reads used by the experimental ARM port.
+They need no game files. The timer uses the ARM virtual counter. A caller must calibrate its
+frequency. The reciprocal uses a full division, so low bits can differ from x86 estimates.
+
+On Ubuntu with Clang 22, an AArch64 cross toolchain and QEMU user mode, run the following
+from this directory. On the handheld you can run the resulting program directly.
+
+```sh
+clang-22 --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffp-contract=off -fno-math-errno \
+    -static h2-native.c h2-native-check.c -lm -o /tmp/h2-native-check
+qemu-aarch64-static -cpu cortex-a53 /tmp/h2-native-check
+```
+
+These checks exercise the helpers in isolation. They do not establish that the game starts,
+that its simulation stays in sync or that its platform services are complete.

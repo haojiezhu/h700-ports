@@ -1,6 +1,8 @@
 #include "gcrt/devices.hpp"
 #include "gcrt/input.hpp"
 
+#include <algorithm>
+
 namespace gcrt {
 
 RemoteState remote_from_pad(const PadState& p, RemoteHold hold) {
@@ -23,6 +25,8 @@ RemoteState remote_from_pad(const PadState& p, RemoteHold hold) {
         map(p.buttons & (PAD_B | PAD_Y), remote::kOne);
         map(p.buttons & PAD_L, remote::kA);
         r.shaking = p.buttons & (PAD_X | PAD_R);
+        // The host maps full stick travel to 100 in either direction.
+        r.tilt = std::clamp(int(p.cstick_x) - 128, -100, 100);
     } else {
         map(up, remote::kUp);
         map(down, remote::kDown);

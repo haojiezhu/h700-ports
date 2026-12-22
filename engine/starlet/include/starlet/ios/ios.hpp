@@ -28,6 +28,8 @@ struct Remote {
     bool connected = false;
     std::uint16_t buttons = 0;
     bool shaking = false;
+    // Gravity along a sideways remote's long axis, in hundredths of full tilt.
+    int tilt = 0;
 };
 
 class Host {

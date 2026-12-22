@@ -618,6 +618,24 @@ void multiple_remotes(int count, bool late) {
     second.send(0x41, {0xA2, 0x12, 0, 0x31});
     const Bytes motion = second.acl();
     check(motion.size() == 15 && motion[9] == 0x31 && motion[14] == 0x9A, "the second remote reports acceleration");
+    // Non-continuous mode must send tilt changes and the return to level,
+    // without needing a new button. Check the two packed low bits as well.
+    auto tilt_to = [&](int target, int reports, int final_y, int final_z) {
+        host.pads[1].tilt = target;
+        int y = 0, z = 0;
+        for (int i = 0; i < reports; ++i) {
+            const Bytes data = second.acl();
+            check(data.size() == 15 && data[9] == 0x31, "tilt report on remote two");
+            if (data.size() != 15) return;
+            y = data[13] * 4 + ((data[11] >> 4) & 2) - 512;
+            z = data[14] * 4 + ((data[11] >> 5) & 2) - 512;
+            check(y*y+z*z >= 100*100 && y*y+z*z <= 106*106, "tilt preserves one g");
+        }
+        check(y == final_y && z == final_z, "tilt reached target and level");
+    };
+    tilt_to(100, 10, 90, 52);
+    tilt_to(-100, 20, -90, 52);
+    tilt_to(0, 10, 0, 104);
     host.pads[0].buttons = ios::remote::kA;
     check_buttons(stack, ios::remote::kA);
     second.send(0x41, {0xA2, 0x12, 0, 0x30});

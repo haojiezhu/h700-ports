@@ -16,7 +16,7 @@ What the Wii games run on. `SOURCES` names the upstream commit each part started
 - Smaller and faster code for the Cortex-A53: guest memory at address zero, single-precision values in S registers, byte swaps with SIMD, fewer stores of registers nobody reads, constants folded.
 - Fixed: negated multiply-adds that end in an exact zero, `addic.` in module references, tail calls to functions with a frame.
 - Damaged or incomplete translations are noticed and made again; a full card no longer ends the game.
-- Up to four controllers, as GameCube controllers or Wii Remotes held sideways.
+- Up to four controllers, as GameCube controllers or Wii Remotes held sideways. A sideways remote takes tilt from the right stick or Select and the D-pad.
 - Tests compare the translated code with a C version over thousands of random programs.
 
 **starlet**
