@@ -41,6 +41,10 @@ memory ranges. With stereo output active, the station view averaged 16.53 fps ov
 submission time from about 33 ms to 27 ms. That run averaged 16.45 fps over 65.4
 seconds. The comparison captures at 100 seconds were identical. Neither run tested combat.
 
+With fewer wakeups on the graphics queue the station averaged 17.06 fps for 65.4
+seconds. The following 130.7 seconds averaged 17.48 fps and included scripted movement,
+time standing still and shader compilation. These tests stayed in The Armory.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -56,6 +60,8 @@ visibility checks and grouped consecutive draws while retaining their original o
 | Warm cache and additional blending states | 130 | 13.15 | 8.5–15.9 | 24 |
 | Grouped line and point instances | 120 | 15.37 | 8.9–18.0 | 14 |
 | Larger groups for small uniform blocks | 110 | 15.44 | 8.7–18.5 | 22 |
+| Skip unused vertex and attribute buffer uploads | 135 | 15.83 | 11.6–18.9 | 17 |
+| Pack grouped shader parameters once | 140 | 15.75 | 11.3–19.5 | 12 |
 
 Collision and respawn timing varied, so each run covered a different mix of views.
 The last column counts the gaps reported by the audio system during the same intervals.

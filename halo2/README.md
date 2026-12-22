@@ -58,6 +58,13 @@ run grouped consecutive draws with the same shader inputs, texture bindings and 
 function state. That averaged 16.45 fps over 65.4 seconds. Both runs used the same
 640×480 resolution. The displayed frames compared at 100 seconds matched pixel for pixel.
 
+We reduced the number of times the game wakes the graphics worker while retaining immediate
+delivery for requests that need an answer. The station view averaged 17.06 fps over 65.4
+seconds. In the subsequent 130.7 seconds, scripted stick input tilted the view, walked
+and strafed across the room. That interval averaged 17.48 fps including pauses in movement
+and shader compilation. All 57,631 sampled vertices across the run matched the serial path.
+This test used stereo output and stayed inside the tutorial. We have yet to measure combat.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
