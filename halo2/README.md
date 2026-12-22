@@ -17,7 +17,7 @@ view in The Armory. We verified this on the handheld display with the optional p
 The software renderer finished 45 frames in 64.9 seconds in The Armory (0.69 fps).
 The drawing thread spent 49.0 seconds of that sample on rasterization.
 The prototype is too slow for play. Both runs used scripted inputs and disabled audio.
-We have yet to verify real-time controls in the tutorial, sound or persistent saves.
+We have yet to verify physical controls in the tutorial, speaker quality or persistent saves.
 
 ### Experimental OpenGL ES renderer
 
@@ -50,8 +50,31 @@ moving geometry and distant surfaces in other levels.
 
 In the 14.78 fps test all 39,178 sampled vertices matched the serial output. Another
 run reached 30 fps facing the floor with substantially less geometry visible. We
-exclude that view from the table. The first sound test selected silent output
-because a 32-bit library link on the handheld led to a 64-bit dependency.
+exclude that view from the table.
+
+With stereo output enabled, queuing the small surface conversions and limiting waits
+to the locked memory brought the station view to 16.53 fps over 40.3 seconds. Another
+run grouped consecutive draws with the same shader inputs, texture bindings and fixed
+function state. That averaged 16.45 fps over 65.4 seconds. Both runs used the same
+640×480 resolution. The displayed frames compared at 100 seconds matched pixel for pixel.
+
+## Audio on the 32-bit build
+
+On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
+at a 64-bit file. The game's automatic output selection fell back to silence. The
+32-bit version was available under /usr/lib32/pulseaudio. We used the following
+environment inside the test launcher's subshell, keeping the system libraries intact.
+
+~~~sh
+export LD_LIBRARY_PATH=/usr/lib32/pulseaudio:/usr/lib32:/lib32
+export PULSE_SERVER=unix:/var/run/pulse/native
+export HALO2_PORT_SOUND_OUTPUT=auto
+export HALO2_PORT_SOUND_CHANNELS=2
+~~~
+
+The game selected PulseAudio. Eight checks with the audio server found an active,
+unmuted 48 kHz stereo stream belonging to the game. This verifies the connection.
+We still need a listening test for distortion, dropouts and audio sync.
 
 ## Optional CubeXX display
 

@@ -35,6 +35,12 @@ raised it to 14.78 fps over 65.2 seconds. The game also reached 30 fps when scri
 pointed the camera at the floor. That view submitted about 14,000 triangles per frame
 compared with 44,000 facing the station. We track the full station view here.
 
+We then queued the 64×64 surface conversions and limited texture lock waits to known
+memory ranges. With stereo output active, the station view averaged 16.53 fps over
+40.3 seconds. Grouping adjacent draws with matching rendering state cut graphics
+submission time from about 33 ms to 27 ms. That run averaged 16.45 fps over 65.4
+seconds. The comparison captures at 100 seconds were identical. Neither run tested combat.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -49,6 +55,7 @@ visibility checks and grouped consecutive draws while retaining their original o
 | Additional triangle lists and larger uniform blocks | 125 | 12.21 | 8.1–14.9 | 23 |
 | Warm cache and additional blending states | 130 | 13.15 | 8.5–15.9 | 24 |
 | Grouped line and point instances | 120 | 15.37 | 8.9–18.0 | 14 |
+| Larger groups for small uniform blocks | 110 | 15.44 | 8.7–18.5 | 22 |
 
 Collision and respawn timing varied, so each run covered a different mix of views.
 The last column counts the gaps reported by the audio system during the same intervals.
