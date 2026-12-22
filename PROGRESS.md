@@ -22,8 +22,34 @@ yet to test a full campaign, a whole cup or four human players.
 | [Mario Kart 7](mk7/) | Eight karts, steering, pause and resume on Pocket Native 0.6.6 with the cap set to 60. | The top screen showed 2,089 pictures in 35 seconds of racing, about 59.7 per second. Game speed ranged from 98% to 100%. |
 | [Galaxy](galaxy/) | Comet Observatory with zero stars. The platforms looked equally dark with the worker enabled and disabled. | The separate run with the worker disabled averaged 51.6 pictures per second over 18 seconds. The run with it enabled averaged 50.0. |
 
-The Brawl result measures the new build alone. The CPU comparison below used different runs with
-the display disabled. We cannot infer a percentage gain in visible frame rate from it.
+On the same stage with the same roster, the installed Brawl build averaged 24.8 and 27.9
+pictures per second in two 18-second intervals. That gives about 26.4 on the installed build
+and 30.4 on the candidate. The fighters took different actions, so the gap is a rough comparison.
+The CPU comparison below used separate runs with the display disabled.
+
+### Halo CE
+
+The local [Halo CE](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx) candidate
+averaged 51.2 fps over the final 30 seconds of a campaign check with a warm cache. The
+first 85-second run was still building the cache. The candidate passed 1,720 host tests
+and four two-player checks against the release on Blood Gulch and Beaver Creek. With a
+newer OpenCE host, two Beaver Creek sessions failed during setup before a retry passed.
+Dedicated-server play still needs verification.
+
+### Early ports
+
+An experimental ARM64 build of [Red Two](https://github.com/gminustwo/red_two)
+reached the Rogue Squadron II profile screen, the X-wing hangar and flight in Death
+Star Attack. The HUD and laser fire were visible. Two 30-second flight samples averaged
+5.0 fps with inline rendering and 6.7 fps with threaded rendering. The second run used
+a warmer shader cache and different input timing. Both had audio gaps. The prototype
+needs substantial performance work.
+
+The [Halo 2 controller tools](halo2/) cover the built-in CubeXX pad on Knulli. All 16 buttons
+and eight stick directions reached the game's controller update, compiled for the H700.
+An initial compile check also combined 1,536 of 1,828 game source files into a
+relocatable ARM object. That leaves 292 files to address and 3,140 symbols unresolved.
+The game has yet to boot on the handheld.
 
 ### Testing the square screen
 
