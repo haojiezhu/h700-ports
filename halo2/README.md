@@ -209,6 +209,29 @@ activity varied, so this comparison cannot isolate the mixer's effect.
 A separate test grouping vertex buffer fences in the Armory averaged
 20.34 fps over 85.4 seconds with stereo output and about 44,200 triangles.
 
+### Framebuffer reuse and the Cairo repeat
+
+Reusing framebuffer attachments brought the fixed Armory view to
+22.55 fps over 80.4 seconds. A build with additional vertex changes
+averaged 22.77 fps in the same view over 80.4 seconds. The device
+rendered at the original internal resolution with stereo output.
+
+We then repeated the Cairo route with the latter build. All 473,037
+sampled vertices matched the reference. The log showed no GL errors or
+software fallback draws in the measured intervals. The lowest periodic
+memory reading was 160,172 KiB available.
+
+| Interval in Cairo | Seconds | Mean fps | Five-second range |
+| --- | ---: | ---: | ---: |
+| Approach and waits | 45.2 | 27.89 | 22.56–30.00 |
+| First firefight from behind cover | 65.5 | 17.60 | 10.65–23.06 |
+| After the encounter | 75.4 | 25.01 | 24.06–25.40 |
+| All complete windows after control returned | 231.3 | 23.76 | 10.65–30.00 |
+
+The scripted player stopped behind cover and didn't aim or fire.
+The last view showed about 61,700 triangles, up from about 58,100 on
+the previous run. The previous build still has the best result in combat.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

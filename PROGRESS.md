@@ -82,8 +82,11 @@ control in Cairo averaged **21.11 fps**. The opening walk and waits averaged
 14.79 fps. See the [test conditions](halo2/README.md#first-cairo-station-encounter).
 A second run averaged **24.22 fps** overall and **18.46 fps** in the
 firefight. With the revised stereo mixer the next run averaged **25.16 fps**
-overall and **19.59 fps** in the firefight. Enemy positions and visible
-geometry varied between runs. Sustained 30 fps in action is still the
+overall and **19.59 fps** in the firefight. The next graphics build
+averaged **23.76 fps** over 231.3 seconds, including **17.60 fps**
+during the firefight. Its gains in the [fixed Armory view](halo2/README.md#framebuffer-reuse-and-the-cairo-repeat)
+didn't carry over to this run. Enemy positions and visible geometry
+varied between runs. Sustained 30 fps in action is still the
 first milestone for Halo 2 and Rogue Squadron II. The goal is 60 fps.
 
 ### Rogue Squadron II flight test
@@ -178,8 +181,23 @@ Two full-size tests shared material data across draws. The first averaged
 descriptions and changed the audio command code. It averaged 16.34 fps
 over 105 seconds with 26 audio gaps. The driver still compiled shaders.
 Median submission took 41.1 ms, and the simulation ran at 55.3% of
-real time. The earlier vector read test remains the faster full-size
-result in this comparison.
+real time. The earlier vector read test averaged 17.09 fps.
+
+Two runs of the same executable tested the driver's compiled shader cache.
+The first reached the menu in 68.5 seconds and the repeat in 10.4.
+In the last cache report the repeat loaded 306 programs and compiled
+three. The cache reported zero skipped draws in both runs.
+
+| Mission 1 at full size | Seconds in control | Mean fps | Five-second range | Audio gaps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First run | 115 | 15.58 | 10.7–19.8 | 39 | 51.2% |
+| Cached repeat | 165 | 17.05 | 13.0–21.6 | 33 | 55.8% |
+
+Median submission time fell from 41.1 to 39.0 ms. The repeat reached
+flight sooner, so the two runs cover different stretches of the mission.
+Timing windows exclude the menu, opening crawl and respawns. Simulation
+speed compares game time with wall time over complete ten-second samples.
+The cache helped startup. Flight still runs too slowly for regular play.
 
 ### Galaxy lighting
 
