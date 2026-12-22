@@ -50,6 +50,10 @@ output. The game queues packed vertex data, a worker decodes and transforms it,
 and the graphics thread submits the draws in order. The [Halo 2 notes](halo2/README.md)
 include the comparisons with a simpler approach and a vertex cache trial.
 
+A follow-up with a persistently mapped buffer averaged 18.45 fps over 60.3
+seconds. In a longer run with the faster build the scripted controls stalled at
+calibration. We have yet to verify the transition to Cairo Station on this device.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -81,6 +85,14 @@ The last column counts the gaps reported by the audio system during the same int
 
 Both prototypes are still below our first goal of 30 rendered frames per second in gameplay.
 The longer-term target is 60 fps.
+
+We also tested the compact line and point build with each internal render
+dimension at 75%. At the same display size we measured 17.33 fps in 125 seconds
+of flight, ranging from 13.6 to 21.2 with 12 audio gaps. The gain was too small
+to justify changing the default. A separate full-size trial with larger groups
+and a cold shader cache averaged 12.83 fps over 137 seconds with 70 audio gaps.
+The game advances slowly at these frame rates. In a 10-second stretch at
+roughly 16.6 fps it advanced about 5.5 seconds.
 
 ### Galaxy lighting
 

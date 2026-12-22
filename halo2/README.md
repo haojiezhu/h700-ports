@@ -84,6 +84,11 @@ worker on 67,909 of 1,015,808 queued draws in the logged sample. All 60,064 samp
 vertices from those jobs matched the serial calculation. We still need a 55% speedup
 to reach 30 fps in this scene.
 
+In a follow-up we let the CPU write directly into a persistently mapped
+GL buffer. The same view averaged 18.45 fps in 60.3 seconds. All 49,360
+sampled vertices matched, but the driver thread waited on 304,312 of
+786,432 queued draws. We kept the previous path for subsequent tests.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
