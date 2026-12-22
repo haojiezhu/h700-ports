@@ -30,6 +30,11 @@ Scripted stick input changed the view. The frame rate depends on which part of t
 is visible. Audio was disabled and we have yet to test combat. Our first target is 30 fps
 in gameplay, with 60 fps as the longer-term goal. The renderer remains experimental.
 
+With direct display output and deferred visibility checks, a subsequent 640×480 run averaged
+9.87 fps in about 71 seconds at the calibration station. We measured only windows without
+shader compilation and with 41,000 to 42,000 submitted triangles per frame. This was a
+stationary tutorial view with audio disabled. We still need measurements in combat.
+
 ## Optional CubeXX display
 
 The test handheld uses a 720 by 720 framebuffer. The 32-bit SDL window failed to open EGL on this image.
