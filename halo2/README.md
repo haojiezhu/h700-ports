@@ -106,6 +106,21 @@ took a median 12.18 and 11.48 ms. All 75,814 sampled transform results
 matched. These measurements cover a fixed view in The Armory. They do
 not establish the speed of combat or later missions.
 
+### Following the calibration prompts
+
+A separate full campaign test averaged 19.43 fps over 100.4 seconds in the
+fixed view. All 407,025 sampled vertices throughout the run matched the
+reference. The scripted look inputs lasted 0.24 to 0.40 seconds, but the
+player stayed at the calibration station.
+
+On the next run the test controller followed the game's up and down
+prompts. It released the stick when the game registered an answer. The
+game counted four normal answers and zero inverted ones. The position
+log and screen captures then confirmed movement off the platform. A
+five-second window during that movement averaged 20.69 fps. Looking
+down at the floor reached 30 fps with much less geometry visible. We
+exclude that view from the gameplay target.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

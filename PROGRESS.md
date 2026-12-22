@@ -64,6 +64,12 @@ average to 20.00 fps over 85.4 seconds. All 75,814 sampled vertices matched
 the reference. A separate test with an indexed material lookup averaged
 19.63 fps over 85.5 seconds. Both used 640×480 and stereo sound.
 
+The full campaign test on the handheld now reads the prompts for the four
+look directions and moves the test controller until the game acknowledges
+each one. The game recorded all four normal responses. The player then
+walked off the calibration platform. The next milestone is a repeatable
+route to a combat encounter. The 30 fps goal remains open.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -119,6 +125,20 @@ from 10.8 to 20.8 fps and 35 audio gaps. The flight path varies between runs.
 Over 110.33 seconds of complete timing intervals the game advanced 58.65
 seconds. Graphics submission took a median 40.4 ms. The first target of
 30 fps allows 33.3 ms for a whole frame.
+
+The next full-resolution tests used the same scripted mission. Only
+five-second windows fully inside player control count toward these averages.
+
+| Change under test | Controlled seconds | Mean fps | Five-second range | Audio gaps |
+| --- | ---: | ---: | ---: | ---: |
+| Reuse identical vertex data within a draw | 135 | 16.79 | 10.8–20.4 | 22 |
+| Also widen selected mesh indices | 125 | 15.74 | 9.2–19.6 | 25 |
+| Also cache default controller bindings | 115 | 15.28 | 10.8–19.9 | 27 |
+
+The first run advanced the simulation by 66.80 seconds in 120.36 seconds
+of complete timing intervals. Median graphics submission took 39.7 ms.
+The route and time spent near the surface varied between flights. The
+last two runs give no evidence of a speedup.
 
 ### Galaxy lighting
 
