@@ -141,7 +141,32 @@ fault in an animation channel. The test build now handles the packed
 reads with an ordinary unaligned load and a separate acquire fence.
 It also includes 102 native vertex programs. All 26,112 comparisons of
 the 30 vertex outputs passed in ARM emulation. Combat performance and
-the 30 fps milestone remain unverified.
+the 30 fps milestone remained open at that point.
+
+### First Cairo Station encounter
+
+The next CubeXX run passed the animation that crashed, completed the
+opening and returned control to the player. The test controller walked
+through the station and down the ramp. It then stopped behind cover.
+The game kept running as the first firefight played out. This measures
+the scene from a fixed position during the encounter. The controller did
+not aim or fire. The 640×480 renderer used a 720×540 centered output,
+with an active 48 kHz stereo stream. All 426,998 sampled vertices in
+the transform queue matched.
+
+| Interval in Cairo | Seconds | Mean fps | Five-second range |
+| --- | ---: | ---: | ---: |
+| Start of play through the ramp, including waits | 50.2 | 26.65 | 19.34–30.13 |
+| First firefight, from behind cover | 70.6 | 14.79 | 7.61–21.30 |
+| Final minute at the same position | 60.3 | 22.16 | 21.63–22.45 |
+| All complete windows after control returned | 226.4 | 21.11 | 7.61–30.13 |
+
+The three selected intervals leave gaps. The overall figure includes
+every intervening window and shader compilation. A light view during a
+wait sustained 30 fps for 20.1 seconds. The combat result is the main
+performance problem. In a separate Armory comparison, halving both
+internal dimensions raised the fixed view from 20.15 to 22.49 fps. That
+setting remains experimental.
 
 ## Audio on the 32-bit build
 

@@ -72,8 +72,15 @@ route to a combat encounter. The 30 fps goal remains open.
 
 The controller has since completed shield calibration, ridden the lift
 and taken the tram to Cairo Station. The trip averaged **21.76 fps**
-over 135.6 seconds, including shader compilation. The game crashed
-in the next level's opening. The ARM fix is under test.
+over 135.6 seconds, including shader compilation. The first run crashed in the
+next level's opening. The patched build reached the first firefight in
+Cairo Station and ran through the remainder of the test.
+
+In that run the first 226.4 seconds of full timing windows under player
+control in Cairo averaged **21.11 fps**. The opening walk and waits averaged
+26.65 fps, but the first 70.6 seconds sampled during the firefight averaged
+14.79 fps. See the [test conditions](halo2/README.md#first-cairo-station-encounter).
+We still need sustained 30 fps in action.
 
 ### Rogue Squadron II flight test
 
