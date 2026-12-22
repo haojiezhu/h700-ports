@@ -97,6 +97,15 @@ we measured 19.49 fps over 105.4 seconds. All 88,175 sampled vertices in
 the second run matched. The main opaque and blended passes took about
 11.9 and 11.3 ms respectively. The 30 fps goal remains open.
 
+The next test kept coordinate checks in CPU memory and copied completed
+vertices into a persistently mapped buffer. The graphics thread only writes
+to that buffer. In the same view we recorded 1,708 frames over 85.4 seconds
+at 640×480 with 48 kHz stereo output. The average was 20.00 fps and the
+five-second samples ranged from 19.38 to 20.28 fps. The two main GPU passes
+took a median 12.18 and 11.48 ms. All 75,814 sampled transform results
+matched. These measurements cover a fixed view in The Armory. They do
+not establish the speed of combat or later missions.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

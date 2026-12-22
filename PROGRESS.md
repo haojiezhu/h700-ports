@@ -59,6 +59,11 @@ A follow-up that also reduced queue locking averaged 19.49 fps over 105.4 second
 Both tests used the full calibration view with stereo output enabled. The small
 difference between these samples needs repeat testing.
 
+A change to how the graphics thread writes vertex data brought the station
+average to 20.00 fps over 85.4 seconds. All 75,814 sampled vertices matched
+the reference. A separate test with an indexed material lookup averaged
+19.63 fps over 85.5 seconds. Both used 640×480 and stereo sound.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -105,6 +110,15 @@ cache and recorded 46 audio gaps. During 120.33 seconds of complete timing
 intervals the simulation advanced 57.97 seconds. We observed lower CPU and
 GPU clocks near 70 °C. An experiment with immediate OpenGL execution failed
 at startup with EGL_BAD_ACCESS. Subsequent builds use deferred execution.
+
+Reading several vertex components together at full resolution measured
+16.38 fps over 115 seconds of controlled flight. A second run used a warm
+shader cache and let the graphics worker sleep during longer waits.
+It averaged 16.48 fps over 140 seconds of control, with five-second samples
+from 10.8 to 20.8 fps and 35 audio gaps. The flight path varies between runs.
+Over 110.33 seconds of complete timing intervals the game advanced 58.65
+seconds. Graphics submission took a median 40.4 ms. The first target of
+30 fps allows 33.3 ms for a whole frame.
 
 ### Galaxy lighting
 
