@@ -121,6 +121,28 @@ five-second window during that movement averaged 20.69 fps. Looking
 down at the floor reached 30 fps with much less geometry visible. We
 exclude that view from the gameplay target.
 
+### From the shield console to Cairo Station
+
+The controller reached the shield console and held the action button until
+the game reported that the switch was on. It walked to the lift, rode up
+one floor, crossed to the tram and travelled to Cairo Station. The log
+tracks the player's position and the game's own device state. No save or
+mission skip was needed.
+
+The 2,952 frames from the first complete timing interval after walking
+began through the tram ride took 135.6 seconds. The average was **21.76 fps**
+and the five-second samples ranged from 13.89 to 27.84 fps. This includes
+compilation, time waiting for the guide and 17,659 to 54,539 triangles per
+frame. A separate fixed view with a write-only vertex buffer averaged 20.15
+fps over 85.4 seconds.
+
+The Cairo Station opening ran for about a minute before an ARM alignment
+fault in an animation channel. The test build now handles the packed
+reads with an ordinary unaligned load and a separate acquire fence.
+It also includes 102 native vertex programs. All 26,112 comparisons of
+the 30 vertex outputs passed in ARM emulation. Combat performance and
+the 30 fps milestone remain unverified.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

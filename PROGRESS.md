@@ -70,6 +70,11 @@ each one. The game recorded all four normal responses. The player then
 walked off the calibration platform. The next milestone is a repeatable
 route to a combat encounter. The 30 fps goal remains open.
 
+The controller has since completed shield calibration, ridden the lift
+and taken the tram to Cairo Station. The trip averaged **21.76 fps**
+over 135.6 seconds, including shader compilation. The game crashed
+in the next level's opening. The ARM fix is under test.
+
 ### Rogue Squadron II flight test
 
 In Death Star Attack we counted full five-second intervals with player control, excluding
@@ -139,6 +144,20 @@ The first run advanced the simulation by 66.80 seconds in 120.36 seconds
 of complete timing intervals. Median graphics submission took 39.7 ms.
 The route and time spent near the surface varied between flights. The
 last two runs give no evidence of a speedup.
+
+Two follow-up flights measured the impact of pixel load and the way the
+vertex shader looks up objects in a group. The 65% test used the previous
+binary and scaled each internal dimension. The new lookup used full size.
+
+| Trial | Controlled seconds | Mean fps | Five-second range | Audio gaps | Game time / wall time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 65% resolution | 125 | 18.14 | 15.2–21.8 | 3 | 59.66 / 100.27 s |
+| Full size with object lookup table | 90 | 16.82 | 13.9–19.1 | 7 | 44.47 / 80.24 s |
+
+The time ratio uses only complete simulation timing intervals. Median
+graphics submission took 33.8 ms and 40.3 ms respectively. Neither flight
+reached 30 fps or kept up with real time. The resolution change remains
+a diagnostic.
 
 ### Galaxy lighting
 
