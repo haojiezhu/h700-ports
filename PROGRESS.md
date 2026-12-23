@@ -34,6 +34,9 @@ with game time measurements.
 | Combined graphics changes with 80 ms audio queue | 125 s | 30.19 | 26.1–34.8 | 16 of 25 | 96.3% | 0 |
 | Combined graphics changes plus material reuse | 85 s | 30.35 | 27.4–36.3 | 8 of 17 | 95.8% | 2 |
 | Skip unneeded resets after display copy | 115 s | 31.39 | 25.0–35.0 | 20 of 23 | 100.4% | 1 |
+| Sparse projection and shared clipping tests | 120 s | 30.95 | 20.5–36.5 | 16 of 24 | 97.7% | 4 |
+| Short copies in the graphics code | 105 s | 31.46 | 23.9–36.1 | 17 of 21 | 98.3% | 2 |
+| 100 ms queue with CPU sampling off | 115 s | 30.64 | 25.5–33.6 | 14 of 23 | 97.0% | 0 |
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
 to catch up at normal speed. It can add latency. Seven of its 22 windows
@@ -66,6 +69,12 @@ and 25.22 fps**. These runs cover about 186 seconds of scripted control
 each, stopping before the pause and save. The test includes shader compilation.
 See [the mixer comparison](halo2/#restoring-the-optimized-mixer-on-a8b2ef73)
 for scene complexity and simulation speed.
+
+A third configuration averaged **32.53 fps** in scripted control and
+**22.15 fps** during the fight. It submitted more triangles. Those runs
+vary enough that we're testing checkpoint reloads to compare the same
+encounter. The first attempt returned to the menu with a profile error.
+It contributes no gameplay samples.
 
 ## 2026-12-22
 

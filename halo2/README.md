@@ -510,6 +510,29 @@ over 110.5 seconds. Copying three vertex streams together measured 25.03 fps
 over 85.3 seconds. Both returned the same answers in all six visibility
 slots over the last 900 frames.
 
+### Additional vertex programs and fewer clears
+
+The next 480×360 run averaged 32.53 fps over 185.6 seconds of control and
+22.15 fps over 60.2 seconds of combat. The fight ranged from 17.17 to
+26.05 fps, with the simulation clock at 97.98%. None of the 12 intervals
+reached 30 fps. The renderer submitted 59,142 triangles per frame during
+the fight, compared with 48,091 in the faster mixer run. That difference
+limits what a comparison of these two runs can tell us about CPU cost.
+
+All 315,633 visibility reads were ready. The renderer compared 632,303
+worker outputs and 74,985 single vertices without a difference.
+
+### Campaign saves and batch r1630
+
+The game saved an earlier checkpoint in Cairo. The first attempt to
+resume from a separate copy stopped at a profile error. The profile file
+passed the port's integrity check. Resume remains under investigation.
+
+Revision `e1ca335b` shares the placement table lookup across four
+source files. The count remains 11,303 matches. All 1,830 game units
+and 74 platform units built for ARM. The link and timing checks passed.
+The new revision still needs a gameplay measurement.
+
 ### Decomp revision `a6b59bf4`
 
 Batch r1629 added two matches, bringing the total to 11,303. The ARM build
