@@ -579,6 +579,8 @@ above reaches the same area after playing through the Armory.
 | Original queue | 23.72 fps over 60.3 s | 13.76–33.64 | 2 of 12 | 96.37% | 57,433 |
 | Grouped queue completion | 24.33 fps over 60.2 s | 13.88–35.60 | 1 of 12 | 96.44% | 55,225 |
 | Revision `b9154fb3` with material logging | 23.30 fps over 60.2 s | 13.88–30.95 | 1 of 12 | 96.64% | 57,937 |
+| Same revision with 66 materials prepared at launch | 25.48 fps over 60.3 s | 15.27–36.26 | 3 of 12 | 97.99% | 52,598 |
+| Revision `414993ee` (r1632) | 23.24 fps over 60.2 s | 14.31–26.98 | 0 of 12 | 96.44% | 58,657 |
 
 Both builds already combine visibility checks. The queue test also
 groups completion updates for adjacent vertex commands. The change
@@ -593,6 +595,16 @@ The material logging test counted 66 newly prepared materials between
 the checkpoint and the end of combat. Twenty-two first appeared in
 the combat window. Rounded counters attribute about 0.82 s to shader
 translation and compilation during the measured minute.
+
+Preparing those 66 materials at launch took 5.82 s. Only one new material
+appeared during the timed fight. The same counters recorded about 0.06 s
+of shader work in that interval. The second run also drew about 9% fewer
+triangles per frame, so the frame rate change has more than one possible
+cause. Both tests resumed the same checkpoint near 130 s.
+
+Batch r1633 (`8a960420`) brings the upstream total to 11,307 matches.
+A clean ARM build linked with no missing link symbols. The change
+touches voice code. A separate device test will measure combat.
 
 ### Decomp revision `a6b59bf4`
 

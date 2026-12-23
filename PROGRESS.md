@@ -41,6 +41,9 @@ with game time measurements.
 | Block audio decoding | 115 s | 30.43 | 23.2–34.7 | 12 of 23 | 96.1% | 0 |
 | Block audio and four-wide projection | 100 s | 31.39 | 25.2–35.2 | 14 of 20 | 97.8% | 1 |
 | Post-copy reset and block audio decoding | 110 s | 31.15 | 27.7–35.8 | 14 of 22 | 96.7% | 0 |
+| Depth discard after the last use | 125 s | 30.61 | 25.5–35.9 | 10 of 25 | 95.9% | 0 |
+| Depth discard with sparse projection | 110 s | 32.45 | 24.3–36.4 | 20 of 22 | 100.0% | 1 |
+| Same projection with reusable upload buffers | 125 s | 31.60 | 28.1–35.8 | 20 of 25 | 100.2% | 1 |
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
 to catch up at normal speed. It can add latency. In the 31.56 fps run,
@@ -50,6 +53,14 @@ The projection test reported zero differences in 48,119 checks. Its
 one audio gap and six slower windows warrant another flight test.
 The next run had no gaps in complete flight windows. Gaps still occurred
 during loading and around transitions between flight and cutscenes.
+
+The sparse projection run maintained the game clock over a 70.13 s sample.
+It had the highest mean so far, but the slowest five seconds averaged
+24.3 fps. The game issued 5,540 draws per frame during that interval,
+up from 3,643 in the preceding one. The audio gap occurred earlier
+during a 32.4 fps interval. A test reusing upload buffers had a higher
+minimum over 125 s, with five intervals under 30 fps. The game clock
+sample covered 100.17 s. Flight paths and loads vary between runs.
 
 With the 80 ms queue and the reset change, three of 23 windows fell below
 30 fps. The slowest averaged 4,947 game draw calls per frame. Across the
