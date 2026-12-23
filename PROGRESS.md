@@ -8,9 +8,9 @@ The [games table](README.md#games) shows what the current release does.
 
 ### Current CubeXX measurements
 
-Death Star Attack averaged **30.26 fps** in 115 seconds of controlled
-flight. Five-second windows ranged from **26.3 to 35.3 fps** and the game
-clock ran at 96.4% of real time during the timed portion. Halo 2 averaged **26.31 fps** under player
+Death Star Attack averaged **30.69 to 30.88 fps** over three more flights
+of 120 to 125 seconds. The game clock advanced at about 97% of real time.
+The slowest five-second stretch averaged **23.0 fps**. Halo 2 averaged **26.31 fps** under player
 control on Cairo Station, including **21.85 fps** in the first firefight.
 Neither game has sustained 30 fps throughout a test.
 See the [Cairo Station comparison](halo2/#cairo-station-audio-timing-test)
@@ -338,6 +338,24 @@ so the table cannot isolate the effect of any one change.
 In the fastest flight, 2,695 updates advanced the game by 86.86 seconds
 in 90.15 real seconds. All 52,215 sampled visibility decisions and
 22,906 texture checks agreed with the reference calculations.
+
+#### Controlled flight with a longer audio buffer
+
+All three flights below used the same thread placement and detail
+threshold as the preceding 65% run. The two smaller renders used 25%
+terrain distance and the larger one used 30%.
+
+| Internal scale per axis | Audio target | Mean fps | Five-second range | Windows at or above 30 fps | Clock speed | Audio gaps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 55% | 50 ms | 30.88 | 25.6–36.8 | 15 of 24 | 97.0% | 10 |
+| 65% | 50 ms | 30.69 | 26.9–34.1 | 16 of 24 | 96.8% | 10 |
+| 55% | 80 ms | 30.85 | 23.0–37.6 | 16 of 25 | 96.9% | 2 |
+
+The last flight also separated the command queue counters in memory.
+Its audio log showed no dropped or skipped blocks. More queued audio can
+add latency. The routes differed, so these results alone cannot say how
+much each change helped. The next goal is to keep the slow sections
+above 30 fps while the game clock keeps up.
 
 ### Galaxy lighting
 

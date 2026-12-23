@@ -357,6 +357,20 @@ to 32,000 per frame. Time waiting for visibility results rose from about
 3 ms to 9 ms per frame. This test averaged 21.41 fps over 206 seconds.
 We kept the original lighting for subsequent comparisons.
 
+### Waiting for visibility results in the Armory
+
+In the stationary tutorial view at 640×480, the renderer used to wait
+for every outstanding visibility query. Waiting only through the last
+draw needed for the requested result raised the mean from **21.67 fps**
+over 90.4 seconds to **23.48 fps** over 85.4 seconds. The latter ranged
+from 22.79 to 23.86 fps and drew about 44,000 triangles per frame.
+
+All 9,260 reads in the new test had a result available. For the last
+900 complete frames, both builds returned the same answers for the six
+stable query slots. All 117,352 worker and 45,547 single-vertex checks
+matched the reference. These measurements cover one fixed camera.
+Cairo Station combat needs a separate run.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
