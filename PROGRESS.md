@@ -6,7 +6,16 @@ The [games table](README.md#games) shows what the current release does.
 
 ## 2026-12-22
 
-### Halo 2 campaign test
+### Current CubeXX measurements
+
+The fastest Death Star Attack test averaged **25.92 fps** with reduced
+resolution and terrain detail. The latest Halo 2 run averaged **24.03 fps**
+under player control on Cairo Station, including **21.12 fps** in the
+first firefight. Both projects are still below the initial 30 fps target.
+See the [Cairo Station comparison](halo2/#cairo-station-with-the-larger-transform-queue)
+for the combat range and the difference from the earlier run.
+
+### First Halo 2 campaign test
 
 On the CubeXX the experimental 32-bit build drew the council chamber in The Heretic. After two
 physics fixes, another run reached the first-person tutorial in The Armory. We used scripted
@@ -218,7 +227,7 @@ tests and leave the installed settings unchanged.
 
 #### Terrain and scene detail on the RG CubeXX
 
-In Death Star Attack the fastest test so far averaged **24.23 fps**
+In Death Star Attack an earlier test averaged **24.23 fps**
 over 120 seconds. It ran the game clock at 75% of real time. This still
 falls short of the first target of 30 fps. The 60 fps target is further away.
 
@@ -242,6 +251,26 @@ such capture in each period gave 23.75 fps over 55 seconds for the last
 test. The full result above uses the same control flag as earlier runs.
 Respawn scenes are excluded. Different passes through the mission can
 include different scenery and effects.
+
+#### Follow-up flight tests
+
+We used the same control flag and checked a capture with the flight
+instruments visible in each period. We excluded respawns and cutscenes.
+
+| Test | Seconds in control | Mean fps | Five-second range | Audio gaps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full resolution with repeated texture settings filtered out | 120 | 17.12 | 14.1–20.1 | 25 | 55.9% |
+| Reduced resolution and earlier terrain transition | 140 | 25.47 | 18.2–31.3 | 1 | 80.6% |
+| Same view settings with revised audio processing | 145 | 25.92 | 21.9–30.7 | 1 | 81.7% |
+| Also remove more peripheral detail | 160 | 25.30 | 20.0–30.2 | 3 | 79.8% |
+
+The reduced settings used 65% of each internal dimension and changed
+terrain detail at 30% of the original distance. The picture was softer
+and the transition on the ground was visible. In the fastest run, the
+game clock advanced 90.01 seconds in 110.20 seconds of matched intervals.
+Brief readings over 30 fps did not translate to full-speed play.
+Removing more peripheral detail gave no measurable advantage in this run.
+All four tests used private builds and left installed settings unchanged.
 
 ### Galaxy lighting
 

@@ -2,6 +2,14 @@
 
 These developer tools cover input and display for the Linux port. There is no game installer here.
 
+## Current status
+
+The experimental ARM build reaches the first firefight on Cairo Station
+with stereo output. The [latest combat test](#cairo-station-with-the-larger-transform-queue)
+averaged 21.12 fps during that fight. The first goal is a sustained 30 fps,
+with 60 fps as a longer-term target. These are scripted development tests.
+Physical controls, speaker quality and save persistence still need separate checks.
+
 ## Startup on the CubeXX
 
 The experimental Linux port linked all 1,828 game source files with 66 platform files and ARM helpers.
@@ -264,6 +272,27 @@ Rejecting offscreen draws left about 43,500 triangles in this view.
 The larger queue occasionally filled up even with 128 slots. All sampled
 vertex comparisons matched. None of these tests delivered 30 fps.
 Use the Cairo Station results for combat performance.
+
+### Cairo Station with the larger transform queue
+
+The next campaign test used 128 transform slots, a four-millisecond
+audio scheduling window and 48 kHz stereo output. We measured complete
+intervals between game ticks after control returned. The approach,
+firefight and later view are subsets of the entire run. We included
+shader compilation during play and excluded the preceding cinematic.
+
+| Part of Cairo Station | Seconds | Mean fps | Five-second range |
+| --- | ---: | ---: | ---: |
+| Approach | 45.4 | 27.92 | 23.48–30.00 |
+| First firefight | 65.4 | 21.12 | 15.04–24.61 |
+| Later view | 80.4 | 23.32 | 22.69–23.89 |
+| All complete intervals under control | 236.8 | 24.03 | 15.04–30.00 |
+
+The earlier run averaged 19.59 fps during the fight and 25.16 fps
+overall. This run was faster in combat and slower overall. The later
+view contained about 65,000 triangles per frame. The two runs can differ
+in scene content and timing. Across the new campaign test all 470,866
+sampled vertex results matched the reference.
 
 ## Audio on the 32-bit build
 
