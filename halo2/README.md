@@ -565,6 +565,35 @@ before the firefight. On a fresh launch, the game offered Resume and
 returned to Cairo Station from a copy of the saved profile. The first
 reload had no game tick markers, so it supplies no combat frame rate.
 
+### Checkpoint comparisons
+
+The test now keeps a marker active after the menu inputs end. The game
+resumed tick 1,669 on Normal with the same player position as before
+the save. Each measurement uses complete reports from ticks 2,000
+through 3,950 at 480×360. This route starts a new process and includes
+the work to prepare materials as the fight develops. The longer route
+above reaches the same area after playing through the Armory.
+
+| Build | First fight | Range | Intervals at 30 fps or more | Game clock | Triangles per frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original queue | 23.72 fps over 60.3 s | 13.76–33.64 | 2 of 12 | 96.37% | 57,433 |
+| Grouped queue completion | 24.33 fps over 60.2 s | 13.88–35.60 | 1 of 12 | 96.44% | 55,225 |
+| Revision `b9154fb3` with material logging | 23.30 fps over 60.2 s | 13.88–30.95 | 1 of 12 | 96.64% | 57,937 |
+
+Both builds already combine visibility checks. The queue test also
+groups completion updates for adjacent vertex commands. The change
+in workload makes the small frame rate difference inconclusive.
+
+Batch r1631 added two matches. The ARM build verified that exactly two
+graphics imports went away. The newer code uses shared operations
+for depth bias and vertex constants. Batch r1632 added another match
+for 11,306 total. All 1,830 game units and 74 platform units built and
+linked. The timing checks passed, including 100,000 consecutive frames.
+The material logging test counted 66 newly prepared materials between
+the checkpoint and the end of combat. Twenty-two first appeared in
+the combat window. Rounded counters attribute about 0.82 s to shader
+translation and compilation during the measured minute.
+
 ### Decomp revision `a6b59bf4`
 
 Batch r1629 added two matches, bringing the total to 11,303. The ARM build
