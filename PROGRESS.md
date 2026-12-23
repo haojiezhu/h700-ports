@@ -83,6 +83,9 @@ with game time measurements.
 | Reuse attribute layouts and scan vertex indices together | 130 s | 30.97 | 24.5–37.2 | 15 of 26 | 96.2% | 1 |
 | Delay the projected size check until other visibility tests finish | 115 s | 31.95 | 26.2–35.5 | 19 of 23 | 99.6% | 0 |
 | Use fixed lengths for common graphics commands | 120 s | 32.35 | 29.6–36.8 | 22 of 24 | 99.7% | 0 |
+| Wake the command processor on queue drain with texture tracking | 90 s | 32.39 | 29.0–35.4 | 17 of 18 | 99.7% | 0 |
+| Combine queue wakeups with changes to command delivery | 95 s | 31.97 | 27.9–35.3 | 16 of 19 | 97.4% | 0 |
+| Combine faster command decoding and cached vertex layouts | 115 s | 33.55 | 28.8–36.3 | 22 of 23 | 101.7% | 0 |
 
 Delaying framebuffer detachment averaged 30.07 fps for 105 seconds.
 Only nine of 21 intervals reached 30 fps, and the game clock advanced
@@ -116,6 +119,19 @@ detail settings. All 19,680 sampled texture checks passed.
 The preceding test issued 3,754 draw calls per frame on average, compared
 with 3,748 draw calls in this one. The two routes are close in draw
 count, but each uses a separate flight. Neither held 30 fps throughout.
+
+Combining faster command decoding with cached vertex layouts averaged
+**33.55 fps over 115 seconds**. One of the 23 five-second intervals fell
+below 30 fps. The game clock advanced 91.67 seconds during the 90.17
+seconds with complete timing samples. That is 1.7% fast. The two-minute
+run remains the reference while we check the clock and repeatability.
+
+**Do the RG CubeXX controls work in Rogue Leader?** The development
+build used for the two-minute run registered both tested face buttons
+and the analog stick. Holding FN and pressing Start returned to the
+handheld menu and restored the previous CPU settings. This was an
+automated input check during startup. The flight measurements above
+come from separate first-mission tests.
 
 **Correction on the repeat flights.** We archived an earlier validation
 log to the PC to save space on the handheld. The test launcher still

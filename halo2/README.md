@@ -628,6 +628,10 @@ above reaches the same area after playing through the Armory.
 | r1642 keeping filter coefficients in registers | 25.14 fps over 60.3 s | 17.71–33.99 | 1 of 12 | 98.72% | 55,938 |
 | r1642 with filter and audio timing changes | 23.93 fps over 60.3 s | 18.59–32.89 | 1 of 12 | 98.92% | 59,560 |
 | r1642 counting mix time toward the audio interval | 27.28 fps over 60.3 s | 18.12–36.63 | 4 of 12 | 98.96% | 54,057 |
+| r1642 with a corrected reciprocal for audio interpolation | 26.21 fps over 60.3 s | 18.09–36.23 | 4 of 12 | 98.53% | 52,459 |
+| r1642 with interpolation, filtering and timing | 25.34 fps over 60.2 s | 16.90–33.78 | 3 of 12 | 98.91% | 60,490 |
+| r1642 comparing the pixel settings used by each program | 25.84 fps over 60.2 s | 16.37–35.37 | 2 of 12 | 98.71% | 55,470 |
+| r1642 game with updated upstream sound and mixer timing | 22.39 fps over 60.2 s | 18.49–25.90 | 0 of 12 | 98.54% | 63,510 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -728,6 +732,18 @@ matched the code that calculates force and torque for hovering vehicles.
 The upstream total reached 11,324 of 11,326 game functions. The RG CubeXX
 completed the Cairo Station test at 26.77 fps. The scene has no vehicle
 handling test.
+
+**Can Halo 2 reopen a named profile on the RG CubeXX?** Yes. The
+development build that averaged 27.28 fps in Cairo Station created a
+test profile, reopened it after a restart and selected it by name.
+The campaign menu appeared and the handheld returned to its system
+menu on exit. These automated checks used a separate test profile.
+
+The [upstream sound update](https://github.com/kirklandsig/halo2-decompiled/commit/e127e3e7ac1a9252a2407f861d2f0dd6b854ed71)
+uses the 48 kHz output clock as the pitch reference. The handheld test
+rebuilt all 21 sound components together. [Benchmark details](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md)
+cover the audio comparison and its limits. The updated run averaged
+22.39 fps with about 17% more triangles per frame.
 
 With the audio timing change alone, Cairo Station averaged **27.28 fps**
 on r1642. Four of the twelve intervals reached 30 fps. That run drew
