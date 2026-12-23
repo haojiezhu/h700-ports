@@ -325,6 +325,24 @@ the interpreter on 14 programs. The test used the reference result on a
 mismatch and disabled that path for the affected program. The campaign
 measurements above used the earlier renderer.
 
+### Armory checks after updating the game code
+
+These measurements use the same handheld renderer and full internal
+resolution in the stationary tutorial view. The newer game code drew
+about 500 more triangles per frame.
+
+| Test | Seconds | Mean fps | Sample range |
+| --- | ---: | ---: | ---: |
+| Updated game code | 105.4 | 21.70 | 21.12–22.40 |
+| Same update with a shorter minimum campaign interval | 90.4 | 21.61 | 20.10–22.26 |
+| Earlier game code with corrected single-vertex math | 90.5 | 22.89 | 22.10–23.20 |
+
+The shorter interval gave no measurable improvement in this view.
+Using scalar division and square root for individual vertices fixed
+the discrepancies seen in the earlier test. All 45,554 sampled
+single-vertex results and 110,711 worker results agreed with the
+reference in that run. These are separate from the Cairo combat tests.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

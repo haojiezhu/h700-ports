@@ -8,9 +8,9 @@ The [games table](README.md#games) shows what the current release does.
 
 ### Current CubeXX measurements
 
-The latest Death Star Attack flight averaged **27.56 fps** at 55% internal
-resolution on each axis. At 65%, a slightly sharper test averaged **27.26 fps**.
-Neither held full game speed. Halo 2 averaged **26.31 fps** under player
+Death Star Attack averaged **29.42 fps** at 55% internal resolution on
+each axis and **29.05 fps** at 65%. The game clock ran at about 94% of
+real time in both tests. Halo 2 averaged **26.31 fps** under player
 control on Cairo Station, including **21.85 fps** in the first firefight.
 Both projects are still below the initial 30 fps target.
 See the [Cairo Station comparison](halo2/#cairo-station-audio-timing-test)
@@ -294,6 +294,27 @@ runs to control periods with a matching flight instrument capture gave
 27.59 and 27.20 fps over 120 seconds each. The softer picture brought no
 clear advantage. The game clock advanced 79.74 seconds in 90.20 seconds
 of matched intervals in the last run.
+
+#### Flight with ARM vector instructions
+
+The first change evaluates the three coordinates of a position together.
+The second tests four positions at a time to decide whether the whole draw
+can be skipped. In the two latest flights, all 42,999 and 45,047 sampled
+decisions agreed with the original visibility test.
+
+| Projection method | Internal dimensions | Seconds in control | Mean fps | Five-second range | Audio gaps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One position | 65% | 75 | 27.76 | 24.6–33.8 | 1 | 89.5% |
+| One position | 55% | 125 | 28.46 | 24.1–37.0 | 0 | 91.1% |
+| Four positions | 65% | 105 | 29.05 | 25.7–34.3 | 3 | 93.4% |
+| Four positions | 55% | 105 | 29.42 | 24.4–34.4 | 1 | 93.6% |
+
+The 65% tests used 30% terrain distance and the 55% tests used 25%.
+The first test sent draws in groups of 16 and the others used eight.
+Flight paths varied. The second pair still had intervals below 26 fps.
+The simulation percentages use complete ten-second intervals during
+player control. In the last run, 65.61 seconds of game time elapsed
+over 70.09 seconds of real time.
 
 ### Galaxy lighting
 
