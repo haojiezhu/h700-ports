@@ -8,14 +8,14 @@ The [games table](README.md#games) shows what the current release does.
 
 ### Rogue Squadron II
 
-Death Star Attack averaged **30.30 fps** over 125 seconds of scripted flight.
-The audio log recorded zero gaps, drops or skips. The slowest five seconds
-averaged **26.6 fps**. We still need to improve the slow sections.
+Death Star Attack averaged **31.56 fps** over 110 seconds of controlled
+flight with the 100 ms audio queue. The slowest five seconds averaged
+**28.5 fps**. That run recorded no audio gaps.
 
-Both runs used 65% resolution per axis, 30% terrain distance, an eight-pixel
-detail threshold and an 80 ms audio queue. These settings reduce distant
-detail and can add sound latency. The clock column uses the portions with
-game time measurements.
+The first two runs used 65% resolution per axis, 30% terrain distance, an
+eight-pixel detail threshold and an 80 ms audio queue. These settings reduce
+distant detail and can add sound latency. The clock column uses the portions
+with game time measurements.
 
 | Run | Flight time | Mean fps | Five-second range | Windows at or above 30 fps | Clock speed | Audio gaps |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -32,11 +32,18 @@ game time measurements.
 | GX command sizing | 90 s | 31.08 | 27.7–36.6 | 11 of 18 | 97.9% | 1 |
 | GX command sizing and 100 ms audio queue | 110 s | 31.56 | 28.5–35.6 | 15 of 22 | 99.4% | 0 |
 | Combined graphics changes with 80 ms audio queue | 125 s | 30.19 | 26.1–34.8 | 16 of 25 | 96.3% | 0 |
+| Combined graphics changes plus material reuse | 85 s | 30.35 | 27.4–36.3 | 8 of 17 | 95.8% | 2 |
+| Skip unneeded resets after display copy | 115 s | 31.39 | 25.0–35.0 | 20 of 23 | 100.4% | 1 |
 
-The 100 ms audio run gave the highest mean frame rate and the closest
-match to real time in this set. It also gave five-millisecond audio blocks
-four more chances to catch up at normal speed. The longer queue can add
-latency. Seven of 22 controlled windows still fell below 30 fps.
+The 100 ms queue gave five-millisecond audio blocks four more chances
+to catch up at normal speed. It can add latency. Seven of its 22 windows
+fell below 30 fps.
+
+With the 80 ms queue and the reset change, three of 23 windows fell below
+30 fps. The slowest averaged 4,947 game draw calls per frame. Across the
+whole run, including menus, the last counter showed 9,726 of 9,728 resets
+skipped. Flight conditions varied. The game clock figure covers 80.12
+seconds with timing data, including small variations at window boundaries.
 
 In the separate mapped upload test, texture image calls took 1.33 ms per
 frame across 416 sampled frames. The earlier timed flight measured 2.62 ms
@@ -53,11 +60,12 @@ does not establish a 30 fps minimum.
 
 ### Halo 2
 
-Cairo Station averaged **29.94 fps** over 251 seconds of scripted control at
-480×360. The approach averaged **44.25 fps** and the firefight averaged
-**22.73 fps**. The game clock advanced at 99.2% of real time.
-See [Cairo Station at 480×360](halo2/#cairo-station-at-480-by-360) for the
-combat timings and memory measurements.
+Two Cairo Station runs with the optimized mixer and music decoder averaged
+**34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76
+and 25.22 fps**. These runs cover about 186 seconds of scripted control
+each, stopping before the pause and save. The test includes shader compilation.
+See [the mixer comparison](halo2/#restoring-the-optimized-mixer-on-a8b2ef73)
+for scene complexity and simulation speed.
 
 ## 2026-12-22
 

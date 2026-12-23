@@ -484,9 +484,38 @@ inside the decoder in the first minute. Listening checks are still open.
 The firefight averaged 48,091 triangles per frame, about 15% fewer than
 in the previous run. The difference in scene complexity and the change
 in audio processing both matter when interpreting the gain. All 325,228
-visibility reads were ready. The latest ARM build of `b2a2f901` also
-passed the link and timing checks with 11,301 matched functions. That
-revision still needs its own measurements.
+visibility reads were ready. The ARM build of `b2a2f901` also
+passed the link and timing checks with 11,301 matched functions.
+
+### Render state comparisons on the same game revision
+
+A second run on `a8b2ef73` compared render state in blocks using NEON.
+It reached the same position for the firefight. It averaged 48,830
+triangles and 448 draws per frame there. Frame rates were lower through
+the fight. A repeat is needed to separate the code change from normal
+variation in the encounter.
+
+| Section | Mean fps | Window range | At least 30 fps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: |
+| Scripted control, 185.6 s | 33.18 | 17.15–59.95 | 24 of 37 | 98.77% |
+| Approach, 45.1 s | 43.88 | 24.43–59.95 | 7 of 9 | 97.93% |
+| First firefight, 60.2 s | 25.22 | 17.15–34.28 | 3 of 12 | 98.98% |
+| Later view, 30.1 s | 35.35 | 34.63–35.86 | 6 of 6 | 100.00% |
+
+All 346,002 visibility reads were ready. The renderer compared 601,226
+worker outputs and 74,929 single vertices with no differences.
+
+In a separate Armory test on `b72d2c53`, the fixed view measured 24.97 fps
+over 110.5 seconds. Copying three vertex streams together measured 25.03 fps
+over 85.3 seconds. Both returned the same answers in all six visibility
+slots over the last 900 frames.
+
+### Decomp revision `a6b59bf4`
+
+Batch r1629 added two matches, bringing the total to 11,303. The ARM build
+includes both functions and kept the same platform code and external
+references. It passed the timing checks. The gameplay figures above are
+from earlier revisions.
 
 The separate Armory check of the nonfinite fallback and streamed buffers
 averaged 25.03 fps over 85.3 seconds. All 9,564 visibility reads were ready.
