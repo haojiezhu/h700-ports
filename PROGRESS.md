@@ -8,12 +8,13 @@ The [games table](README.md#games) shows what the current release does.
 
 ### Current CubeXX measurements
 
-The fastest Death Star Attack test averaged **25.92 fps** with reduced
-resolution and terrain detail. The latest Halo 2 run averaged **24.03 fps**
-under player control on Cairo Station, including **21.12 fps** in the
-first firefight. Both projects are still below the initial 30 fps target.
-See the [Cairo Station comparison](halo2/#cairo-station-with-the-larger-transform-queue)
-for the combat range and the difference from the earlier run.
+The latest Death Star Attack flight averaged **27.56 fps** at 55% internal
+resolution on each axis. At 65%, a slightly sharper test averaged **27.26 fps**.
+Neither held full game speed. Halo 2 averaged **26.31 fps** under player
+control on Cairo Station, including **21.85 fps** in the first firefight.
+Both projects are still below the initial 30 fps target.
+See the [Cairo Station comparison](halo2/#cairo-station-audio-timing-test)
+for the combat range and the difference in scene complexity.
 
 ### First Halo 2 campaign test
 
@@ -266,11 +267,33 @@ instruments visible in each period. We excluded respawns and cutscenes.
 
 The reduced settings used 65% of each internal dimension and changed
 terrain detail at 30% of the original distance. The picture was softer
-and the transition on the ground was visible. In the fastest run, the
+and the transition on the ground was visible. With the revised audio processing, the
 game clock advanced 90.01 seconds in 110.20 seconds of matched intervals.
 Brief readings over 30 fps did not translate to full-speed play.
 Removing more peripheral detail gave no measurable advantage in this run.
 All four tests used private builds and left installed settings unchanged.
+
+#### Texture reuse in flight
+
+The test build tracks writes to texture memory. When the game changes
+tracked memory, the renderer resumes checking the texture contents.
+The first run rechecked all 168,229 matches. Later runs tracked textures
+from the start of flight and sampled the matches. All sampled checks agreed.
+
+| Death Star Attack test | Seconds in control | Mean fps | Five-second range | Audio gaps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Recheck every match | 75 | 25.78 | 22.5–32.4 | 0 | 80.8% |
+| Start tracking in flight | 115 | 26.78 | 18.7–34.6 | 14 | 84.3% |
+| Reuse compiled shaders and send smaller groups of draws | 140 | 27.26 | 22.5–33.0 | 0 | 86.9% |
+| Reduce resolution and change terrain detail earlier | 125 | 27.56 | 23.9–36.3 | 0 | 88.4% |
+
+We counted complete five-second intervals with player control. The first
+three runs used 65% internal dimensions and 30% terrain distance. The last
+used 55% and 25% with the original draw group size. Restricting the last two
+runs to control periods with a matching flight instrument capture gave
+27.59 and 27.20 fps over 120 seconds each. The softer picture brought no
+clear advantage. The game clock advanced 79.74 seconds in 90.20 seconds
+of matched intervals in the last run.
 
 ### Galaxy lighting
 

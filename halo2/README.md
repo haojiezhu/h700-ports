@@ -294,6 +294,37 @@ view contained about 65,000 triangles per frame. The two runs can differ
 in scene content and timing. Across the new campaign test all 470,866
 sampled vertex results matched the reference.
 
+### Cairo Station audio timing test
+
+The same executable ran with a requested 3 ms audio service interval.
+The device reported 48 kHz stereo throughout the test. Game tick windows
+identify the approach and the first firefight. The measurements include
+frames spent compiling shaders.
+
+| Section | Seconds | Mean fps | Sample range |
+| --- | ---: | ---: | ---: |
+| Approach | 45.2 | 27.94 | 23.11–30.00 |
+| First firefight | 60.4 | 21.85 | 13.48–26.04 |
+| Later view | 80.3 | 27.91 | 27.36–28.75 |
+| All controlled play | 231.1 | 26.31 | 13.48–30.03 |
+
+The previous test averaged 24.03 fps overall and 21.12 in combat. The
+later view drew about 47,000 triangles per frame this time, down from
+65,000. That makes it difficult to separate the effect of audio timing
+from the lighter workload. All 523,188 sampled vertex results agreed.
+
+### Armory resolution comparison
+
+At the same stationary view the full-size test averaged 22.62 fps over
+85.3 seconds. Rendering at 480 by 360 gave 24.63 fps over 85.4 seconds.
+The median GPU times for the two largest passes fell from 12.91 and
+11.59 ms to 8.42 and 7.27 ms. The picture was visibly softer.
+
+A separate experiment to accelerate individual vertices disagreed with
+the interpreter on 14 programs. The test used the reference result on a
+mismatch and disabled that path for the affected program. The campaign
+measurements above used the earlier renderer.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
