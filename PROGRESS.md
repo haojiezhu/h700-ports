@@ -65,7 +65,7 @@ with game time measurements.
 | Queue drain wakeup and cached vertex layouts | 130 s | 28.70 | 23.4–34.9 | 7 of 26 | 92.4% | 3 |
 | Frequently used functions grouped by flight profile | 135 s | 29.31 | 26.7–35.0 | 8 of 27 | 93.7% | 0 |
 | Swapped graphics command worker cores | 125 s | 29.02 | 25.2–35.3 | 9 of 25 | 92.2% | 0 |
-| Repeat of the 32.83 fps triangle strip and fan build | 140 s | 28.87 | 25.0–34.9 | 8 of 28 | 92.1% | 1 |
+| Repeat of the 32.83 fps build with full texture checks | 140 s | 28.87 | 25.0–34.9 | 8 of 28 | 92.1% | 1 |
 | Combined depth and stencil cleanup | 120 s | 29.06 | 25.1–34.8 | 8 of 24 | 92.1% | 0 |
 | Reuse texture upload buffers | 120 s | 28.77 | 25.7–35.9 | 5 of 24 | 93.2% | 0 |
 | Group graphics queue notifications | 135 s | 29.58 | 26.0–34.1 | 9 of 27 | 94.2% | 0 |
@@ -83,6 +83,16 @@ Only nine of 21 intervals reached 30 fps, and the game clock advanced
 at 96.3% of real time. The next flight issued 3,879 draws per frame
 against 3,704 in that run and averaged 29.35 fps. Neither flight had
 an audio gap during controlled play.
+
+**Correction on the repeat flights.** We archived an earlier validation
+log to the PC to save space on the handheld. The test launcher still
+looked for it on the device. Without that evidence, it checked texture
+contents in full. This affected the repeats of both the 32.45 and
+32.83 fps builds, along with the later tests through the 29.35 fps
+texture and visibility run. The original flights used memory tracking
+to skip checks for unchanged textures. Both the tracking setting and
+the scene workload varied, so these pairs cannot isolate the cost of
+texture checking.
 
 The same executable averaged 32.45 and 29.35 fps in two controlled
 flights. The second flight averaged about 3,801 draws per frame versus
