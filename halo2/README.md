@@ -16,6 +16,13 @@ goal is a sustained 30 fps, with 60 fps as a longer-term target.
 Automated controller events on the handheld created and reopened a named
 profile. Speaker quality and extended manual play still need human review.
 
+If you have a build, try reopening a profile after a normal exit. Note
+the model, build, mission and the last input you made before any problem.
+Hold FN and press Start to return to the Knulli menu. The
+[testing guide](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/TESTING.md) explains how to help with or without a build.
+[File a report](https://github.com/kirklandsig/halo-2-anbernic-h700/issues/new?template=test-report.yml) with the steps to reproduce the problem. Keep
+game files and saves private.
+
 ## Early startup tests on the CubeXX
 
 The experimental Linux port linked all 1,828 game source files with 66 platform files and ARM helpers.

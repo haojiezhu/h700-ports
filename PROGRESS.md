@@ -8,7 +8,7 @@ The [games table](README.md#games) lists releases and playable development build
 
 ### Rogue Squadron II
 
-The fastest Star Wars Rogue Squadron II: Rogue Leader test averaged
+An earlier Star Wars Rogue Squadron II: Rogue Leader test averaged
 **32.83 fps** over two minutes of controlled flight in Death Star Attack.
 Twenty of 24 five-second intervals reached 30 fps. The low was **27.7 fps**.
 The game clock ran at 99.4% over 80.07 seconds of timing data. One audio
@@ -91,6 +91,33 @@ with game time measurements.
 | Limit the game clock adjustment during flight | 130 s | 30.84 | 26.9–35.9 | 17 of 26 | 97.5% | 0 |
 | Track changed textures and recheck palettes | 120 s | 30.94 | 26.3–35.5 | 16 of 24 | 98.0% | 0 |
 | Combine texture tracking with the new command parser | 110 s | 32.47 | 28.3–35.1 | 20 of 22 | 99.4% | 0 |
+
+#### How often did individual frames take longer than 33.33 ms?
+
+Skipping empty overlays avoided 7,732 of 9,984 overlay passes counted
+across one test. Flight averaged 31.87 fps, with no audio gaps and a
+five-second low of 29.1 fps. Even so, 891 of 4,195 intervals between
+successful frame submissions took more than 1/30 second.
+
+| Death Star Attack test | Timed flight | Mean fps | Low fps | At least 30 fps | Audio gaps | Game clock | Over 1/30 s | 99th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reference with per-frame timing | 115 s | 32.14 | 23.4 | 19 of 23 | 1 | 97.51% over 90 s | 753 of 5,054 | 85.1 ms |
+| Revised command parser | 115 s | 31.49 | 27.7 | 16 of 23 | 0 | 97.73% over 120 s | 1,053 of 4,984 | 89.6 ms |
+| Skip empty overlays | 95 s | 31.87 | 29.1 | 15 of 19 | 0 | 100.80% over 60 s | 891 of 4,195 | 58.7 ms |
+| Revised parser and skip empty overlays | 95 s | 32.07 | 29.1 | 17 of 19 | 1 | 99.29% over 70 s | 734 of 4,004 | 77.9 ms |
+| Repeat with empty overlays skipped | 125 s | 31.80 | 26.0 | 20 of 25 | 2 | 98.04% over 90 s | 989 of 5,078 | 75.9 ms |
+| Draw eligible overlays in the main pass | 80 s | 32.07 | 28.7 | 14 of 16 | 1 | 100.21% over 70 s | 703 of 3,973 | 79.5 ms |
+| Update only changed rows in two textures | 115 s | 31.27 | 27.3 | 14 of 23 | 0 | 98.76% over 100 s | 1,367 of 4,856 | 64.2 ms |
+
+The first five measurements use complete five-second stretches of
+controlled flight. The clock column uses the available timing samples.
+For the last two columns we record the time after each successful
+buffer swap. We use consecutive swaps within the same stretch of
+player control, including partial stretches, and exclude gaps across
+cutscenes. This measures application timing. The screen can refresh
+on a different schedule. Flight paths vary between runs.
+
+#### Earlier flight tests
 
 Delaying framebuffer detachment averaged 30.07 fps for 105 seconds.
 Only nine of 21 intervals reached 30 fps, and the game clock advanced

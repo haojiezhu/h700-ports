@@ -30,6 +30,8 @@
 ## Links
 
 - [Halo 2 device benchmarks](https://kirklandsig.github.io/halo-2-anbernic-h700/)
+- [Halo 2 testing guide](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/TESTING.md)
+- [Report a Halo 2 test](https://github.com/kirklandsig/halo-2-anbernic-h700/issues/new?template=test-report.yml)
 - [Source code](https://github.com/kirklandsig/h700-ports)
 - [Downloads](https://github.com/kirklandsig/h700-ports/releases)
 - [Which handhelds have the H700 chip](https://github.com/kirklandsig/h700-ports#which-handhelds-have-the-h700-chip)

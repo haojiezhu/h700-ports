@@ -22,7 +22,9 @@ Native ports of Wii, Nintendo 3DS, GameCube and Xbox games for handhelds with th
 | [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) | Xbox | 34.72 fps on the scripted route, 26.59 fps in the first Cairo Station fight | Playable in testing, opening campaign |
 | [Halo 3](https://github.com/kirklandsig/halo-3-anbernic-h700) | Xbox 360 | see its page | In development, own repository |
 
-These two previews use automated controller input. The figures are averages from individual runs. Both games can drop below 30 fps. Rogue Leader also reduces resolution and distant detail.
+Halo 2 and Rogue Leader both drop below 30 fps. The averages above come from separate runs with automated input on the handheld. Rogue Leader also reduces resolution and distant detail. On the tested Knulli builds, hold FN and press Start to return to the menu.
+
+Testing Halo 2? Record your handheld model, build, mission and what happened. [Read the testing guide](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/TESTING.md) or [send a test report](https://github.com/kirklandsig/halo-2-anbernic-h700/issues/new?template=test-report.yml).
 
 Speeds were measured on one RG CubeXX at its normal 1.5 GHz, in the levels and matches we played. When the picture rate drops, the Wii games skip pictures to keep their real speed.
 
