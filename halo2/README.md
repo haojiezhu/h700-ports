@@ -463,8 +463,30 @@ workloads rule out attributing that difference to a single matched function.
 In the second fight, sound routines accounted for about 27% of main thread
 samples. The earlier build with local audio optimizations measured about
 8% in the same section. These are sampled CPU shares. Several other parts
-of the runtime also changed. The next comparison restores the local mixer
-optimizations and tests a music decoder on the handheld.
+of the runtime also changed.
+
+### Restoring the optimized mixer on `a8b2ef73`
+
+This run used the same scoring cutoff, camera location in the firefight
+and resolution. The optimized mixer moved more work to the sound thread.
+Sound routines fell to about 8.6% of main-thread samples in combat.
+The game loaded the 32-bit decoder from its test folder. Two input sizes
+produced identical output on the device. CPU samples confirmed activity
+inside the decoder in the first minute. Listening checks are still open.
+
+| Section | Mean fps | Window range | At least 30 fps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: |
+| Scripted control, 185.7 s | 34.01 | 14.75–59.74 | 27 of 37 | 98.45% |
+| Approach, 45.1 s | 43.69 | 23.55–59.74 | 8 of 9 | 97.75% |
+| First firefight, 60.2 s | 26.76 | 18.73–35.97 | 5 of 12 | 98.41% |
+| Later view, 30.1 s | 35.83 | 35.48–36.32 | 6 of 6 | 100.00% |
+
+The firefight averaged 48,091 triangles per frame, about 15% fewer than
+in the previous run. The difference in scene complexity and the change
+in audio processing both matter when interpreting the gain. All 325,228
+visibility reads were ready. The latest ARM build of `b2a2f901` also
+passed the link and timing checks with 11,301 matched functions. That
+revision still needs its own measurements.
 
 The separate Armory check of the nonfinite fallback and streamed buffers
 averaged 25.03 fps over 85.3 seconds. All 9,564 visibility reads were ready.

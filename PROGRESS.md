@@ -30,10 +30,13 @@ game time measurements.
 | Framebuffer reuse with revised timers | 115 s | 30.44 | 23.8–33.4 | 15 of 23 | 96.9% | 3 |
 | Paired arithmetic | 125 s | 30.19 | 23.9–35.6 | 10 of 25 | 95.1% | 0 |
 | GX command sizing | 90 s | 31.08 | 27.7–36.6 | 11 of 18 | 97.9% | 1 |
+| GX command sizing and 100 ms audio queue | 110 s | 31.56 | 28.5–35.6 | 15 of 22 | 99.4% | 0 |
+| Combined graphics changes with 80 ms audio queue | 125 s | 30.19 | 26.1–34.8 | 16 of 25 | 96.3% | 0 |
 
-Reusing material data across groups gave the highest game clock speed in
-this set with no recorded audio gaps. Seven of its 22 five-second windows
-fell below 30 fps. Framebuffer reuse gave the highest mean frame rate.
+The 100 ms audio run gave the highest mean frame rate and the closest
+match to real time in this set. It also gave five-millisecond audio blocks
+four more chances to catch up at normal speed. The longer queue can add
+latency. Seven of 22 controlled windows still fell below 30 fps.
 
 In the separate mapped upload test, texture image calls took 1.33 ms per
 frame across 416 sampled frames. The earlier timed flight measured 2.62 ms
