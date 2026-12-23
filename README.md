@@ -17,7 +17,7 @@ Native ports of Wii, Nintendo 3DS, GameCube and Xbox games for handhelds with th
 | [New Super Mario Bros. Wii](nsmbw/) | Wii | 60 fps | Playable |
 | [Super Mario Galaxy](galaxy/) | Wii | 60 fps in most levels, 41-56 in the heaviest | Playable |
 | [Super Smash Bros. Brawl](brawl/) | Wii | 35-60 fps with 2 fighters, about 30 with 4 | Playable |
-| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | 32.83 fps over 120 s of controlled flight in Death Star Attack | Playable in testing, first mission |
+| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | 28.87 and 32.83 fps in two Death Star Attack flights with the same build | Playable in testing, first mission |
 | [Halo: Combat Evolved](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx) | Xbox / PC | see its page | Playable, own repository |
 | [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) | Xbox | 34.72 fps on the scripted route, 26.59 fps in the first Cairo Station fight | Playable in testing, opening campaign |
 | [Halo 3](https://github.com/kirklandsig/halo-3-anbernic-h700) | Xbox 360 | see its page | In development, own repository |
@@ -75,7 +75,7 @@ It moves our launchers to `roms/wii` and `roms/3ds`, and adds an Xbox entry for 
 ## Questions
 
 **Can the RG CubeXX run Rogue Squadron II: Rogue Leader?**
-Yes. In Death Star Attack, a two-minute flight averaged 32.83 fps. The slowest five seconds averaged 27.7 fps. The build reduces resolution and distant detail.
+Yes. One Death Star Attack flight averaged 32.83 fps over 120 seconds. The same build averaged 28.87 fps over 140 seconds in a repeat. The slowest five-second intervals averaged 27.7 and 25.0 fps, respectively. The build reduces resolution and distant detail.
 
 **Is Halo 2 playable on the Anbernic RG CubeXX?**
 Yes. The native ARM build reaches the Armory and Cairo Station with controller input and stereo output. Combat averaged 26.59 fps on a route that averaged 34.72 fps overall.

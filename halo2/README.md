@@ -604,6 +604,10 @@ above reaches the same area after playing through the Armory.
 | r1636 with state and binding reuse | 26.27 fps over 60.2 s | 17.10–36.37 | 3 of 12 | 98.67% | 53,515 |
 | r1636 with 24 source files compiled to Thumb-2 | 27.38 fps over 60.2 s | 17.97–37.05 | 4 of 12 | 98.73% | 49,823 |
 | r1636 with Thumb-2 and grouped code | 25.29 fps over 60.3 s | 17.13–33.83 | 2 of 12 | 98.92% | 54,715 |
+| 6e8a4079 with graphics state reuse | 26.33 fps over 60.3 s | 16.88–35.65 | 3 of 12 | 98.80% | 52,646 |
+| r1636 with aligned vertex copies | 27.43 fps over 60.2 s | 17.14–36.49 | 4 of 12 | 98.95% | 51,724 |
+| r1637 with graphics state reuse | 27.13 fps over 60.2 s | 17.29–37.49 | 4 of 12 | 99.03% | 51,285 |
+| r1637 with state reuse, Thumb-2 and aligned copies | 26.63 fps over 60.2 s | 18.34–36.08 | 3 of 12 | 98.88% | 52,524 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -657,6 +661,19 @@ changed the PC port and ten game source files. The ARM cross-build compiled
 1,833 game files and 80 platform files. It linked and passed 1,638,400
 timing cases. The CubeXX comparison pairs that game code with the existing
 OpenGL ES renderer to keep the graphics settings constant.
+
+The same approach on [r1637](https://github.com/kirklandsig/halo2-decompiled/commit/41dab3bcdab4b791e37f77eb435f0c016f2ac72e)
+averaged **27.13 fps** in the first Cairo firefight. The slowest five
+seconds averaged 17.29 fps. Three of twelve intervals reached 30 fps
+when we added Thumb-2 code and aligned vertex copies. The latter run
+also drew more triangles.
+
+[Revision r1639](https://github.com/kirklandsig/halo2-decompiled/commit/6c4b04865010a6df3a71f4a29cfad860692865b1)
+matches 11,321 of 11,326 game functions. It changes three source files,
+including the routine for a character taking a step along a path.
+The handheld ARM build linked all 1,833 game units and 80 platform
+units and passed 1,638,400 timing cases. The match count tracks progress
+on the game's source code. We measure speed separately on the CubeXX.
 
 ### Decomp revision `a6b59bf4`
 

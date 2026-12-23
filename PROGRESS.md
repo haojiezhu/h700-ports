@@ -62,6 +62,10 @@ with game time measurements.
 | Grouped triangle checks and paired audio decoding | 125 s | 28.76 | 25.3–36.2 | 6 of 25 | 92.4% | 0 |
 | Wake the command processor on queue drain | 135 s | 29.22 | 22.7–34.5 | 7 of 27 | 92.9% | 0 |
 | Cache vertex attribute layouts | 125 s | 28.73 | 25.5–34.6 | 7 of 25 | 93.4% | 0 |
+| Queue drain wakeup and cached vertex layouts | 130 s | 28.70 | 23.4–34.9 | 7 of 26 | 92.4% | 3 |
+| Frequently used functions grouped by flight profile | 135 s | 29.31 | 26.7–35.0 | 8 of 27 | 93.7% | 0 |
+| Swapped graphics command worker cores | 125 s | 29.02 | 25.2–35.3 | 9 of 25 | 92.2% | 0 |
+| Repeat of the 32.83 fps triangle strip and fan build | 140 s | 28.87 | 25.0–34.9 | 8 of 28 | 92.1% | 1 |
 
 The same executable averaged 32.45 and 29.35 fps in two controlled
 flights. The second flight averaged about 3,801 draws per frame versus
@@ -70,6 +74,12 @@ flights. The second flight averaged about 3,801 draws per frame versus
 GPU clock rates. The faster run had one audio gap and the repeat had
 none during the measured flight. The two runs illustrate why a single
 average above 30 fps cannot establish a steady 30 fps.
+
+The 32.83 fps build averaged **28.87 fps** over 140 seconds on a repeat.
+That flight averaged 3,901 draws per frame, up from 3,584. The median wait
+for the GX worker increased from 1.79 to 5.62 ms per frame. Both flights
+used the same processor and GPU clock rates and recorded one audio gap.
+The controlled portions differed in length and scene complexity.
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
 to catch up at normal speed. It can add latency. In the 31.56 fps run,
@@ -120,7 +130,12 @@ With 66 materials prepared, reusing graphics settings across command
 lists on r1636 averaged **27.36 fps**. Four of twelve intervals reached
 30 fps. Compiling 24 frequently used game files to Thumb-2 averaged
 **27.38 fps** in a separate run that drew fewer triangles. The difference
-is too small to pick a winner. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
+is too small to pick a winner.
+
+Game code from r1637 with the handheld renderer averaged **27.13 fps**
+in the same test. The slowest interval averaged 17.29 fps. The simulation
+clock ran at 99.03% of real time. The next ARM build includes r1639,
+which brings the upstream total to 11,321 matched game functions. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
 
 Two Cairo Station runs with the optimized mixer and music decoder averaged
 **34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76
