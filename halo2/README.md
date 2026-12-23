@@ -608,6 +608,12 @@ above reaches the same area after playing through the Armory.
 | r1636 with aligned vertex copies | 27.43 fps over 60.2 s | 17.14–36.49 | 4 of 12 | 98.95% | 51,724 |
 | r1637 with graphics state reuse | 27.13 fps over 60.2 s | 17.29–37.49 | 4 of 12 | 99.03% | 51,285 |
 | r1637 with state reuse, Thumb-2 and aligned copies | 26.63 fps over 60.2 s | 18.34–36.08 | 3 of 12 | 98.88% | 52,524 |
+| r1637 checking active texture levels | 26.13 fps over 60.3 s | 17.29–34.60 | 3 of 12 | 98.42% | 55,977 |
+| r1637 with separate vertex positions | 27.03 fps over 60.3 s | 17.54–37.50 | 3 of 12 | 98.81% | 50,945 |
+| r1637 with 128-byte vertex records | 24.84 fps over 60.3 s | 17.08–33.58 | 3 of 12 | 98.41% | 57,268 |
+| r1639 with graphics state reuse | 25.49 fps over 60.2 s | 19.20–32.67 | 3 of 12 | 98.71% | 59,729 |
+| r1639 without the visibility log | 27.13 fps over 60.2 s | 19.28–36.15 | 3 of 12 | 98.84% | 54,217 |
+| r1639 with 2 ms audio wakeups | 26.73 fps over 60.3 s | 19.41–37.84 | 3 of 12 | 98.80% | 53,193 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -674,6 +680,16 @@ including the routine for a character taking a step along a path.
 The handheld ARM build linked all 1,833 game units and 80 platform
 units and passed 1,638,400 timing cases. The match count tracks progress
 on the game's source code. We measure speed separately on the CubeXX.
+
+The r1639 run with the visibility log disabled averaged **27.13 fps**.
+The renderer still checked visibility. The slowest five seconds averaged
+19.28 fps. The run with 2 ms audio wakeups averaged **26.73 fps**, with
+a low of 19.41 fps. Both reached 30 fps in three of twelve intervals.
+
+[Revision r1640](https://github.com/kirklandsig/halo2-decompiled/commit/08ee375f6e82be3449d2286def73cc5e18f360eb)
+matched the function that reads vehicle values. The upstream count reached
+11,322 of 11,326 game functions. The ARM build linked cleanly and kept
+the same graphics and audio code.
 
 ### Decomp revision `a6b59bf4`
 

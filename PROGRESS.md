@@ -66,6 +66,10 @@ with game time measurements.
 | Frequently used functions grouped by flight profile | 135 s | 29.31 | 26.7–35.0 | 8 of 27 | 93.7% | 0 |
 | Swapped graphics command worker cores | 125 s | 29.02 | 25.2–35.3 | 9 of 25 | 92.2% | 0 |
 | Repeat of the 32.83 fps triangle strip and fan build | 140 s | 28.87 | 25.0–34.9 | 8 of 28 | 92.1% | 1 |
+| Combined depth and stencil cleanup | 120 s | 29.06 | 25.1–34.8 | 8 of 24 | 92.1% | 0 |
+| Reuse texture upload buffers | 120 s | 28.77 | 25.7–35.9 | 5 of 24 | 93.2% | 0 |
+| Group graphics queue notifications | 135 s | 29.58 | 26.0–34.1 | 9 of 27 | 94.2% | 0 |
+| Separate the draw decoder from its caller | 130 s | 29.33 | 23.5–34.7 | 9 of 26 | 93.7% | 0 |
 
 The same executable averaged 32.45 and 29.35 fps in two controlled
 flights. The second flight averaged about 3,801 draws per frame versus
@@ -80,6 +84,12 @@ That flight averaged 3,901 draws per frame, up from 3,584. The median wait
 for the GX worker increased from 1.79 to 5.62 ms per frame. Both flights
 used the same processor and GPU clock rates and recorded one audio gap.
 The controlled portions differed in length and scene complexity.
+
+Reusing upload buffers lowered the measured time spent on texture
+transfers from 2.74 to 1.54 ms per frame across two builds. The second
+flight still averaged 28.77 fps. Grouping graphics queue notifications
+averaged 29.58 fps with no audio gaps, but game time advanced at 94.2%
+of real time. The current builds still dip below 30 fps.
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
 to catch up at normal speed. It can add latency. In the 31.56 fps run,
@@ -134,8 +144,9 @@ is too small to pick a winner.
 
 Game code from r1637 with the handheld renderer averaged **27.13 fps**
 in the same test. The slowest interval averaged 17.29 fps. The simulation
-clock ran at 99.03% of real time. The next ARM build includes r1639,
-which brings the upstream total to 11,321 matched game functions. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
+clock ran at 99.03% of real time. With the visibility log off,
+r1639 averaged **27.13 fps** and its slowest interval averaged 19.28 fps.
+The ARM build now includes the vehicle update from r1640. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
 
 Two Cairo Station runs with the optimized mixer and music decoder averaged
 **34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76
