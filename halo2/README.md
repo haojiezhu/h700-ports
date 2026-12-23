@@ -412,7 +412,34 @@ included audio. A fixed camera averaged **24.70 fps** over 85.4 seconds
 before the change and **24.96 fps** over 85.3 seconds afterward. The last
 900 complete frames returned identical results on 3,600 visibility checks.
 All 30,765 sampled outputs from the new programs matched the reference.
-These numbers cover a fixed view. Combat still needs its own comparison.
+These numbers cover a fixed view.
+
+### Cairo Station with the extra ARM vertex programs
+
+The initial campaign test found one vertex result that differed from the
+reference. The revised build sends nonfinite results through the reference
+path. The last counter report showed 1,500 replays and zero differences
+in 62,411 sampled checks. All 276,033 visibility reads returned a result.
+
+The CubeXX ran the scripted route at 480×360 with sound. The figures include
+shader compilation. Each window lasts approximately five seconds.
+
+| Section | Time | Mean fps | Window range | Windows at or above 30 fps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All scripted control | 211.0 s | 31.09 | 17.85–60.16 | 11 of 42 | 98.70% |
+| Approach | 45.2 s | 45.84 | 28.32–60.16 | 8 of 9 | 97.96% |
+| First firefight | 60.3 s | 23.55 | 17.85–29.90 | 0 of 12 | 98.14% |
+| Later view | 60.2 s | 29.60 | 28.94–30.32 | 2 of 12 | 99.73% |
+
+The total includes transitions between sections. The firefight averaged
+52,904 triangles and 566 draws per frame. The earlier run averaged 59,445
+triangles there, so the difference in frame rate cannot be attributed to
+the new programs alone. Combat remains below the 30 fps target.
+
+Two newer upstream revisions passed isolated ARM build checks. Revision
+`617b9cef` lists 11,296 matches. Revision `a8b2ef73` adds a sound channel
+update for 11,297. The campaign figures above use the earlier `b72d2c53`
+build. Tests of the newer runtime are still in progress.
 
 ## Audio on the 32-bit build
 

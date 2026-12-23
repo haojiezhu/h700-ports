@@ -24,11 +24,19 @@ game time measurements.
 | Three buffer sets | 130 s | 29.10 | 24.3–36.8 | 8 of 26 | 92.6% | 1 |
 | Framebuffer reuse | 90 s | 31.23 | 28.1–34.7 | 12 of 18 | 97.6% | 2 |
 | Default scheduling, CPU sampling off | 125 s | 29.72 | 24.2–33.5 | 14 of 25 | 94.6% | 2 |
+| Reuse within a draw group | 115 s | 30.31 | 26.5–33.3 | 12 of 23 | 96.5% | 3 |
+| Reuse across groups in a pass | 110 s | 30.94 | 27.5–33.2 | 15 of 22 | 99.1% | 0 |
+| Mapped texture uploads | 95 s | 30.31 | 27.2–33.9 | 9 of 19 | 94.9% | 0 |
 
-Framebuffer reuse gave the highest average in this set. Six of its eighteen
-five-second samples fell below 30 fps. The original flight remains the best
-of these runs for uninterrupted audio. Routes, profiling and command queues
-varied. A repeat on the same route is needed to measure the gain.
+Reusing material data across groups gave the highest game clock speed in
+this set with no recorded audio gaps. Seven of its 22 five-second windows
+fell below 30 fps. Framebuffer reuse gave the highest mean frame rate.
+
+In the separate mapped upload test, texture image calls took 1.33 ms per
+frame across 416 sampled frames. The earlier timed flight measured 2.62 ms
+across 472 frames. The mapped run uploaded about 6% fewer pixels per frame.
+Routes, profiling and command queues varied. Repeat tests are needed to
+measure the change in whole-game performance.
 
 ### Halo 2
 
