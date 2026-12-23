@@ -4,6 +4,35 @@ Dated updates on the work in progress, newest first. Handheld figures are from o
 The CPU targets 1.5 GHz and can slow down under sustained load. We label PC measurements and fixed tests.
 The [games table](README.md#games) shows what the current release does.
 
+## 2026-12-23
+
+### Rogue Squadron II
+
+Death Star Attack averaged **30.30 fps** over 125 seconds of scripted flight.
+The audio log recorded zero gaps, drops or skips. The slowest five seconds
+averaged **26.6 fps**. We still need to improve the slow sections.
+
+Both runs used 65% resolution per axis, 30% terrain distance, an eight-pixel
+detail threshold and an 80 ms audio queue. These settings reduce distant
+detail and can add sound latency. The clock column uses the portions with
+game time measurements.
+
+| Run | Flight time | Mean fps | Five-second range | Windows at or above 30 fps | Clock speed | Audio gaps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Flight | 125 s | 30.30 | 26.6–33.1 | 16 of 25 | 95.9% | 0 |
+| Flight with graphics timing | 95 s | 30.48 | 27.3–35.6 | 10 of 19 | 96.0% | 1 |
+
+The routes and command queue layouts differed. The small difference in mean
+fps needs a repeat test.
+
+### Halo 2
+
+Cairo Station averaged **29.94 fps** over 251 seconds of scripted control at
+480×360. The approach averaged **44.25 fps** and the firefight averaged
+**22.73 fps**. The game clock advanced at 99.2% of real time.
+See [Cairo Station at 480×360](halo2/#cairo-station-at-480-by-360) for the
+combat timings and memory measurements.
+
 ## 2026-12-22
 
 ### Current CubeXX measurements

@@ -369,7 +369,35 @@ All 9,260 reads in the new test had a result available. For the last
 900 complete frames, both builds returned the same answers for the six
 stable query slots. All 117,352 worker and 45,547 single-vertex checks
 matched the reference. These measurements cover one fixed camera.
-Cairo Station combat needs a separate run.
+The Cairo Station comparison below measures combat separately.
+
+### Cairo Station at 480 by 360
+
+A 32-bit build on the CubeXX completed the tutorial, tram ride and first
+Cairo Station firefight with audio and a temporary profile. We used scripted
+controls. The reduced internal resolution softens the picture. The clock
+column compares the simulation ticks with elapsed time. The frame counts
+include time spent loading assets and compiling graphics programs during play.
+
+| Segment | Seconds | Mean fps | Five-second range | Windows at or above 30 fps | Clock speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All Cairo gameplay sampled | 251.0 | 29.94 | 17.98–58.13 | 11 of 50 | 99.2% |
+| Approach | 50.1 | 44.25 | 25.85–58.13 | 8 of 10 | 98.2% |
+| First firefight | 60.3 | 22.73 | 17.98–26.14 | 0 of 12 | 98.6% |
+| After the firefight | 95.4 | 26.82 | 26.21–27.45 | 0 of 19 | 100.0% |
+
+The three shorter samples exclude transitions. In the fight this build drew
+about 59,400 triangles per frame. The earlier 21.85 fps run drew about
+51,400. Resolution, game code and rendering also changed, so the difference
+doesn't isolate the benefit of any one change.
+
+The game can assign the same map to different cache slots across runs.
+The cache now checks the bytes against the original maps and reads matching
+pages from the corresponding file. A run with fixed slot assignments stopped
+at sample 207 with about 85 MiB of RAM available. The revised run had about
+401 MiB at sample 210 and 270 MiB at sample 660. Both used the same memory
+reserve. All 318,840 visibility reads had results ready. The sampled vertex
+outputs matched the reference in 613,762 worker and 75,364 individual checks.
 
 ## Audio on the 32-bit build
 
