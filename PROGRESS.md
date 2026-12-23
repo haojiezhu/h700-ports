@@ -8,11 +8,11 @@ The [games table](README.md#games) shows what the current release does.
 
 ### Current CubeXX measurements
 
-Death Star Attack averaged **29.42 fps** at 55% internal resolution on
-each axis and **29.05 fps** at 65%. The game clock ran at about 94% of
-real time in both tests. Halo 2 averaged **26.31 fps** under player
+Death Star Attack averaged **30.26 fps** in 115 seconds of controlled
+flight. Five-second windows ranged from **26.3 to 35.3 fps** and the game
+clock ran at 96.4% of real time during the timed portion. Halo 2 averaged **26.31 fps** under player
 control on Cairo Station, including **21.85 fps** in the first firefight.
-Both projects are still below the initial 30 fps target.
+Neither game has sustained 30 fps throughout a test.
 See the [Cairo Station comparison](halo2/#cairo-station-audio-timing-test)
 for the combat range and the difference in scene complexity.
 
@@ -315,6 +315,29 @@ Flight paths varied. The second pair still had intervals below 26 fps.
 The simulation percentages use complete ten-second intervals during
 player control. In the last run, 65.61 seconds of game time elapsed
 over 70.09 seconds of real time.
+
+#### Flight timing and audio
+
+The game clock and display rate can differ. The frame rates below cover
+complete five-second windows with flight controls active. Clock percentages
+use complete ten-second game timing samples inside those windows. Audio
+gaps are counts from the game's log.
+
+| Death Star Attack test | Flight seconds | Mean fps | Range | Clock speed | Audio gaps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Thread placement, 55% | 130 | 29.27 | 22.7–35.4 | 93.6% | 3 |
+| Faster reverb path, 65% | 125 | 28.24 | 24.1–33.4 | 92.4% | 4 |
+| Faster reverb path, 55% | 115 | 30.26 | 26.3–35.3 | 96.4% | 3 |
+| Faster reverb and thread placement, 65% | 105 | 29.95 | 26.5–34.3 | 93.6% | 6 |
+
+Resolution percentages apply to both axes. The 55% tests used a 25%
+terrain distance setting and the 65% tests used 30%. Both used an
+eight-pixel threshold for small details. The flight paths diverged,
+so the table cannot isolate the effect of any one change.
+
+In the fastest flight, 2,695 updates advanced the game by 86.86 seconds
+in 90.15 real seconds. All 52,215 sampled visibility decisions and
+22,906 texture checks agreed with the reference calculations.
 
 ### Galaxy lighting
 

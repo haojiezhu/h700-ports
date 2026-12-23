@@ -5,8 +5,8 @@ These developer tools cover input and display for the Linux port. There is no ga
 ## Current status
 
 The experimental ARM build reaches the first firefight on Cairo Station
-with stereo output. The [latest combat test](#cairo-station-with-the-larger-transform-queue)
-averaged 21.12 fps during that fight. The first goal is a sustained 30 fps,
+with stereo output. The [latest combat test](#cairo-station-audio-timing-test)
+averaged 21.85 fps during that fight. The first goal is a sustained 30 fps,
 with 60 fps as a longer-term target. These are scripted development tests.
 Physical controls, speaker quality and save persistence still need separate checks.
 
@@ -342,6 +342,20 @@ Using scalar division and square root for individual vertices fixed
 the discrepancies seen in the earlier test. All 45,554 sampled
 single-vertex results and 110,711 worker results agreed with the
 reference in that run. These are separate from the Cairo combat tests.
+
+### Armory lighting and geometry
+
+Two more tests of the updated game code averaged 21.73 fps each at
+640×480 in the same stationary tutorial view. The second reused the
+vertex order when it exactly matched a previous draw and copied two
+vertices together. All 45,508 single-vertex and 105,299 worker comparisons
+agreed with the reference.
+
+The game's two-player graphics settings kept the single camera but
+reduced lighting and geometry. Triangle counts fell from roughly 44,000
+to 32,000 per frame. Time waiting for visibility results rose from about
+3 ms to 9 ms per frame. This test averaged 21.41 fps over 206 seconds.
+We kept the original lighting for subsequent comparisons.
 
 ## Audio on the 32-bit build
 
