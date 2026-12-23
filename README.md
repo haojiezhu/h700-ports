@@ -17,7 +17,7 @@ Native ports of Wii, Nintendo 3DS, GameCube and Xbox games for handhelds with th
 | [New Super Mario Bros. Wii](nsmbw/) | Wii | 60 fps | Playable |
 | [Super Mario Galaxy](galaxy/) | Wii | 60 fps in most levels, 41-56 in the heaviest | Playable |
 | [Super Smash Bros. Brawl](brawl/) | Wii | 35-60 fps with 2 fighters, about 30 with 4 | Playable |
-| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | Death Star Attack averaged 32.83 fps with texture tracking and 28.87 fps with full checks | Playable in testing, first mission |
+| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | Death Star Attack averaged 32.35 fps over two minutes, with 22 of 24 intervals at 30 fps or higher | Playable in testing, first mission |
 | [Halo: Combat Evolved](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx) | Xbox / PC | see its page | Playable, own repository |
 | [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) | Xbox | 34.72 fps on the scripted route, 26.59 fps in the first Cairo Station fight | Playable in testing, opening campaign |
 | [Halo 3](https://github.com/kirklandsig/halo-3-anbernic-h700) | Xbox 360 | see its page | In development, own repository |
@@ -75,7 +75,7 @@ It moves our launchers to `roms/wii` and `roms/3ds`, and adds an Xbox entry for 
 ## Questions
 
 **Can the RG CubeXX run Rogue Squadron II: Rogue Leader?**
-Yes. In Death Star Attack, a 120-second flight with texture tracking averaged 32.83 fps and dipped to 27.7 fps. The same build used full texture checks on a different 140-second flight and averaged 28.87 fps, with a low of 25.0 fps. Both runs used reduced resolution and distant detail. Neither held 30 fps throughout.
+Yes. A two-minute Death Star Attack flight on the RG CubeXX averaged 32.35 fps. Two of 24 five-second intervals fell below 30 fps, averaging 29.6 and 29.8 fps. No audio gaps were logged during controlled flight. The build uses reduced resolution and distant detail.
 
 **Is Halo 2 playable on the Anbernic RG CubeXX?**
 Yes. The native ARM build reaches the Armory and Cairo Station with controller input and stereo output. Combat averaged 26.59 fps on a route that averaged 34.72 fps overall.

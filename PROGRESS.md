@@ -80,6 +80,9 @@ with game time measurements.
 | Record CPU activity during the full texture checks | 135 s | 29.35 | 26.0–34.3 | 8 of 27 | 93.2% | 0 |
 | Repeat the visibility and register build with texture tracking | 115 s | 31.76 | 26.0–36.5 | 16 of 23 | 99.5% | 0 |
 | Record CPU activity with tracking restored | 115 s | 31.53 | 27.7–35.8 | 16 of 23 | 99.4% | 0 |
+| Reuse attribute layouts and scan vertex indices together | 130 s | 30.97 | 24.5–37.2 | 15 of 26 | 96.2% | 1 |
+| Delay the projected size check until other visibility tests finish | 115 s | 31.95 | 26.2–35.5 | 19 of 23 | 99.6% | 0 |
+| Use fixed lengths for common graphics commands | 120 s | 32.35 | 29.6–36.8 | 22 of 24 | 99.7% | 0 |
 
 Delaying framebuffer detachment averaged 30.07 fps for 105 seconds.
 Only nine of 21 intervals reached 30 fps, and the game clock advanced
@@ -101,6 +104,18 @@ With CPU profiling on, the median graphics worker wait changed from
 The test launcher checks the archived validation log before it enables
 tracking. A missing or changed copy keeps full checks active. The
 separate player launcher already had tracking enabled.
+
+**Did Rogue Leader hold 30 fps in Death Star Attack?** The two-minute
+test with faster command decoding averaged **32.35 fps**. Its two
+slowest five-second intervals averaged 29.6 and 29.8 fps. The other
+22 reached at least 30 fps. No audio gaps were logged during controlled
+flight. The simulation clock ran at 99.7% of real time during the
+100 seconds with timing data. The build kept the same resolution and
+detail settings. All 19,680 sampled texture checks passed.
+
+The preceding test issued 3,754 draw calls per frame on average, compared
+with 3,748 draw calls in this one. The two routes are close in draw
+count, but each uses a separate flight. Neither held 30 fps throughout.
 
 **Correction on the repeat flights.** We archived an earlier validation
 log to the PC to save space on the handheld. The test launcher still

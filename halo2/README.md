@@ -624,6 +624,10 @@ above reaches the same area after playing through the Armory.
 | r1641 measuring time waiting for audio and mixing | 26.80 fps over 60.2 s | 17.96–36.74 | 3 of 12 | 98.90% | 51,933 |
 | r1641 counting mix time toward the audio interval | 27.29 fps over 60.2 s | 18.59–35.77 | 4 of 12 | 99.11% | 52,521 |
 | r1642 with graphics state reuse | 26.77 fps over 60.2 s | 17.97–35.09 | 3 of 12 | 98.89% | 55,905 |
+| r1640 checking busy textures once | 27.40 fps over 60.2 s | 17.56–38.31 | 3 of 12 | 98.92% | 50,232 |
+| r1642 keeping filter coefficients in registers | 25.14 fps over 60.3 s | 17.71–33.99 | 1 of 12 | 98.72% | 55,938 |
+| r1642 with filter and audio timing changes | 23.93 fps over 60.3 s | 18.59–32.89 | 1 of 12 | 98.92% | 59,560 |
+| r1642 counting mix time toward the audio interval | 27.28 fps over 60.3 s | 18.12–36.63 | 4 of 12 | 98.96% | 54,057 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -724,6 +728,11 @@ matched the code that calculates force and torque for hovering vehicles.
 The upstream total reached 11,324 of 11,326 game functions. The RG CubeXX
 completed the Cairo Station test at 26.77 fps. The scene has no vehicle
 handling test.
+
+With the audio timing change alone, Cairo Station averaged **27.28 fps**
+on r1642. Four of the twelve intervals reached 30 fps. That run drew
+54,057 triangles per frame, compared with 55,905 in the reference run.
+[Compare all four audio tests](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#does-changing-the-halo-2-audio-clock-improve-cairo-station-performance).
 
 The earlier r1641 timing test measured 6.5% of game-thread time waiting
 for audio and 11.1% mixing sound early in the fight. Counting the previous
