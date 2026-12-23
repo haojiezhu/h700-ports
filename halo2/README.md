@@ -632,6 +632,11 @@ above reaches the same area after playing through the Armory.
 | r1642 with interpolation, filtering and timing | 25.34 fps over 60.2 s | 16.90–33.78 | 3 of 12 | 98.91% | 60,490 |
 | r1642 comparing the pixel settings used by each program | 25.84 fps over 60.2 s | 16.37–35.37 | 2 of 12 | 98.71% | 55,470 |
 | r1642 game with updated upstream sound and mixer timing | 22.39 fps over 60.2 s | 18.49–25.90 | 0 of 12 | 98.54% | 63,510 |
+| Updated sound and ARM pixel descriptor clear | 25.48 fps over 60.3 s | 19.15–34.18 | 2 of 12 | 99.08% | 59,018 |
+| Assign each of four threads to a separate core | 25.52 fps over 60.2 s | 20.78–35.00 | 2 of 12 | 98.90% | 57,195 |
+| Measure audio lock waits and mixer time | 27.70 fps over 60.3 s | 18.88–37.83 | 4 of 12 | 99.00% | 50,126 |
+| Keep common vertex data together in the transform queue | 24.60 fps over 60.2 s | 19.14–30.06 | 1 of 12 | 99.07% | 58,799 |
+| r1643 with the newly matched effects function | 28.05 fps over 60.2 s | 20.08–37.66 | 3 of 12 | 99.12% | 50,134 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -744,6 +749,18 @@ uses the 48 kHz output clock as the pitch reference. The handheld test
 rebuilt all 21 sound components together. [Benchmark details](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md)
 cover the audio comparison and its limits. The updated run averaged
 22.39 fps with about 17% more triangles per frame.
+
+**Does CPU placement improve Halo 2 on the Anbernic RG CubeXX?**
+The comparison averaged 25.48 fps with normal scheduling and 25.52
+fps with the four threads assigned to separate cores. Both reached
+30 fps in two of twelve intervals. We kept normal scheduling.
+
+[Upstream r1643](https://github.com/kirklandsig/halo2-decompiled/commit/9891387f122882ce01d2264667c7ec98e9ef5d30)
+matched another effects function, taking the original game code to
+11,325 of 11,326 functions at that revision. The last row checks that
+revision in the same Cairo Station fight. It drew about 15% fewer
+triangles per frame than the 25.48 fps comparison, so the faster
+run alone cannot establish a gain from the updated code.
 
 With the audio timing change alone, Cairo Station averaged **27.28 fps**
 on r1642. Four of the twelve intervals reached 30 fps. That run drew

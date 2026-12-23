@@ -86,6 +86,11 @@ with game time measurements.
 | Wake the command processor on queue drain with texture tracking | 90 s | 32.39 | 29.0–35.4 | 17 of 18 | 99.7% | 0 |
 | Combine queue wakeups with changes to command delivery | 95 s | 31.97 | 27.9–35.3 | 16 of 19 | 97.4% | 0 |
 | Combine faster command decoding and cached vertex layouts | 115 s | 33.55 | 28.8–36.3 | 22 of 23 | 101.7% | 0 |
+| Combine vertex layout reuse and queue wakeups | 70 s | 31.84 | 28.4–35.6 | 9 of 14 | 99.8% | 1 |
+| Read several drawing commands in one pass | 95 s | 32.57 | 28.4–36.0 | 17 of 19 | 101.8% | 0 |
+| Limit the game clock adjustment during flight | 130 s | 30.84 | 26.9–35.9 | 17 of 26 | 97.5% | 0 |
+| Track changed textures and recheck palettes | 120 s | 30.94 | 26.3–35.5 | 16 of 24 | 98.0% | 0 |
+| Combine texture tracking with the new command parser | 110 s | 32.47 | 28.3–35.1 | 20 of 22 | 99.4% | 0 |
 
 Delaying framebuffer detachment averaged 30.07 fps for 105 seconds.
 Only nine of 21 intervals reached 30 fps, and the game clock advanced
@@ -132,6 +137,14 @@ and the analog stick. Holding FN and pressing Start returned to the
 handheld menu and restored the previous CPU settings. This was an
 automated input check during startup. The flight measurements above
 come from separate first-mission tests.
+
+**Does Rogue Leader stay above 30 fps in flight?** The two-minute
+reference reached 30 fps in 22 of 24 intervals and ran at 99.7% of
+real time. Limiting the game clock adjustment kept the clock close
+to real time in the faster sections but lost time during dips. Over
+100 seconds of complete timing samples it advanced at 97.5% speed.
+The slowest five seconds of that flight averaged 26.9 fps. The
+two-minute build remains the reference for controls and timing.
 
 **Correction on the repeat flights.** We archived an earlier validation
 log to the PC to save space on the handheld. The test launcher still
