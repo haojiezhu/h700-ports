@@ -439,7 +439,36 @@ the new programs alone. Combat remains below the 30 fps target.
 Two newer upstream revisions passed isolated ARM build checks. Revision
 `617b9cef` lists 11,296 matches. Revision `a8b2ef73` adds a sound channel
 update for 11,297. The campaign figures above use the earlier `b72d2c53`
-build. Tests of the newer runtime are still in progress.
+build. Revision `36f99ae4` brings the total to 11,298 matches and passed
+the ARM link and campaign timing tests. The table below compares two
+earlier revisions with the updated platform code.
+
+### Testing the updated sound and graphics runtime
+
+Both runs use 480×360, include compilation time, and stop scoring before
+campaign tick 5,600. This keeps the pause and save operation out of the
+results. Sound effects were on. The device lacked the 32-bit music decoder
+in these runs.
+
+| Revision | Controlled time | Mean fps | First firefight | Combat range | Combat simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `617b9cef` | 195.8 s | 29.15 | 18.44 fps | 8.80–34.44 | 86.92% |
+| `a8b2ef73` | 190.8 s | 28.76 | 17.67 fps | 7.53–33.43 | 86.01% |
+
+The second run averaged 39.80 fps on approach and 33.39 fps after combat.
+It reached 30 fps in one of fourteen combat windows. The two firefights
+averaged 52,549 and 56,466 triangles per frame respectively. The different
+workloads rule out attributing that difference to a single matched function.
+
+In the second fight, sound routines accounted for about 27% of main thread
+samples. The earlier build with local audio optimizations measured about
+8% in the same section. These are sampled CPU shares. Several other parts
+of the runtime also changed. The next comparison restores the local mixer
+optimizations and tests a music decoder on the handheld.
+
+The separate Armory check of the nonfinite fallback and streamed buffers
+averaged 25.03 fps over 85.3 seconds. All 9,564 visibility reads were ready.
+The final 3,600 decisions agreed across three fixed-view tests.
 
 ## Audio on the 32-bit build
 

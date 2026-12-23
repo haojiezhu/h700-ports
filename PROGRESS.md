@@ -27,6 +27,9 @@ game time measurements.
 | Reuse within a draw group | 115 s | 30.31 | 26.5–33.3 | 12 of 23 | 96.5% | 3 |
 | Reuse across groups in a pass | 110 s | 30.94 | 27.5–33.2 | 15 of 22 | 99.1% | 0 |
 | Mapped texture uploads | 95 s | 30.31 | 27.2–33.9 | 9 of 19 | 94.9% | 0 |
+| Framebuffer reuse with revised timers | 115 s | 30.44 | 23.8–33.4 | 15 of 23 | 96.9% | 3 |
+| Paired arithmetic | 125 s | 30.19 | 23.9–35.6 | 10 of 25 | 95.1% | 0 |
+| GX command sizing | 90 s | 31.08 | 27.7–36.6 | 11 of 18 | 97.9% | 1 |
 
 Reusing material data across groups gave the highest game clock speed in
 this set with no recorded audio gaps. Seven of its 22 five-second windows
@@ -37,6 +40,13 @@ frame across 416 sampled frames. The earlier timed flight measured 2.62 ms
 across 472 frames. The mapped run uploaded about 6% fewer pixels per frame.
 Routes, profiling and command queues varied. Repeat tests are needed to
 measure the change in whole-game performance.
+
+The GX command test maintained the original test's picture settings and
+finished with 45,047 sampled visibility checks in agreement. Seven of its
+18 windows fell short of 30 fps. In the framebuffer timing run, the
+23.8 fps window averaged 6,168 game draw calls per frame before grouping.
+Flights vary in scene complexity and time under control. The mean alone
+does not establish a 30 fps minimum.
 
 ### Halo 2
 
