@@ -617,6 +617,10 @@ above reaches the same area after playing through the Armory.
 | r1639 with 1 ms audio wakeups | 24.85 fps over 60.2 s | 19.04–27.89 | 0 of 12 | 99.36% | 56,787 |
 | r1640 with graphics state reuse | 26.35 fps over 60.2 s | 18.58–36.97 | 2 of 12 | 98.96% | 53,658 |
 | r1641 with graphics state reuse | 25.72 fps over 60.3 s | 18.30–34.78 | 3 of 12 | 98.47% | 55,368 |
+| r1640 with shared pixel state | 27.67 fps over 60.2 s | 18.57–38.68 | 4 of 12 | 99.03% | 50,767 |
+| r1641 with NEON vertex writes | 27.09 fps over 60.2 s | 17.57–36.89 | 4 of 12 | 98.93% | 51,780 |
+| r1641 with shared pixel state | 25.32 fps over 60.3 s | 18.59–35.36 | 3 of 12 | 98.40% | 59,085 |
+| r1641 with shared pixel state and NEON vertex writes | 25.69 fps over 60.4 s | 18.11–36.37 | 2 of 12 | 98.45% | 55,133 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -705,6 +709,12 @@ cannot be attributed to the sound change alone.
 On r1639, a 1 ms audio interval moved 97.5% of mixing to the sound thread.
 The game averaged 24.85 fps and missed 30 fps in all twelve intervals.
 The regular setting remains 3 ms.
+
+On r1641, writing vertex attributes with NEON raised the measured mean
+from 25.72 to 27.09 fps, but the slowest interval fell from 18.30 to
+17.57 fps. Each run drew a different amount of geometry. The
+[side-by-side comparison](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#do-the-two-rendering-changes-help-together-on-r1641)
+includes both changes together and the triangle counts.
 
 ### Decomp revision `a6b59bf4`
 

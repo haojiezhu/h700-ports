@@ -73,6 +73,16 @@ with game time measurements.
 | Share CPU time between graphics workers | 130 s | 29.25 | 26.0–35.1 | 9 of 26 | 93.4% | 0 |
 | Separate draw decoding and scan vertex indices together | 140 s | 29.36 | 25.7–35.2 | 9 of 28 | 92.3% | 0 |
 | Wait longer for large graphics command batches | 135 s | 29.49 | 25.9–35.0 | 10 of 27 | 94.4% | 0 |
+| Report completed graphics work in batches | 125 s | 28.96 | 24.0–34.7 | 8 of 25 | 93.2% | 0 |
+| Scan paired vertex index ranges with ARM NEON | 120 s | 29.87 | 26.6–35.5 | 11 of 24 | 94.5% | 0 |
+| Delay detaching framebuffer textures | 105 s | 30.07 | 26.4–33.1 | 9 of 21 | 96.3% | 0 |
+| Combine texture tracking, register writes and visibility checks | 140 s | 29.35 | 25.7–35.2 | 9 of 28 | 94.0% | 0 |
+
+Delaying framebuffer detachment averaged 30.07 fps for 105 seconds.
+Only nine of 21 intervals reached 30 fps, and the game clock advanced
+at 96.3% of real time. The next flight issued 3,879 draws per frame
+against 3,704 in that run and averaged 29.35 fps. Neither flight had
+an audio gap during controlled play.
 
 The same executable averaged 32.45 and 29.35 fps in two controlled
 flights. The second flight averaged about 3,801 draws per frame versus
