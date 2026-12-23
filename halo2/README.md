@@ -621,6 +621,9 @@ above reaches the same area after playing through the Armory.
 | r1641 with NEON vertex writes | 27.09 fps over 60.2 s | 17.57–36.89 | 4 of 12 | 98.93% | 51,780 |
 | r1641 with shared pixel state | 25.32 fps over 60.3 s | 18.59–35.36 | 3 of 12 | 98.40% | 59,085 |
 | r1641 with shared pixel state and NEON vertex writes | 25.69 fps over 60.4 s | 18.11–36.37 | 2 of 12 | 98.45% | 55,133 |
+| r1641 measuring time waiting for audio and mixing | 26.80 fps over 60.2 s | 17.96–36.74 | 3 of 12 | 98.90% | 51,933 |
+| r1641 counting mix time toward the audio interval | 27.29 fps over 60.2 s | 18.59–35.77 | 4 of 12 | 99.11% | 52,521 |
+| r1642 with graphics state reuse | 26.77 fps over 60.2 s | 17.97–35.09 | 3 of 12 | 98.89% | 55,905 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -715,6 +718,18 @@ from 25.72 to 27.09 fps, but the slowest interval fell from 18.30 to
 17.57 fps. Each run drew a different amount of geometry. The
 [side-by-side comparison](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#do-the-two-rendering-changes-help-together-on-r1641)
 includes both changes together and the triangle counts.
+
+[Revision r1642](https://github.com/kirklandsig/halo2-decompiled/commit/14f19f67a77b11dd5900c2b159d84252f0a4945c)
+matched the code that calculates force and torque for hovering vehicles.
+The upstream total reached 11,324 of 11,326 game functions. The RG CubeXX
+completed the Cairo Station test at 26.77 fps. The scene has no vehicle
+handling test.
+
+The earlier r1641 timing test measured 6.5% of game-thread time waiting
+for audio and 11.1% mixing sound early in the fight. Counting the previous
+mix toward the next clock interval gave 27.29 fps in a separate test.
+Four of twelve intervals reached 30 fps.
+[Audio timings and data](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#when-does-audio-slow-down-halo-2-on-the-rg-cubexx).
 
 ### Decomp revision `a6b59bf4`
 

@@ -76,13 +76,31 @@ with game time measurements.
 | Report completed graphics work in batches | 125 s | 28.96 | 24.0–34.7 | 8 of 25 | 93.2% | 0 |
 | Scan paired vertex index ranges with ARM NEON | 120 s | 29.87 | 26.6–35.5 | 11 of 24 | 94.5% | 0 |
 | Delay detaching framebuffer textures | 105 s | 30.07 | 26.4–33.1 | 9 of 21 | 96.3% | 0 |
-| Combine texture tracking, register writes and visibility checks | 140 s | 29.35 | 25.7–35.2 | 9 of 28 | 94.0% | 0 |
+| Combine texture stage selection, register writes and visibility checks | 140 s | 29.35 | 25.7–35.2 | 9 of 28 | 94.0% | 0 |
+| Record CPU activity during the full texture checks | 135 s | 29.35 | 26.0–34.3 | 8 of 27 | 93.2% | 0 |
+| Repeat the visibility and register build with texture tracking | 115 s | 31.76 | 26.0–36.5 | 16 of 23 | 99.5% | 0 |
+| Record CPU activity with tracking restored | 115 s | 31.53 | 27.7–35.8 | 16 of 23 | 99.4% | 0 |
 
 Delaying framebuffer detachment averaged 30.07 fps for 105 seconds.
 Only nine of 21 intervals reached 30 fps, and the game clock advanced
 at 96.3% of real time. The next flight issued 3,879 draws per frame
 against 3,704 in that run and averaged 29.35 fps. Neither flight had
 an audio gap during controlled play.
+
+**What happened when texture tracking returned?** The same executable
+averaged 29.35 fps with full texture checks and **31.76 fps** after
+tracking returned. The game clock went from 94.0% to 99.5% of real time.
+The median wait for the graphics worker fell from 4.51 to 1.37 ms per
+frame. Tracking skipped 85.4% of the eligible texture bytes during
+measured flight. All 19,548 sampled checks agreed with a full comparison.
+The second run issued 3,817 draws per frame versus 3,879 in the first.
+Seven of its 23 intervals still fell below 30 fps.
+
+With CPU profiling on, the median graphics worker wait changed from
+5.11 to 1.31 ms per frame when tracking returned.
+The test launcher checks the archived validation log before it enables
+tracking. A missing or changed copy keeps full checks active. The
+separate player launcher already had tracking enabled.
 
 **Correction on the repeat flights.** We archived an earlier validation
 log to the PC to save space on the handheld. The test launcher still
