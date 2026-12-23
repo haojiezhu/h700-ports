@@ -614,6 +614,9 @@ above reaches the same area after playing through the Armory.
 | r1639 with graphics state reuse | 25.49 fps over 60.2 s | 19.20–32.67 | 3 of 12 | 98.71% | 59,729 |
 | r1639 without the visibility log | 27.13 fps over 60.2 s | 19.28–36.15 | 3 of 12 | 98.84% | 54,217 |
 | r1639 with 2 ms audio wakeups | 26.73 fps over 60.3 s | 19.41–37.84 | 3 of 12 | 98.80% | 53,193 |
+| r1639 with 1 ms audio wakeups | 24.85 fps over 60.2 s | 19.04–27.89 | 0 of 12 | 99.36% | 56,787 |
+| r1640 with graphics state reuse | 26.35 fps over 60.2 s | 18.58–36.97 | 2 of 12 | 98.96% | 53,658 |
+| r1641 with graphics state reuse | 25.72 fps over 60.3 s | 18.30–34.78 | 3 of 12 | 98.47% | 55,368 |
 
 All r1636 entries prepared the same 66 materials before gameplay.
 
@@ -690,6 +693,18 @@ a low of 19.41 fps. Both reached 30 fps in three of twelve intervals.
 matched the function that reads vehicle values. The upstream count reached
 11,322 of 11,326 game functions. The ARM build linked cleanly and kept
 the same graphics and audio code.
+
+[Revision r1641](https://github.com/kirklandsig/halo2-decompiled/commit/1f1fa3f84914828a3c0675bc36ad4967f9b43994)
+matched the function that starts, updates and stops looping sounds. This
+brought the upstream count to 11,323 of 11,326 game functions. With the
+same renderer and audio settings, r1640 averaged **26.35 fps** in the
+Cairo Station fight and r1641 averaged **25.72 fps**. Each ran once.
+The second run drew about 3% more triangles per frame, so the difference
+cannot be attributed to the sound change alone.
+
+On r1639, a 1 ms audio interval moved 97.5% of mixing to the sound thread.
+The game averaged 24.85 fps and missed 30 fps in all twelve intervals.
+The regular setting remains 3 ms.
 
 ### Decomp revision `a6b59bf4`
 

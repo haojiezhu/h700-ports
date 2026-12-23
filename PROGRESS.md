@@ -70,6 +70,9 @@ with game time measurements.
 | Reuse texture upload buffers | 120 s | 28.77 | 25.7–35.9 | 5 of 24 | 93.2% | 0 |
 | Group graphics queue notifications | 135 s | 29.58 | 26.0–34.1 | 9 of 27 | 94.2% | 0 |
 | Separate the draw decoder from its caller | 130 s | 29.33 | 23.5–34.7 | 9 of 26 | 93.7% | 0 |
+| Share CPU time between graphics workers | 130 s | 29.25 | 26.0–35.1 | 9 of 26 | 93.4% | 0 |
+| Separate draw decoding and scan vertex indices together | 140 s | 29.36 | 25.7–35.2 | 9 of 28 | 92.3% | 0 |
+| Wait longer for large graphics command batches | 135 s | 29.49 | 25.9–35.0 | 10 of 27 | 94.4% | 0 |
 
 The same executable averaged 32.45 and 29.35 fps in two controlled
 flights. The second flight averaged about 3,801 draws per frame versus
@@ -146,7 +149,7 @@ Game code from r1637 with the handheld renderer averaged **27.13 fps**
 in the same test. The slowest interval averaged 17.29 fps. The simulation
 clock ran at 99.03% of real time. With the visibility log off,
 r1639 averaged **27.13 fps** and its slowest interval averaged 19.28 fps.
-The ARM build now includes the vehicle update from r1640. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
+The same Cairo Station fight with visibility logging on averaged 26.35 fps on r1640 and 25.72 fps on r1641. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
 
 Two Cairo Station runs with the optimized mixer and music decoder averaged
 **34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76
