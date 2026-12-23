@@ -55,6 +55,18 @@ with game time measurements.
 | Same projection with reusable upload buffers | 125 s | 31.60 | 28.1–35.8 | 20 of 25 | 100.2% | 1 |
 | Grouped checks for triangle strips and fans | 120 s | 32.83 | 27.7–36.8 | 20 of 24 | 99.4% | 1 |
 | Same checks with reusable upload buffers | 125 s | 31.00 | 25.1–36.0 | 17 of 25 | 98.6% | 0 |
+| Paired audio decoding with four-wide projection | 135 s | 30.32 | 26.8–36.2 | 12 of 27 | 96.2% | 0 |
+| Paired audio decoding with fewer resets | 85 s | 30.99 | 26.5–35.7 | 11 of 17 | 95.8% | 0 |
+| Paired audio decoding with depth discard and sparse projection | 105 s | 31.36 | 28.1–35.1 | 15 of 21 | 98.7% | 2 |
+| Repeat of depth discard with sparse projection | 120 s | 29.35 | 25.4–34.3 | 10 of 24 | 94.7% | 0 |
+
+The same executable averaged 32.45 and 29.35 fps in two controlled
+flights. The second flight averaged about 3,801 draws per frame versus
+3,727 in the first. Median wait for the GX graphics worker rose from
+1.58 to 5.63 ms per frame. Both runs reported the same processor and
+GPU clock rates. The faster run had one audio gap and the repeat had
+none during the measured flight. The two runs illustrate why a single
+average above 30 fps cannot establish a steady 30 fps.
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
 to catch up at normal speed. It can add latency. In the 31.56 fps run,
@@ -96,9 +108,10 @@ does not establish a 30 fps minimum.
 
 The [Halo 2 project](https://github.com/kirklandsig/halo-2-anbernic-h700) now
 publishes [benchmark data and the test method](https://kirklandsig.github.io/halo-2-anbernic-h700/).
-The opening campaign is playable in testing. A checkpoint reload on
-r1633 averaged 22.93 fps in the first fight. We still see slowdowns
-in combat. A clean ARM build of r1634 passed the link and timing checks.
+The opening campaign is playable in testing. From the same Cairo Station
+save, r1635 averaged **24.07 fps** in the first fight. Preparing 66 materials
+at launch gave 26.67 fps with one transform worker and 26.58 fps with
+two. The scene workload varied. Combat still drops below 30 fps.
 
 Two Cairo Station runs with the optimized mixer and music decoder averaged
 **34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76

@@ -590,6 +590,12 @@ above reaches the same area after playing through the Armory.
 | Revision `8a960420` (r1633) | 22.93 fps over 60.3 s | 14.25–31.77 | 1 of 12 | 96.49% | 59,658 |
 | r1633 with thread timing | 24.96 fps over 60.3 s | 14.10–37.29 | 2 of 12 | 96.37% | 52,657 |
 | r1633 with grouped quad conversion | 21.59 fps over 60.3 s | 13.91–24.97 | 0 of 12 | 96.06% | 62,618 |
+| r1631 repeat with 66 materials prepared | 27.33 fps over 60.3 s | 16.78–38.09 | 4 of 12 | 98.65% | 49,697 |
+| Revision `2d71afe1` (r1634) | 25.79 fps over 60.2 s | 13.64–36.09 | 3 of 12 | 96.77% | 54,859 |
+| Revision `1be8096b` (r1635) | 24.07 fps over 60.3 s | 14.42–33.88 | 2 of 12 | 96.71% | 59,944 |
+| r1635 with a second transform worker | 26.43 fps over 60.2 s | 13.98–35.73 | 3 of 12 | 96.95% | 52,064 |
+| r1635 with 66 materials prepared | 26.67 fps over 60.3 s | 18.00–35.50 | 3 of 12 | 99.02% | 54,256 |
+| r1635 with both changes | 26.58 fps over 60.3 s | 17.55–36.10 | 3 of 12 | 98.85% | 51,940 |
 
 Reducing the picture to 400×300 did not improve the average in this
 test. The usual setting remains 480×360. Even with the same starting
@@ -623,6 +629,18 @@ touches voice code. The first device run averaged 22.93 fps in combat.
 Batch r1634 (`2d71afe1`) added ten matches for 11,317 total. A clean build
 linked 1,832 game units and 74 platform units for ARM. The timing checks
 passed, including 100,000 consecutive frames.
+
+Batch r1635 (`1be8096b`) reached 11,319 matched functions. The ARM build
+uses the port's compression writer while two functions the new writer
+calls remain unfinished. The ARM version passed 71 compression tests.
+A second transform worker handled bursts of vertex work. The
+renderer read the results in the original draw order. Both workers
+matched the serial output for all 174,651 vertices sampled in the
+first test. See the [worker comparison](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#does-a-second-worker-improve-combat-speed)
+for the triangle counts and frame rates.
+
+Batch r1636 (`bc3e09e8`) revised a lighting record. Rebuilding the one
+changed game file preserved the ARM symbol list across 1,833 game units.
 
 ### Decomp revision `a6b59bf4`
 
