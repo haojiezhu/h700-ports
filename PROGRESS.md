@@ -216,6 +216,33 @@ The two runs with fewer audio gaps also advanced game time more slowly.
 Thread placement made little difference to frame rate. These are private
 tests and leave the installed settings unchanged.
 
+#### Terrain and scene detail on the RG CubeXX
+
+In Death Star Attack the fastest test so far averaged **24.23 fps**
+over 120 seconds. It ran the game clock at 75% of real time. This still
+falls short of the first target of 30 fps. The 60 fps target is further away.
+
+| Test | Seconds in control | Mean fps | Five-second range | Audio gaps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Group some pairs of texture sets, warm cache | 175 | 14.68 | 8.3–20.0 | 86 | 48.3% |
+| Skip repeated internal uniform writes | 125 | 15.65 | 10.7–19.4 | 41 | 50.5% |
+| Also reduce resolution and scene detail | 120 | 24.23 | 21.2–28.8 | 0 | 75.0% |
+
+The last test used 75% of each internal dimension, switched to simpler
+terrain at half the usual distance and omitted eligible geometry under
+eight pixels. The image looked softer. The settings changed together,
+so this comparison cannot tell us what each change contributed.
+Median submission time fell from 40.3 ms to 24.1 ms. We left the installed
+settings unchanged.
+
+We checked each of the three rows against captures showing the radar and
+ship indicators in the same periods of control. Counting only complete
+windows starting six seconds after the last logged event at the first
+such capture in each period gave 23.75 fps over 55 seconds for the last
+test. The full result above uses the same control flag as earlier runs.
+Respawn scenes are excluded. Different passes through the mission can
+include different scenery and effects.
+
 ### Galaxy lighting
 
 The Observatory restores parts of its scenery as the story advances. In a separate test build we

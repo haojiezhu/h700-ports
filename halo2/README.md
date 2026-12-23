@@ -249,6 +249,22 @@ The persistent upload test changed pages 768 times without waiting for
 one to become available. The frame-rate ranges overlap. These runs
 measure one view and say little about the cost of combat on Cairo Station.
 
+### Armory measurements with offscreen geometry removed
+
+These tests used stereo sound and the same view at full resolution.
+Rejecting offscreen draws left about 43,500 triangles in this view.
+
+| Change | Seconds | Mean fps | Five-second range | Sampled vertices matched |
+| --- | ---: | ---: | ---: | ---: |
+| Reject offscreen draws | 200.9 | 23.46 | 22.42–24.23 | 233,832 |
+| Also queue linear streams | 85.4 | 23.09 | 22.46–23.59 | 110,255 |
+| Also gather whole attributes | 85.4 | 23.07 | 22.41–23.53 | 113,713 |
+| Expand the transform queue from 48 to 128 jobs | 90.4 | 22.88 | 22.32–23.29 | 121,093 |
+
+The larger queue occasionally filled up even with 128 slots. All sampled
+vertex comparisons matched. None of these tests delivered 30 fps.
+Use the Cairo Station results for combat performance.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
