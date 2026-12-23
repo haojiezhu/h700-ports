@@ -21,9 +21,14 @@ game time measurements.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Flight | 125 s | 30.30 | 26.6–33.1 | 16 of 25 | 95.9% | 0 |
 | Flight with graphics timing | 95 s | 30.48 | 27.3–35.6 | 10 of 19 | 96.0% | 1 |
+| Three buffer sets | 130 s | 29.10 | 24.3–36.8 | 8 of 26 | 92.6% | 1 |
+| Framebuffer reuse | 90 s | 31.23 | 28.1–34.7 | 12 of 18 | 97.6% | 2 |
+| Default scheduling, CPU sampling off | 125 s | 29.72 | 24.2–33.5 | 14 of 25 | 94.6% | 2 |
 
-The routes and command queue layouts differed. The small difference in mean
-fps needs a repeat test.
+Framebuffer reuse gave the highest average in this set. Six of its eighteen
+five-second samples fell below 30 fps. The original flight remains the best
+of these runs for uninterrupted audio. Routes, profiling and command queues
+varied. A repeat on the same route is needed to measure the gain.
 
 ### Halo 2
 

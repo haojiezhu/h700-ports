@@ -399,6 +399,21 @@ at sample 207 with about 85 MiB of RAM available. The revised run had about
 reserve. All 318,840 visibility reads had results ready. The sampled vertex
 outputs matched the reference in 613,762 worker and 75,364 individual checks.
 
+### Follow-up graphics and CPU tests
+
+Grouping visibility checks saved 30,076 submissions during 60.5 seconds
+of combat. This run also recorded vertex instructions and averaged more
+draws per frame. It reached **21.02 fps** in combat and **28.58 fps** over
+246.1 seconds of scripted play. We kept the earlier build for comparison.
+
+A separate Armory test at 480×360 compared the same game revision before
+and after compiling thirteen additional vertex programs for ARM. Both runs
+included audio. A fixed camera averaged **24.70 fps** over 85.4 seconds
+before the change and **24.96 fps** over 85.3 seconds afterward. The last
+900 complete frames returned identical results on 3,600 visibility checks.
+All 30,765 sampled outputs from the new programs matched the reference.
+These numbers cover a fixed view. Combat still needs its own comparison.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed
