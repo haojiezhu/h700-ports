@@ -232,6 +232,23 @@ The scripted player stopped behind cover and didn't aim or fire.
 The last view showed about 61,700 triangles, up from about 58,100 on
 the previous run. The previous build still has the best result in combat.
 
+### Uniform uploads and sampler setup
+
+These measurements use the fixed Armory view with about 44,200
+triangles, full internal resolution and stereo output. The first two
+rows used the same binary. The next two used ordinary uploads again.
+
+| Change under test | Seconds | Mean fps | Five-second range | Sampled vertices matched |
+| --- | ---: | ---: | ---: | ---: |
+| Packed vertex reads | 80.3 | 22.74 | 21.89–23.37 | 102,685 |
+| Same build with persistent uniforms and indices | 85.4 | 23.16 | 22.42–23.85 | 104,030 |
+| Remove a redundant sampler clear | 85.3 | 22.83 | 22.21–23.58 | 103,792 |
+| Add stereo resampling changes | 80.4 | 22.64 | 21.97–22.98 | 107,235 |
+
+The persistent upload test changed pages 768 times without waiting for
+one to become available. The frame-rate ranges overlap. These runs
+measure one view and say little about the cost of combat on Cairo Station.
+
 ## Audio on the 32-bit build
 
 On the Knulli image we tested, the top-level 32-bit link for libpulsecommon pointed

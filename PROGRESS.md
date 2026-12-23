@@ -199,6 +199,23 @@ Timing windows exclude the menu, opening crawl and respawns. Simulation
 speed compares game time with wall time over complete ten-second samples.
 The cache helped startup. Flight still runs too slowly for regular play.
 
+Further tests kept the full internal resolution. In the first row we
+changed the audio delay loop. The second also tested texture reuse and
+clipping. In the third we assigned the four busiest threads to separate
+cores for the duration of that run. The final test used the delay loop
+and a different way to upload vertex data.
+
+| Mission 1 | Seconds in control | Mean fps | Five-second range | Audio gaps | Simulation speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Audio delay loop | 170 | 16.66 | 10.7–22.0 | 42 | 54.0% |
+| Texture reuse and clipping | 156 | 15.20 | 11.8–18.0 | 9 | 48.3% |
+| Same settings with thread placement | 160 | 15.22 | 12.0–17.4 | 6 | 47.8% |
+| Vertex data in texture buffers | 110 | 16.96 | 13.2–21.3 | 22 | 55.3% |
+
+The two runs with fewer audio gaps also advanced game time more slowly.
+Thread placement made little difference to frame rate. These are private
+tests and leave the installed settings unchanged.
+
 ### Galaxy lighting
 
 The Observatory restores parts of its scenery as the story advances. In a separate test build we
