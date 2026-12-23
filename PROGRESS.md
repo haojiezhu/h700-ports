@@ -37,10 +37,16 @@ with game time measurements.
 | Sparse projection and shared clipping tests | 120 s | 30.95 | 20.5–36.5 | 16 of 24 | 97.7% | 4 |
 | Short copies in the graphics code | 105 s | 31.46 | 23.9–36.1 | 17 of 21 | 98.3% | 2 |
 | 100 ms queue with CPU sampling off | 115 s | 30.64 | 25.5–33.6 | 14 of 23 | 97.0% | 0 |
+| Mapped uploads with 100 ms queue | 130 s | 29.53 | 23.0–38.2 | 8 of 26 | 94.3% | 0 |
+| Block audio decoding | 115 s | 30.43 | 23.2–34.7 | 12 of 23 | 96.1% | 0 |
+| Block audio and four-wide projection | 100 s | 31.39 | 25.2–35.2 | 14 of 20 | 97.8% | 1 |
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
-to catch up at normal speed. It can add latency. Seven of its 22 windows
-fell below 30 fps.
+to catch up at normal speed. It can add latency. In the 31.56 fps run,
+seven of 22 windows fell below 30 fps. The controller check confirmed
+input during the intro and a clean return to the handheld menu.
+The projection test reported zero differences in 48,119 checks. Its
+one audio gap and six slower windows warrant another flight test.
 
 With the 80 ms queue and the reset change, three of 23 windows fell below
 30 fps. The slowest averaged 4,947 game draw calls per frame. Across the
@@ -75,6 +81,12 @@ A third configuration averaged **32.53 fps** in scripted control and
 vary enough that we're testing checkpoint reloads to compare the same
 encounter. The first attempt returned to the menu with a profile error.
 It contributes no gameplay samples.
+
+In a later run the whole control window averaged **34.72 fps**. The
+fight averaged **26.59 fps** and four of 12 intervals reached 30 fps.
+The ARM build now creates and reopens a named profile using the handheld
+controller mapping. The game saved a new checkpoint on Cairo Station. A fresh launch loaded
+that save and returned to gameplay.
 
 ## 2026-12-22
 

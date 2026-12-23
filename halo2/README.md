@@ -5,10 +5,12 @@ These developer tools cover input and display for the Linux port. There is no ga
 ## Current status
 
 The experimental ARM build reaches the first firefight on Cairo Station
-with stereo output. The [latest combat test](#cairo-station-audio-timing-test)
-averaged 21.85 fps during that fight. The first goal is a sustained 30 fps,
-with 60 fps as a longer-term target. These are scripted development tests.
-Physical controls, speaker quality and save persistence still need separate checks.
+with stereo output. The [full-route test](#full-route-comparison) averaged
+34.72 fps during scripted control and 26.59 fps in the firefight. The first
+goal is a sustained 30 fps, with 60 fps as a longer-term target.
+
+Automated controller events on the handheld created and reopened a named
+profile. Speaker quality and extended manual play still need human review.
 
 ## Startup on the CubeXX
 
@@ -522,16 +524,46 @@ limits what a comparison of these two runs can tell us about CPU cost.
 All 315,633 visibility reads were ready. The renderer compared 632,303
 worker outputs and 74,985 single vertices without a difference.
 
+### Full-route comparison
+
+Both runs used 480×360 internal rendering. The scripted route moves the
+player to the same spot before combat. Enemy activity and visible geometry
+can still vary. The clock measures simulation progress relative to real time.
+
+| Trial | Control | First fight | Five-second fight range | Fight intervals at 30 fps or more | Fight clock |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vector state comparisons | 33.18 fps over 185.6 s | 25.22 fps over 60.2 s | 17.15–34.28 | 3 of 12 | 98.98% |
+| Revision `b2a2f901` | 34.72 fps over 185.8 s | 26.59 fps over 60.3 s | 20.25–37.29 | 4 of 12 | 98.20% |
+
+All 375,303 visibility reads in the second run were ready. The last worker
+report showed 617,173 checked vertices and zero differences. Neither run
+sustained 30 fps in the firefight.
+
 ### Campaign saves and batch r1630
 
 The game saved an earlier checkpoint in Cairo. The first attempt to
 resume from a separate copy stopped at a profile error. The profile file
-passed the port's integrity check. Resume remains under investigation.
+passed the port's integrity check.
+
+The guest code uses 16-bit characters. An ARM compiler optimization turned
+a string operation into a host library call that expects 32-bit characters.
+That shortened the saved profile name. Binding this call to the port's
+UTF-16 helper preserved the name in 163,840 checked appends. Profile
+validation stayed enabled.
+
+On the handheld, the game created a named profile and selected it after
+a fresh launch. The test verified the highlighted entry before confirming
+it and reached Campaign. The exit combination returned to the menu and
+restored the previous clocks.
 
 Revision `e1ca335b` shares the placement table lookup across four
 source files. The count remains 11,303 matches. All 1,830 game units
 and 74 platform units built for ARM. The link and timing checks passed.
-The new revision still needs a gameplay measurement.
+This build reached the first Cairo checkpoint before combat on Normal.
+The game wrote a new test save and returned to the menu. This run stopped
+before the firefight. On a fresh launch, the game offered Resume and
+returned to Cairo Station from a copy of the saved profile. The first
+reload had no game tick markers, so it supplies no combat frame rate.
 
 ### Decomp revision `a6b59bf4`
 
