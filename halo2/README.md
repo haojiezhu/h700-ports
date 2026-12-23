@@ -596,6 +596,16 @@ above reaches the same area after playing through the Armory.
 | r1635 with a second transform worker | 26.43 fps over 60.2 s | 13.98–35.73 | 3 of 12 | 96.95% | 52,064 |
 | r1635 with 66 materials prepared | 26.67 fps over 60.3 s | 18.00–35.50 | 3 of 12 | 99.02% | 54,256 |
 | r1635 with both changes | 26.58 fps over 60.3 s | 17.55–36.10 | 3 of 12 | 98.85% | 51,940 |
+| r1635 with prepared materials and binding reuse | 24.79 fps over 60.3 s | 17.03–34.23 | 2 of 12 | 98.53% | 56,230 |
+| r1635 with the same changes and two workers | 26.59 fps over 60.2 s | 16.98–36.29 | 3 of 12 | 98.81% | 51,980 |
+| r1636 with 66 materials prepared | 25.12 fps over 60.3 s | 16.25–28.40 | 0 of 12 | 98.87% | 57,235 |
+| r1636 with frequently used code grouped | 27.10 fps over 60.3 s | 17.57–36.98 | 3 of 12 | 98.85% | 50,302 |
+| r1636 with graphics state reuse | 27.36 fps over 60.2 s | 17.03–37.59 | 4 of 12 | 98.84% | 52,075 |
+| r1636 with state and binding reuse | 26.27 fps over 60.2 s | 17.10–36.37 | 3 of 12 | 98.67% | 53,515 |
+| r1636 with 24 source files compiled to Thumb-2 | 27.38 fps over 60.2 s | 17.97–37.05 | 4 of 12 | 98.73% | 49,823 |
+| r1636 with Thumb-2 and grouped code | 25.29 fps over 60.3 s | 17.13–33.83 | 2 of 12 | 98.92% | 54,715 |
+
+All r1636 entries prepared the same 66 materials before gameplay.
 
 Reducing the picture to 400×300 did not improve the average in this
 test. The usual setting remains 480×360. Even with the same starting
@@ -641,6 +651,12 @@ for the triangle counts and frame rates.
 
 Batch r1636 (`bc3e09e8`) revised a lighting record. Rebuilding the one
 changed game file preserved the ARM symbol list across 1,833 game units.
+
+[The next upstream merge](https://github.com/kirklandsig/halo2-decompiled/commit/6e8a4079ed18a08ff7db0a6ed1ed7821905637e1)
+changed the PC port and ten game source files. The ARM cross-build compiled
+1,833 game files and 80 platform files. It linked and passed 1,638,400
+timing cases. The CubeXX comparison pairs that game code with the existing
+OpenGL ES renderer to keep the graphics settings constant.
 
 ### Decomp revision `a6b59bf4`
 

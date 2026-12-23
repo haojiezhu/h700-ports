@@ -59,6 +59,9 @@ with game time measurements.
 | Paired audio decoding with fewer resets | 85 s | 30.99 | 26.5–35.7 | 11 of 17 | 95.8% | 0 |
 | Paired audio decoding with depth discard and sparse projection | 105 s | 31.36 | 28.1–35.1 | 15 of 21 | 98.7% | 2 |
 | Repeat of depth discard with sparse projection | 120 s | 29.35 | 25.4–34.3 | 10 of 24 | 94.7% | 0 |
+| Grouped triangle checks and paired audio decoding | 125 s | 28.76 | 25.3–36.2 | 6 of 25 | 92.4% | 0 |
+| Wake the command processor on queue drain | 135 s | 29.22 | 22.7–34.5 | 7 of 27 | 92.9% | 0 |
+| Cache vertex attribute layouts | 125 s | 28.73 | 25.5–34.6 | 7 of 25 | 93.4% | 0 |
 
 The same executable averaged 32.45 and 29.35 fps in two controlled
 flights. The second flight averaged about 3,801 draws per frame versus
@@ -112,6 +115,12 @@ The opening campaign is playable in testing. From the same Cairo Station
 save, r1635 averaged **24.07 fps** in the first fight. Preparing 66 materials
 at launch gave 26.67 fps with one transform worker and 26.58 fps with
 two. The scene workload varied. Combat still drops below 30 fps.
+
+With 66 materials prepared, reusing graphics settings across command
+lists on r1636 averaged **27.36 fps**. Four of twelve intervals reached
+30 fps. Compiling 24 frequently used game files to Thumb-2 averaged
+**27.38 fps** in a separate run that drew fewer triangles. The difference
+is too small to pick a winner. See the [Cairo Station measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md).
 
 Two Cairo Station runs with the optimized mixer and music decoder averaged
 **34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76
