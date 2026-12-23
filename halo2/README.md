@@ -1,5 +1,9 @@
 # Halo 2 development on the RG CubeXX
 
+See the [Halo 2 H700 repository](https://github.com/kirklandsig/halo-2-anbernic-h700)
+for current device tests and [Cairo Station benchmarks](https://kirklandsig.github.io/halo-2-anbernic-h700/).
+This directory preserves the development history.
+
 These developer tools cover input and display for the Linux port. There is no game installer here.
 
 ## Current status
@@ -12,7 +16,7 @@ goal is a sustained 30 fps, with 60 fps as a longer-term target.
 Automated controller events on the handheld created and reopened a named
 profile. Speaker quality and extended manual play still need human review.
 
-## Startup on the CubeXX
+## Early startup tests on the CubeXX
 
 The experimental Linux port linked all 1,828 game source files with 66 platform files and ARM helpers.
 The handheld's 32-bit compatibility support lets this build keep the original pointer sizes.
@@ -27,7 +31,7 @@ view in The Armory. We verified this on the handheld display with the optional p
 The software renderer finished 45 frames in 64.9 seconds in The Armory (0.69 fps).
 The drawing thread spent 49.0 seconds of that sample on rasterization.
 The prototype is too slow for play. Both runs used scripted inputs and disabled audio.
-We have yet to verify physical controls in the tutorial, speaker quality or persistent saves.
+This early test did not check physical controls, speaker quality or persistent saves.
 
 ### Experimental OpenGL ES renderer
 
@@ -570,7 +574,7 @@ reload had no game tick markers, so it supplies no combat frame rate.
 The test now keeps a marker active after the menu inputs end. The game
 resumed tick 1,669 on Normal with the same player position as before
 the save. Each measurement uses complete reports from ticks 2,000
-through 3,950 at 480×360. This route starts a new process and includes
+through 3,950 at 480×360 unless a row specifies a different resolution. This route starts a new process and includes
 the work to prepare materials as the fight develops. The longer route
 above reaches the same area after playing through the Armory.
 
@@ -581,6 +585,16 @@ above reaches the same area after playing through the Armory.
 | Revision `b9154fb3` with material logging | 23.30 fps over 60.2 s | 13.88–30.95 | 1 of 12 | 96.64% | 57,937 |
 | Same revision with 66 materials prepared at launch | 25.48 fps over 60.3 s | 15.27–36.26 | 3 of 12 | 97.99% | 52,598 |
 | Revision `414993ee` (r1632) | 23.24 fps over 60.2 s | 14.31–26.98 | 0 of 12 | 96.44% | 58,657 |
+| r1632 with NEON vertex decoding | 25.09 fps over 60.3 s | 13.92–36.11 | 4 of 12 | 95.90% | 51,486 |
+| r1632 at 400×300 | 22.88 fps over 60.3 s | 14.39–30.16 | 1 of 12 | 96.70% | 59,280 |
+| Revision `8a960420` (r1633) | 22.93 fps over 60.3 s | 14.25–31.77 | 1 of 12 | 96.49% | 59,658 |
+| r1633 with thread timing | 24.96 fps over 60.3 s | 14.10–37.29 | 2 of 12 | 96.37% | 52,657 |
+| r1633 with grouped quad conversion | 21.59 fps over 60.3 s | 13.91–24.97 | 0 of 12 | 96.06% | 62,618 |
+
+Reducing the picture to 400×300 did not improve the average in this
+test. The usual setting remains 480×360. Even with the same starting
+position the number of triangles varies, so these runs cannot isolate
+the effect of a single optimization.
 
 Both builds already combine visibility checks. The queue test also
 groups completion updates for adjacent vertex commands. The change
@@ -604,7 +618,11 @@ cause. Both tests resumed the same checkpoint near 130 s.
 
 Batch r1633 (`8a960420`) brings the upstream total to 11,307 matches.
 A clean ARM build linked with no missing link symbols. The change
-touches voice code. A separate device test will measure combat.
+touches voice code. The first device run averaged 22.93 fps in combat.
+
+Batch r1634 (`2d71afe1`) added ten matches for 11,317 total. A clean build
+linked 1,832 game units and 74 platform units for ARM. The timing checks
+passed, including 100,000 consecutive frames.
 
 ### Decomp revision `a6b59bf4`
 

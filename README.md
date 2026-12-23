@@ -1,10 +1,12 @@
 # H700 Ports: native games for Allwinner H700 handhelds
 
-Native ports of Wii, Nintendo 3DS and Xbox games for handhelds with the **Allwinner H700** chip, such as the Anbernic RG35XX H, RG40XX H, RG34XX SP and RG CubeXX. The games run as ARM programs on the handheld's own processor and draw with its Mali-G31 graphics chip. There is no processor emulation, and no overclocking.
+Native ports of Wii, Nintendo 3DS, GameCube and Xbox games for handhelds with the **Allwinner H700** chip, such as the Anbernic RG35XX H, RG40XX H, RG34XX SP and RG CubeXX. The games run as ARM programs on the handheld's own processor and draw with its Mali-G31 graphics chip. There is no processor emulation, and no overclocking.
 
 **Whose work this is:** [Super Mario Galaxy](galaxy/) is [Producdevity's port](https://github.com/Producdevity/galaxy-linux-arm-port), which already ran on H700 handhelds. New Super Mario Bros. Wii and Super Smash Bros. Brawl run on Producdevity's [gekko-recomp](https://github.com/Producdevity/gekko-recomp) and [Starlet](https://github.com/Producdevity/starlet). The Nintendo 3DS games are made with [Pocket Native](https://github.com/whovian64/pocket-native) by whovian64. Our part is making these ports faster on the H700, testing them on an RG CubeXX, and the launchers and guides.
 
 **You need your own copy of each game.** This repository has programs, patches and guides. It has no game files.
+
+**Halo 2 and Rogue Leader are playable in development builds on the RG CubeXX. Neither has a public installer yet.** [Halo 2 benchmarks](https://kirklandsig.github.io/halo-2-anbernic-h700/) · [Rogue Leader flight tests](PROGRESS.md#rogue-squadron-ii)
 
 ## Games
 
@@ -15,8 +17,12 @@ Native ports of Wii, Nintendo 3DS and Xbox games for handhelds with the **Allwin
 | [New Super Mario Bros. Wii](nsmbw/) | Wii | 60 fps | Playable |
 | [Super Mario Galaxy](galaxy/) | Wii | 60 fps in most levels, 41-56 in the heaviest | Playable |
 | [Super Smash Bros. Brawl](brawl/) | Wii | 35-60 fps with 2 fighters, about 30 with 4 | Playable |
+| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | 32.83 fps over 120 s of controlled flight in Death Star Attack | Playable in testing, first mission |
 | [Halo: Combat Evolved](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx) | Xbox / PC | see its page | Playable, own repository |
+| [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) | Xbox | 34.72 fps on the scripted route, 26.59 fps in the first Cairo Station fight | Playable in testing, opening campaign |
 | [Halo 3](https://github.com/kirklandsig/halo-3-anbernic-h700) | Xbox 360 | see its page | In development, own repository |
+
+These two previews use automated controller input. The figures are averages from individual runs. Both games can drop below 30 fps. Rogue Leader also reduces resolution and distant detail.
 
 Speeds were measured on one RG CubeXX at its normal 1.5 GHz, in the levels and matches we played. When the picture rate drops, the Wii games skip pictures to keep their real speed.
 
@@ -67,6 +73,15 @@ Instead of the Ports section, the games can have their own sections with box art
 It moves our launchers to `roms/wii` and `roms/3ds`, and adds an Xbox entry for a Halo that is installed in Ports. Titles and pictures you set yourself come along. Run it again after an update.
 
 ## Questions
+
+**Can the RG CubeXX run Rogue Squadron II: Rogue Leader?**
+Yes. In Death Star Attack, a two-minute flight averaged 32.83 fps. The slowest five seconds averaged 27.7 fps. The build reduces resolution and distant detail.
+
+**Is Halo 2 playable on the Anbernic RG CubeXX?**
+Yes. The native ARM build reaches the Armory and Cairo Station with controller input and stereo output. Combat averaged 26.59 fps on a route that averaged 34.72 fps overall.
+
+**Can I download Halo 2 or Rogue Leader for H700?**
+Neither port has a public installer yet. Both are development builds tested on one RG CubeXX running Knulli. Later missions still need testing. You will need your own game files.
 
 **Can the RG35XX H run Wii games?**
 Not with an emulator at a playable speed. These ports run them because the game itself is rebuilt as a program for the handheld's processor, and the Wii's graphics and sound chips are replaced by code made for this one.

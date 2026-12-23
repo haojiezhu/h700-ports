@@ -1,6 +1,6 @@
 # H700 Ports
 
-> Native ports of Wii, Nintendo 3DS and Xbox games for handhelds with the Allwinner H700 chip, such as the Anbernic RG35XX H, RG40XX H, RG34XX SP and RG CubeXX. The games run as ARM programs on the handheld's own processor and draw with its Mali-G31 graphics chip. There is no processor emulation, and no overclocking.
+> Native ports of Wii, Nintendo 3DS, GameCube and Xbox games for handhelds with the Allwinner H700 chip, such as the Anbernic RG35XX H, RG40XX H, RG34XX SP and RG CubeXX. The games run as ARM programs on the handheld's own processor and draw with its Mali-G31 graphics chip. There is no processor emulation, and no overclocking.
 
 ## Games
 
@@ -9,11 +9,16 @@
 - [New Super Mario Bros. Wii](https://github.com/kirklandsig/h700-ports/tree/main/nsmbw): Wii game, 60 fps on an RG CubeXX. Playable.
 - [Super Mario Galaxy](https://github.com/kirklandsig/h700-ports/tree/main/galaxy): Wii game, 60 fps in most levels, 41-56 in the heaviest on an RG CubeXX. Playable.
 - [Super Smash Bros. Brawl](https://github.com/kirklandsig/h700-ports/tree/main/brawl): Wii game, 35-60 fps with 2 fighters, about 30 with 4 on an RG CubeXX. Playable.
+- [Star Wars Rogue Squadron II: Rogue Leader](https://github.com/kirklandsig/h700-ports/blob/main/PROGRESS.md#rogue-squadron-ii) — GameCube. 32.83 fps over 120 s of controlled flight in Death Star Attack on one RG CubeXX. Playable in testing, first mission.
 - [Halo: Combat Evolved](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx): Xbox / PC game. Playable, own repository.
+- [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) — Xbox. 34.72 fps on the scripted route, 26.59 fps in the first Cairo Station fight on one RG CubeXX. Playable in testing, opening campaign.
 - [Halo 3](https://github.com/kirklandsig/halo-3-anbernic-h700): Xbox 360 game. In development, own repository.
 
 ## Questions
 
+- Can the RG CubeXX run Rogue Squadron II: Rogue Leader? Yes. In Death Star Attack, a two-minute flight averaged 32.83 fps. The slowest five seconds averaged 27.7 fps. The build reduces resolution and distant detail.
+- Is Halo 2 playable on the Anbernic RG CubeXX? Yes. The native ARM build reaches the Armory and Cairo Station with controller input and stereo output. Combat averaged 26.59 fps on a route that averaged 34.72 fps overall.
+- Can I download Halo 2 or Rogue Leader for H700? Neither port has a public installer yet. Both are development builds tested on one RG CubeXX running Knulli. Later missions still need testing. You will need your own game files.
 - Can the RG35XX H run Wii games? Not with an emulator at a playable speed. These ports run them because the game itself is rebuilt as a program for the handheld's processor, and the Wii's graphics and sound chips are replaced by code made for this one.
 - Do I need to overclock? No. All speeds here are at the normal 1.5 GHz.
 - Where do I get the games? Copy them from your own disc or cartridge. We cannot help with anything else.
@@ -24,6 +29,7 @@
 
 ## Links
 
+- [Halo 2 device benchmarks](https://kirklandsig.github.io/halo-2-anbernic-h700/)
 - [Source code](https://github.com/kirklandsig/h700-ports)
 - [Downloads](https://github.com/kirklandsig/h700-ports/releases)
 - [Which handhelds have the H700 chip](https://github.com/kirklandsig/h700-ports#which-handhelds-have-the-h700-chip)

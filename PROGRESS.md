@@ -2,11 +2,20 @@
 
 Dated updates on the work in progress, newest first. Handheld figures are from one RG CubeXX.
 The CPU targets 1.5 GHz and can slow down under sustained load. We label PC measurements and fixed tests.
-The [games table](README.md#games) shows what the current release does.
+The [games table](README.md#games) lists releases and playable development builds.
 
 ## 2026-12-23
 
 ### Rogue Squadron II
+
+The fastest Star Wars Rogue Squadron II: Rogue Leader test averaged
+**32.83 fps** over two minutes of controlled flight in Death Star Attack.
+Twenty of 24 five-second intervals reached 30 fps. The low was **27.7 fps**.
+The game clock ran at 99.4% over 80.07 seconds of timing data. One audio
+gap occurred during flight. This build groups visibility checks for
+triangle strips and fans. All 55,287 sampled checks agreed with the
+reference. Reusing upload buffers as well gave 31.00 fps with no gaps
+during controlled flight. Both tests used the 100 ms sound queue.
 
 Death Star Attack averaged **31.56 fps** over 110 seconds of controlled
 flight with the 100 ms audio queue. The slowest five seconds averaged
@@ -44,6 +53,8 @@ with game time measurements.
 | Depth discard after the last use | 125 s | 30.61 | 25.5–35.9 | 10 of 25 | 95.9% | 0 |
 | Depth discard with sparse projection | 110 s | 32.45 | 24.3–36.4 | 20 of 22 | 100.0% | 1 |
 | Same projection with reusable upload buffers | 125 s | 31.60 | 28.1–35.8 | 20 of 25 | 100.2% | 1 |
+| Grouped checks for triangle strips and fans | 120 s | 32.83 | 27.7–36.8 | 20 of 24 | 99.4% | 1 |
+| Same checks with reusable upload buffers | 125 s | 31.00 | 25.1–36.0 | 17 of 25 | 98.6% | 0 |
 
 The 100 ms queue gave five-millisecond audio blocks four more chances
 to catch up at normal speed. It can add latency. In the 31.56 fps run,
@@ -55,7 +66,7 @@ The next run had no gaps in complete flight windows. Gaps still occurred
 during loading and around transitions between flight and cutscenes.
 
 The sparse projection run maintained the game clock over a 70.13 s sample.
-It had the highest mean so far, but the slowest five seconds averaged
+In that run the slowest five seconds averaged
 24.3 fps. The game issued 5,540 draws per frame during that interval,
 up from 3,643 in the preceding one. The audio gap occurred earlier
 during a 32.4 fps interval. A test reusing upload buffers had a higher
@@ -82,6 +93,12 @@ Flights vary in scene complexity and time under control. The mean alone
 does not establish a 30 fps minimum.
 
 ### Halo 2
+
+The [Halo 2 project](https://github.com/kirklandsig/halo-2-anbernic-h700) now
+publishes [benchmark data and the test method](https://kirklandsig.github.io/halo-2-anbernic-h700/).
+The opening campaign is playable in testing. A checkpoint reload on
+r1633 averaged 22.93 fps in the first fight. We still see slowdowns
+in combat. A clean ARM build of r1634 passed the link and timing checks.
 
 Two Cairo Station runs with the optimized mixer and music decoder averaged
 **34.01 and 33.18 fps** at 480×360. The first firefight averaged **26.76
