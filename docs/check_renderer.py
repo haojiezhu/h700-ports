@@ -49,7 +49,7 @@ def read(name, header):
 def check_stages(rows, groups, reports):
     """Reconcile busy-frame wall times with the flight intervals and draw counts."""
     expected = {(run, end) for run, series in reports.items()
-                if run in {"player", "parallel", "repeat", "third", "stereo", "packets"}
+                if run in {"player", "parallel", "repeat", "third", "stereo", "packets", "decode", "warm"}
                 for end, _, draws, _, _ in series if draws >= 8000}
     observed = set()
     previous = {}
