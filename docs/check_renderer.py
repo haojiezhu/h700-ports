@@ -121,6 +121,48 @@ def check_lows(rows, groups):
         raise ValueError("Extra frames outside the two player lows")
 
 
+def check_threads(groups):
+    """Join the game and graphics measurements to each primary display interval."""
+    rows = iter(read("endor-threads.csv",
+                     "run segment interval draws game_wall_ns game_cpu_ns draw_cpu_ns "
+                     "gx_wait_ns fifo_wait_ns submit_wall_ns submit_cpu_ns"))
+    for run in ("timed", "combined", "planes"):
+        samples = {}
+        lows = []
+        for segment, stamps in enumerate(groups[run, "flight"], 1):
+            for number, end in enumerate(stamps[1:], 1):
+                row = next(rows, [])
+                if len(row) != 11 or row[:3] != [run, str(segment), str(number)]:
+                    raise ValueError(f"Missing or out-of-order thread data at {run} {segment}/{number}")
+                values = list(map(int, row[3:]))
+                if min(values) < 0 or values[3] > values[2] or not values[1]:
+                    raise ValueError(f"Invalid thread time at {run} {segment}/{number}")
+                samples[segment, number] = (end - stamps[number - 1], *values)
+                first = number - 1
+                last = bisect_left(stamps, stamps[first] + 5_000_000_000)
+                if last < len(stamps):
+                    fps = 1e9 * (last - first) / (stamps[last] - stamps[first])
+                    lows.append((fps, segment, number, last))
+        _, seg, first, last = min(lows)
+        low = [samples[seg, j] for j in range(first, last + 1)]
+        for label, group in [
+            ("low", low),
+            ("fleet", [x for x in samples.values() if x[1] >= 8000]),
+            ("lighter", [x for x in samples.values() if x[1] <= 3500]),
+        ]:
+            if not group:
+                raise ValueError(f"Empty {label} sample in {run}")
+            n = len(group)
+            over = sum(x[0] * 30 > 1_000_000_000 for x in group)
+            means = [sum(col) / n for col in zip(*group)]
+            times = " ".join(f"{v / 1e6:.2f}" for v in means[2:])
+            print(f"{run} {label} {over}/{n} late, {means[1]:.1f} draws, "
+                  f"mean interval {means[0]/1e6:.2f} ms, game wall, game CPU, draw CPU, "
+                  f"GX wait, FIFO wait, submit wall, submit CPU in ms {times}")
+    if next(rows, None) is not None:
+        raise ValueError("Unexpected trailing thread data")
+
+
 def check():
     gaps = read("renderer-gaps.csv", "run section segment interval elapsed_ns")
     summary = read("renderer-results.csv",
@@ -160,6 +202,7 @@ def check():
             lows = read("renderer-lows.csv",
                         "run segment interval tail_ns record_ns dispatch_ns upload_ns submit_ns display_ns")
             check_lows(lows, groups)
+        check_threads(groups)
     return actual
 
 
