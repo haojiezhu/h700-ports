@@ -4,9 +4,34 @@ Dated updates on the work in progress, newest first. Handheld figures are from o
 The CPU targets 1.5 GHz and can slow down under sustained load. We label PC measurements and fixed tests.
 The [games table](README.md#games) lists releases and playable development builds.
 
-## 2026-12-23
+## 2026-12-24
 
 ### Rogue Squadron II
+
+**Battle of Endor** is a heavier test than the Death Star Attack opening. We verified level 9, player control and the fleet battle on an RG CubeXX. Both flights used the same program, scripted controller inputs, reduced resolution and distant detail. The second flight reused the first flight's OpenGL program cache. No change to those graphics settings was needed.
+
+| Starting cache | Control time | Mean fps | Lowest rolling 5 s | Longest frame gap | Gaps over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier missions | 177.3 s | 23.29 | 4.77 fps | 3,039 ms | 187 |
+| Includes Endor | 198.2 s | 25.73 | 15.66 fps | 790 ms | 199 |
+
+The [flight data](docs/endor.csv) contains 9,229 intervals between successful presentations, measured in nanoseconds. Flight 1 has three continuous segments and flight 2 has four. Keep each segment separate when calculating the lowest rolling rate.
+
+Each flight had three complete reports with at least 8,000 game draw calls per frame. Those fleet scenes ran at **13.0–19.4 fps** on the first visit and **17.6–20.9 fps** on the repeat.
+
+The game compiled 125 programs on the first visit and 15 on the return visit, including menus and cinematics. In complete performance reports during flight, audio had 33 gaps and 7 dropped blocks on the first visit, then 32 gaps and no dropped blocks. The worst stalls were shorter with the extra cache. Scene complexity varied and both flights fell short of sustained 30 fps.
+
+The table uses time between completed frame presentations while the player had control. We exclude cutscenes and never count across a break in control. For each starting frame, we take the first ending frame at least five seconds later. The slowest such interval can fall between two of the game's regular reports. This matters when comparing the table with the earlier five-second reports below.
+
+### Halo 2 on the RG CubeXX
+
+The ARM build reached the Delta Halo landing on Normal. A packed animation field triggered an alignment fault. The revised animation code passed 65,536 isolated ARM checks and the handheld completed the landing test.
+
+Four encounters facing troops on the Delta Halo shoreline averaged **15.37 fps** over 48.13 seconds. The slowest rolling five seconds averaged **13.76 fps**. We excluded the approach and checkpoint reloads. The opening stretch of the Metropolis bridge averaged **23.08 fps** on foot over 86.06 seconds. The Scorpion run averaged **17.25 fps** over 176.81 seconds. Driving to the barricade averaged **12.19 fps** and firing from there averaged **18.68 fps**. See the [Halo 2 measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md) for the mission tests and the separate Cairo Station checkpoint series.
+
+## 2026-12-23
+
+### Death Star Attack
 
 An earlier Star Wars Rogue Squadron II: Rogue Leader test averaged
 **32.83 fps** over two minutes of controlled flight in Death Star Attack.
