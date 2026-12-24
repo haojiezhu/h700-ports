@@ -51,7 +51,20 @@ The first two flights used the same build with changed-row uploads, the same 452
 
 The third run reused the second run's starting databases and added six verified OpenGL program records. The engine reported zero new OpenGL compilations and no draws skipped for missing programs. In the three busiest reports, submitting graphics work alone used **36.71 ms of CPU time per frame**. That exceeds the 33.33 ms budget for 30 fps before uploads or display. This sample covers 290 complete frame intervals in the central 4.5 seconds of each five-second report. Both runs with Endor data had two audio gaps and zero dropped blocks in complete reports.
 
-The [284 complete performance reports](docs/endor-load.csv) list draw counts, frame rates and audio interruptions in table order. We calculated the totals and rolling lows from [43,074 individual frame intervals](docs/endor-gaps.csv). To reproduce a run, divide the interval count by the sum of elapsed nanoseconds, then multiply by one billion. For each rolling measurement, stop at the first frame at least five seconds after the start. Never join two segments across a break in control.
+#### Does reducing resolution help after the shaders are ready?
+
+**Battle of Endor averaged 30.49 fps at 320×240, with a low of 20.86 fps over five seconds.** The lower resolution helped most during lighter flight. It did little for the slowest part of the fleet battle.
+
+We repeated the last test above with the same executable, controller input, 774-pipeline databases, 458 OpenGL program records, sound and detail settings. Each run prepared pipelines in 4.4 seconds. Both reported zero new OpenGL compilations. We changed the internal size for the whole run. The encounters varied with game timing.
+
+| Internal size | Control time | Mean fps | Lowest rolling 5 s | Longest gap | Frames over 50 ms | Reports at 8,000+ draws/frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 416×312 | 206.12 s | 28.39 | 20.87 | 210 ms | 237 of 5,852 | 21.9, 21.4, 22.0 fps |
+| 320×240 | 203.89 s | 30.49 | 20.86 | 94 ms | 68 of 6,217 | 21.8, 22.0 fps |
+
+In the smaller frame test, 2,578 intervals exceeded the 33.33 ms budget. All 37 complete flight reports recorded zero audio gaps and zero dropped blocks. During the two densest reports, graphics submission still used 36.25 ms of CPU time per frame across 195 intervals measured as above. Distant ships and the HUD looked softer. A fixed lower resolution remains a test option. The default is unchanged.
+
+The [321 complete performance reports](docs/endor-load.csv) list draw counts, frame rates and audio interruptions in table order. We calculated the totals and rolling lows from [49,291 individual frame intervals](docs/endor-gaps.csv). To reproduce a run, divide the interval count by the sum of elapsed nanoseconds, then multiply by one billion. For each rolling measurement, stop at the first frame at least five seconds after the start. Never join two segments across a break in control.
 
 #### Does the ordinary mission menu work?
 
