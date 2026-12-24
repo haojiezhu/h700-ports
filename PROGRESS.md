@@ -8,6 +8,8 @@ The [games table](README.md#games) lists releases and playable development build
 
 ### What slows down the Endor fleet battle?
 
+The same **Rogue Squadron II** player with two extra cached shaders averaged **30.38 fps** over 205 seconds of Endor flight at 416×312. It compiled no new programs during this run. The slowest five seconds averaged **21.71 fps**. The two busiest fleet reports averaged **22.8 and 22.3 fps**. The player still drops below 30 fps in combat.
+
 In **Rogue Squadron II** at 416×312, a worker prepared texture updates while the graphics thread submitted draws. Two Endor flights with the same build averaged **30.31 and 29.86 fps**. The slowest five seconds averaged **22.07 and 20.39 fps**. The busiest fleet sections still fall below 30 fps.
 
 | Build | Seconds | Mean fps | Low 5 s | P95 ms | P99 ms | Max ms | Late at 30 fps |
@@ -37,6 +39,7 @@ In **Rogue Squadron II** at 416×312, a worker prepared texture updates while th
 | packets | 211.47 | 30.10 | 21.65 | 47.36 | 58.49 | 237.72 | 2854 / 6366 |
 | decode | 205.71 | 29.16 | 20.91 | 48.20 | 64.81 | 1074.97 | 2859 / 5999 |
 | warm | 206.04 | 29.54 | 18.39 | 47.84 | 60.73 | 814.63 | 2803 / 6087 |
+| player468 | 205.20 | 30.38 | 21.71 | 47.12 | 56.13 | 203.73 | 2614 / 6234 |
 
 The reference flight also appears in the earlier resolution comparison. All flights used Knulli, audio and a cache of 774 pipelines. The first three used 458 stored graphics programs. The later runs used 460, including two encountered on the worker run.
 
@@ -60,6 +63,7 @@ The reference flight also appears in the earlier resolution comparison. All flig
 - **packets** keeps the original audio path. The game thread copies short graphics commands directly into its queue. The ordering test passed two million records. The flight averaged 30.10 fps with a five-second low of 21.65 fps. Both experiments use the two-buffer **parallel** settings. Both keep the same resolution, effects and visibility tests.
 - **decode** starts from **parallel** and combines the graphics command length check with its state update. The PC and emulated ARM tests each matched the original decoder on 190,464 input sequences, including truncated commands and synchronization events. The flight averaged 29.16 fps. Reports with at least 8,000 game draws per frame ranged from 22.5 to 23.1 fps. One new shader program took 872 ms to compile during the longest pause, 1,074.97 ms.
 - **warm** repeats **decode** with the same executable, route and inputs. Its cache retains all 466 previous programs and adds the one compiled in that flight. This run averaged 29.54 fps with a five-second low of 18.39 fps and a longest interval of 814.63 ms. The driver compiled a different program in 528.5 ms. The resulting cache contained all 467 original entries and that new one. The extra entry from the previous flight did not prevent another pause.
+- **player468** uses the same player executable and inputs as **player**, adding the two shader programs found in **decode** and **warm**. It started with 468 cached programs and recorded 0 new shader compilations. The flight averaged 30.38 fps, with a five-second low of 21.71 fps and a longest interval of 203.73 ms. Fleet density varies across flights.
 
 In reports with at least 8,000 game draws per frame, the worker reduced average upload time from 6.10 ms in **player** to 5.07 and 5.02 ms. The gap between finishing the previous frame and reaching the end of recording the next frame grew from 11.73 ms to 12.55 and 14.16 ms. The full frame intervals averaged 43.35, 43.65 and 44.44 ms respectively. We excluded the first and last quarter second of each five-second report to align the clocks. These samples cover 308, 203 and 200 frame intervals. A third buffer gave 45.73 ms across 194 intervals using the same rule.
 
@@ -79,6 +83,7 @@ The [stage timings](docs/renderer-stages.csv) split each interval in those busy 
 | packets | 16.46 | 4.50 | 20.96 | 2.87 | 44.79 | 296/299 |
 | decode | 13.85 | 5.11 | 21.88 | 2.91 | 43.75 | 200/204 |
 | warm | 15.05 | 5.18 | 20.88 | 3.13 | 44.23 | 200/201 |
+| player468 | 13.59 | 6.10 | 21.85 | 2.82 | 44.36 | 198/201 |
 
 The two runs of **parallel** missed the deadline on 398 of 403 busy frames. Both copy experiments still fall below 30 fps in combat. The next test should measure which work holds up the next frame before it can reach the graphics driver. Flight paths and scene density vary between runs.
 
@@ -115,6 +120,7 @@ These [complete game reports](docs/renderer-load.csv) usually cover five seconds
 | packets | 39 | 22.4, 22.4, 22.1 | 3 | 0 |
 | decode | 36 | 23.1, 22.5 | 3 | 0 |
 | warm | 37 | 22.7, 22.5 | 5 | 0 |
+| player468 | 37 | 22.8, 22.3 | 1 | 0 |
 
 We measured the time between returns from the main display call. A late interval exceeds 1/30 second. The five-second low uses each possible start and the first return at least five seconds later within the same control segment. P95 and P99 use nearest ranks. The results describe delivery to the display system. A camera would be needed to measure the panel directly.
 
