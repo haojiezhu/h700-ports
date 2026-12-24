@@ -20,6 +20,16 @@ In Rogue Squadron II, sending more triangle strips directly to the graphics driv
 | pooled | 207.50 | 29.01 | 8.18 | 47.13 | 89.44 | 1991.55 | 2653 / 6020 |
 | partial | 198.22 | 26.99 | 18.62 | 50.73 | 82.69 | 818.76 | 3190 / 5351 |
 | distance | 197.82 | 27.79 | 20.11 | 49.23 | 86.14 | 218.38 | 2998 / 5498 |
+| packed | 197.72 | 27.58 | 20.24 | 49.49 | 80.63 | 1250.37 | 3053 / 5454 |
+| split | 204.64 | 28.87 | 20.18 | 48.32 | 81.41 | 224.66 | 2766 / 5908 |
+| joined | 205.98 | 29.06 | 20.03 | 48.72 | 89.43 | 124.05 | 2774 / 5986 |
+| expanded | 205.62 | 29.44 | 21.42 | 46.13 | 89.36 | 209.74 | 2832 / 6054 |
+| triple | 201.36 | 28.14 | 18.70 | 48.15 | 54.92 | 455.84 | 3108 / 5666 |
+| bounds | 194.49 | 29.68 | 22.56 | 44.87 | 61.94 | 879.76 | 2843 / 5772 |
+| warmed | 209.34 | 29.38 | 20.59 | 47.58 | 54.02 | 75.98 | 3038 / 6150 |
+| texture | 208.10 | 27.02 | 17.56 | 80.85 | 98.94 | 331.26 | 2939 / 5623 |
+| player | 200.96 | 29.47 | 20.56 | 47.35 | 56.80 | 237.33 | 2827 / 5923 |
+| short | 204.01 | 28.80 | 21.31 | 47.41 | 66.60 | 238.85 | 3137 / 5875 |
 
 The reference flight also appears in the earlier resolution comparison. All flights used Knulli, audio and a cache of 774 pipelines. The first three used 458 stored graphics programs. The later runs used 460, including two encountered on the worker run.
 
@@ -27,6 +37,15 @@ The reference flight also appears in the earlier resolution comparison. All flig
 - **direct** uses the larger cache and sends matching triangle strips to the driver without expanding them. **exchange** also swaps the buffers used for row history.
 - **pooled** adds bounded reuse of geometry buffers to exchange. One gap lasted 1.99 seconds, with 1.83 seconds in graphics submission. We excluded a separate larger trial after the memory guard stopped it during startup.
 - **partial** uses direct submission and keeps the visible triangles of partially clipped strips and fans. **distance** also reduces detail in small projected groups of at least twelve vertices. This can change distant geometry.
+- **packed** stores shorter triangle strips alongside the original data. Its longest pause was 1.25 seconds, including 1.19 seconds submitting graphics work.
+- **split** skips an unchanged block between two texture updates. In the two heaviest reports, uploads averaged 5.80 ms per frame, close to the 5.89 ms in three comparable reports for direct submission.
+- **joined** connects the shorter strips using repeated vertices to avoid graphics state changes. **expanded** separately checks whether a whole group of lines or points lies outside the camera view, allowing for their onscreen width.
+- **triple** runs the same executable as **direct** with three sets of graphics buffers in rotation instead of two. The driver compiled three more programs during this run. One compilation report came 26 ms before the end of the longest pause. The logs cannot isolate how much of that pause came from compilation.
+- **bounds** builds on **expanded** and tells the graphics driver the lowest and highest vertex indices used by each eligible large draw. In samples from reports with at least 8,000 draws per frame, submission time fell from 32.17 ms in **expanded** to 22.24 ms. Total time fell from 45.06 to 43.00 ms. The longest pause coincided with a new shader program.
+- **warmed** repeats **triple** with 463 programs in the shader cache. The driver compiled no new programs. The longest interval fell from 455.84 to 75.98 ms and the reports recorded no audio gaps.
+- **texture** sends selected integer textures directly through the graphics context to avoid one copy. This run averaged 27.02 fps and recorded 31 audio gaps and nine dropped blocks.
+- **player** repeats **bounds** with 466 cached programs. The player build averaged 29.47 fps over 200.96 seconds of flight. Its slowest five seconds averaged 20.56 fps. Three dense fleet reports ranged from 22.6 to 23.7 fps.
+- **short** also supplies index ranges for small triangle draws. The five-second low rose to 21.31 fps, while the mean fell to 28.80 fps. Each row covers one flight, so small differences need a repeat test.
 
 #### Fleet density and sound
 
@@ -42,6 +61,16 @@ These [complete game reports](docs/renderer-load.csv) usually cover five seconds
 | pooled | 39 | 21.8, 22.1 | 5 | 0 |
 | partial | 36 | 21.0, 20.5 | 3 | 0 |
 | distance | 34 | 21.6, 20.9 | 1 | 0 |
+| packed | 35 | 21.8, 21.3 | 5 | 0 |
+| split | 36 | 21.5, 21.1 | 1 | 0 |
+| joined | 36 | 21.9, 21.5 | 0 | 0 |
+| expanded | 38 | 22.9, 21.6, 22.4 | 2 | 0 |
+| triple | 36 | 21.8, 21.9 | 3 | 0 |
+| bounds | 34 | 23.7, 22.7 | 4 | 0 |
+| warmed | 37 | 21.8, 22.1 | 0 | 0 |
+| texture | 38 | 22.6, 22.5 | 31 | 9 |
+| player | 34 | 23.7, 22.6, 22.8 | 3 | 0 |
+| short | 37 | 23.5, 22.5 | 4 | 1 |
 
 We measured the time between returns from the main display call. A late interval exceeds 1/30 second. The five-second low uses each possible start and the first return at least five seconds later within the same control segment. P95 and P99 use nearest ranks. The results describe delivery to the display system. A camera would be needed to measure the panel directly.
 
