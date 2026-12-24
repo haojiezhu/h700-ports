@@ -23,11 +23,55 @@ The game compiled 125 programs on the first visit and 15 on the return visit, in
 
 The table uses time between completed frame presentations while the player had control. We exclude cutscenes and never count across a break in control. For each starting frame, we take the first ending frame at least five seconds later. The slowest such interval can fall between two of the game's regular reports. This matters when comparing the table with the earlier five-second reports below.
 
+#### What helps during the Endor battle?
+
+We repeated Endor with sound on and measured only intervals with flight control. The first two tests started with 420 cached graphics programs. The last three started with the same expanded cache of 452. All five used the same controller script. The flight paths and encounters varied, so treat small differences as provisional.
+
+| Experiment | Internal size | Control time | Mean fps | Lowest rolling 5 s | Longest gap | Fleet reports at 8,000+ draws/frame |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Repeat from the table above | 416×312 | 198.17 s | 25.73 | 15.66 | 790 ms | 17.6–20.9 fps |
+| Smaller frame | 320×240 | 195.19 s | 26.48 | 0.57 | 4,896 ms | 16.5–20.3 fps |
+| Expanded cache | 416×312 | 206.91 s | 25.86 | 14.55 | 1,081 ms | 16.5–20.0 fps |
+| Less peripheral detail under load | 416×312 | 200.79 s | 25.96 | 16.38 | 726 ms | 16.5–21.2 fps |
+| Upload only changed row ranges | 416×312 | 194.40 s | 26.43 | 16.28 | 909 ms | 17.9–19.6 fps |
+
+The row test compared both ends of each texture with its previous contents and sent the range between the first and last changed rows. Over complete counter intervals in flight it avoided sending 48% of vertex rows and 31% of attribute rows. The two streams use separate counters. Sampled texture updates averaged 3.68 ms per frame, down from 5.79 ms in the expanded-cache run. The comparison itself took CPU time. This result keeps the original image size and detail settings, and still falls short of steady 30 fps in fleet combat.
+
+#### Can we reduce the long pauses in Endor?
+
+A profiling run reported zero new OpenGL program compilations. Even so, 413 of 569 render-worker CPU samples during submissions lasting at least 150 ms landed in Tint, the shader translator. The engine keeps separate pipeline and shader databases. We tried preparing pipelines before flight, then reusing both databases from a completed battle.
+
+| Starting state at 416×312 | Preparation | Control time | Mean fps | Lowest rolling 5 s | Longest gap | Fleet reports at 8,000+ draws/frame |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier missions | 469 pipelines in 3.0 s | 202.79 s | 26.96 | 13.73 | 748 ms | 16.9–20.9 fps |
+| Includes Endor | 774 pipelines in 5.0 s | 194.15 s | 29.79 | 21.46 | 219 ms | 21.4 fps |
+| Includes Endor and six more OpenGL programs | 774 pipelines in 4.4 s | 206.12 s | 28.39 | 20.87 | 210 ms | 21.4–22.0 fps |
+
+The first two flights used the same build with changed-row uploads, the same 452 OpenGL programs and the same detail settings. The second flight had one complete report above the fleet threshold, down from three. Its average came close to 30 fps, but 2,192 of 5,784 frames took longer than 33.33 ms.
+
+The third run reused the second run's starting databases and added six verified OpenGL program records. The engine reported zero new OpenGL compilations and no draws skipped for missing programs. In the three busiest reports, submitting graphics work alone used **36.71 ms of CPU time per frame**. That exceeds the 33.33 ms budget for 30 fps before uploads or display. This sample covers 290 complete frame intervals in the central 4.5 seconds of each five-second report. Both runs with Endor data had two audio gaps and zero dropped blocks in complete reports.
+
+The [284 complete performance reports](docs/endor-load.csv) list draw counts, frame rates and audio interruptions in table order. We calculated the totals and rolling lows from [43,074 individual frame intervals](docs/endor-gaps.csv). To reproduce a run, divide the interval count by the sum of elapsed nanoseconds, then multiply by one billion. For each rolling measurement, stop at the first frame at least five seconds after the start. Never join two segments across a break in control.
+
+#### Does the ordinary mission menu work?
+
+The same texture change in a build without the Endor mission override opened Death Star Attack. Controlled flight averaged **31.27 fps** in 155.09 seconds. The slowest rolling five seconds averaged **22.94 fps**. All 24 complete performance reports showed zero audio gaps or dropped blocks. An earlier run with pipeline preparation averaged 32.37 fps in 125.35 seconds and had a five-second low of 27.08. The flights cover different encounters.
+
 ### Halo 2 on the RG CubeXX
 
 The ARM build reached the Delta Halo landing on Normal. A packed animation field triggered an alignment fault. The revised animation code passed 65,536 isolated ARM checks and the handheld completed the landing test.
 
 Four encounters facing troops on the Delta Halo shoreline averaged **15.37 fps** over 48.13 seconds. The slowest rolling five seconds averaged **13.76 fps**. We excluded the approach and checkpoint reloads. The opening stretch of the Metropolis bridge averaged **23.08 fps** on foot over 86.06 seconds. The Scorpion run averaged **17.25 fps** over 176.81 seconds. Driving to the barricade averaged **12.19 fps** and firing from there averaged **18.68 fps**. See the [Halo 2 measurements](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md) for the mission tests and the separate Cairo Station checkpoint series.
+
+#### Faster pixel transfers on the bridge
+
+During the tank approach, one CPU worker spent most of its sampled time calculating pixel addresses and moving rows. A new ARM NEON routine converts 4×4 pixel blocks. At 480×360 with sound, the same stretch rose from **11.40 fps to 14.88 and 16.79 fps** on two runs. The corresponding five-second lows improved from 10.44 to 13.19 and 15.56 fps. Including the longer fight at the barricade, the two full runs averaged 20.19 and 19.74 fps. Neither held 30 fps.
+
+Reducing the internal resolution to 320×240 reached only 11.77 fps on that approach. A different experiment saved 10.5 MiB of vertex storage but turned road surfaces black, so we rejected it. See the [bridge comparisons](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#does-lowering-resolution-help-on-the-bridge) and [standalone conversion test](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/TESTING.md#check-the-arm-pixel-conversion-without-game-files).
+
+In a follow-up test the renderer kept a 512×256 surface on the GPU until the CPU needed its contents. In the first 3,072 uses the CPU never needed to read or change those pixels. That run reached **17.11 fps** on the approach and **21.41 fps** over the full tank fight. The five-second lows were 14.92 and 14.31 fps respectively.
+
+Spreading scheduled texture checks across frames brought the approach to **17.87 fps**, with a five-second low of **15.18**. The [render thread's recurring spike](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/BENCHMARKS.md#what-caused-the-slowdown-every-32-frames) fell from 56.93 to 39.71 ms. The second tank got past the barricade, so the full drives cover different fighting. The second full drive averaged 20.42 fps, with a five-second low of 12.73. These changes are still experimental.
 
 ## 2026-12-23
 

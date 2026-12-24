@@ -17,9 +17,9 @@ Native ports of Wii, Nintendo 3DS, GameCube and Xbox games for handhelds with th
 | [New Super Mario Bros. Wii](nsmbw/) | Wii | 60 fps | Playable |
 | [Super Mario Galaxy](galaxy/) | Wii | 60 fps in most levels, 41-56 in the heaviest | Playable |
 | [Super Smash Bros. Brawl](brawl/) | Wii | 35-60 fps with 2 fighters, about 30 with 4 | Playable |
-| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | Death Star Attack averaged 32.35 fps. Battle of Endor averaged 23.29 fps on the first visit and 25.73 fps on a repeat | Playable in testing, drops in fleet battles |
+| [Star Wars Rogue Squadron II: Rogue Leader](PROGRESS.md#rogue-squadron-ii) | GameCube | Death Star Attack averaged 31.27 fps in the latest test. Two Endor flights with cached shaders averaged 29.79 and 28.39 fps | Playable in testing, drops in fleet battles |
 | [Halo: Combat Evolved](https://github.com/kirklandsig/halo-ce-anbernic-rg35xx) | Xbox / PC | see its page | Playable, own repository |
-| [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) | Xbox | 26.59 fps in the first Cairo Station fight, 15.37 fps at the Delta Halo shoreline | Playable in testing, drops in outdoor battles |
+| [Halo 2](https://github.com/kirklandsig/halo-2-anbernic-h700) | Xbox | 26.59 fps in the first Cairo Station fight, 15.37 fps at the Delta Halo shoreline and 17.87 fps on the Metropolis tank approach | Playable in testing, drops in outdoor battles |
 | [Halo 3](https://github.com/kirklandsig/halo-3-anbernic-h700) | Xbox 360 | see its page | In development, own repository |
 
 Halo 2 and Rogue Leader both drop below 30 fps. The averages above come from separate runs with automated input on the handheld. Rogue Leader also reduces resolution and distant detail. On the tested Knulli builds, hold FN and press Start to return to the menu.
@@ -77,10 +77,10 @@ It moves our launchers to `roms/wii` and `roms/3ds`, and adds an Xbox entry for 
 ## Questions
 
 **Can the RG CubeXX run Rogue Squadron II: Rogue Leader?**
-Yes. A two-minute Death Star Attack flight on the RG CubeXX averaged 32.35 fps. Two of 24 five-second intervals fell below 30 fps, averaging 29.6 and 29.8 fps. No audio gaps were logged during controlled flight. That flight used reduced resolution and distant detail. On the same handheld, Battle of Endor averaged 23.29 fps and 25.73 fps on separate visits, with audio gaps.
+Yes. A two-minute Death Star Attack flight on the RG CubeXX averaged 32.35 fps. Two of 24 five-second intervals fell below 30 fps, averaging 29.6 and 29.8 fps. No audio gaps were logged during controlled flight. That flight used reduced resolution and distant detail. A later Death Star Attack test averaged 31.27 fps over 155 seconds with a five-second low of 22.94. Endor first averaged 23.29 fps. Two flights reusing shader and pipeline data averaged 29.79 and 28.39 fps, with five-second lows of 21.46 and 20.87 fps.
 
 **Is Halo 2 playable on the Anbernic RG CubeXX?**
-Yes. The native ARM build reaches the Armory and Cairo Station with controller input and stereo output. The first Cairo Station fight averaged 26.59 fps. Four short firefights at the Delta Halo shoreline averaged 15.37 fps.
+Yes. The native ARM build reaches the Armory and Cairo Station with controller input and stereo output. The first Cairo Station fight averaged 26.59 fps. Four short firefights at the Delta Halo shoreline averaged 15.37 fps. With the latest experimental renderer, the Metropolis tank approach averaged 17.87 fps and the full drive averaged 20.42 fps.
 
 **Can I download Halo 2 or Rogue Leader for H700?**
 Neither port has a public installer yet. Both are development builds tested on one RG CubeXX running Knulli. Full campaign playthroughs still need testing. You will need your own game files.
