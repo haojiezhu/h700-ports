@@ -46,6 +46,46 @@ def read(name, header):
         return list(table)
 
 
+def check_stages(rows, groups, reports):
+    """Reconcile busy-frame wall times with the flight intervals and draw counts."""
+    expected = {(run, end) for run, series in reports.items()
+                if run in {"player", "parallel", "repeat", "third", "stereo", "packets"}
+                for end, _, draws, _, _ in series if draws >= 8000}
+    observed = set()
+    previous = {}
+    totals = {}
+    for run, end, segment, number, front, upload, submit, display in rows:
+        report = (run, float(end))
+        if report not in expected:
+            raise ValueError(f"Unknown dense report for {run}")
+        segments = groups[run, "flight"]
+        i, j = int(segment), int(number)
+        if not (1 <= i <= len(segments) and 1 <= j < len(segments[i - 1])):
+            raise ValueError(f"Invalid stage index in {run}")
+        if run in previous:
+            a, b, last = previous[run]
+            if (i, j) <= (a, b) or float(end) < last:
+                raise ValueError(f"Out-of-order frame in {run}")
+            if float(end) == last and (i, j) != (a, b + 1):
+                raise ValueError(f"Skipped frame in {run}")
+        previous[run] = i, j, float(end)
+        phases = list(map(int, (front, upload, submit, display)))
+        stamps = segments[i - 1]
+        elapsed = stamps[j] - stamps[j - 1]
+        if min(phases) < 0 or sum(phases) != elapsed:
+            raise ValueError(f"Stage times disagree with {run} segment {i} interval {j}")
+        observed.add(report)
+        stats = totals.setdefault(run, [0] * 7)
+        for k, v in enumerate([1, elapsed * 30 > 1_000_000_000, *phases, elapsed]):
+            stats[k] += v
+    if not totals or observed != expected:
+        raise ValueError("Missing dense reports")
+    for run, (n, late, *durations) in totals.items():
+        values = " ".join(f"{ns / n / 1e6:.2f}" for ns in durations)
+        print(f"{run} dense {late}/{n} late, mean ms before upload, upload, submit, display, total {values}")
+    return totals
+
+
 def check():
     gaps = read("renderer-gaps.csv", "run section segment interval elapsed_ns")
     summary = read("renderer-results.csv",
@@ -78,6 +118,9 @@ def check():
             gaps = sum(row[3] for row in reports)
             lost = sum(row[4] for row in reports)
             print(f"{run} had {len(reports)} reports, {gaps} audio gaps, {lost} drops, dense fps {dense}")
+        stages = read("renderer-stages.csv",
+                      "run report_end_s segment interval before_upload_ns upload_ns submit_ns display_ns")
+        check_stages(stages, groups, seen)
     return actual
 
 
