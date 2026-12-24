@@ -6,6 +6,47 @@ The [games table](README.md#games) lists releases and playable development build
 
 ## 2026-12-24
 
+### What slows down the Endor fleet battle?
+
+In Rogue Squadron II, sending more triangle strips directly to the graphics driver yielded **29.10 fps** across the Endor flight at 416×312. The slowest five seconds averaged **20.91 fps**. Three heavy fleet reports came in at 22.2, 21.6 and 22.3 fps. Those sections still need about 12 milliseconds less work per frame to hold 30 fps.
+
+| Build | Seconds | Mean fps | Low 5 s | P95 ms | P99 ms | Max ms | Late at 30 fps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| reference | 206.12 | 28.39 | 20.87 | 48.85 | 91.34 | 209.52 | 2782 / 5852 |
+| larger_cache | 208.15 | 28.53 | 20.46 | 48.46 | 85.25 | 211.00 | 2881 / 5939 |
+| worker | 205.19 | 28.70 | 16.16 | 48.97 | 86.72 | 931.13 | 2652 / 5889 |
+| direct | 200.82 | 29.10 | 20.91 | 47.79 | 87.09 | 228.38 | 2754 / 5843 |
+| exchange | 192.06 | 28.02 | 21.05 | 47.92 | 87.39 | 222.02 | 3007 / 5381 |
+| pooled | 207.50 | 29.01 | 8.18 | 47.13 | 89.44 | 1991.55 | 2653 / 6020 |
+| partial | 198.22 | 26.99 | 18.62 | 50.73 | 82.69 | 818.76 | 3190 / 5351 |
+| distance | 197.82 | 27.79 | 20.11 | 49.23 | 86.14 | 218.38 | 2998 / 5498 |
+
+The reference flight also appears in the earlier resolution comparison. All flights used Knulli, audio and a cache of 774 pipelines. The first three used 458 stored graphics programs. The later runs used 460, including two encountered on the worker run.
+
+- **larger_cache** tracks up to 384 rows of data per upload instead of 256. **worker** prepares row updates on another CPU core.
+- **direct** uses the larger cache and sends matching triangle strips to the driver without expanding them. **exchange** also swaps the buffers used for row history.
+- **pooled** adds bounded reuse of geometry buffers to exchange. One gap lasted 1.99 seconds, with 1.83 seconds in graphics submission. We excluded a separate larger trial after the memory guard stopped it during startup.
+- **partial** uses direct submission and keeps the visible triangles of partially clipped strips and fans. **distance** also reduces detail in small projected groups of at least twelve vertices. This can change distant geometry.
+
+#### Fleet density and sound
+
+These [complete game reports](docs/renderer-load.csv) usually cover five seconds. They exclude partial reports at the ends of control segments. One worker report covers six seconds. The five-second lows above use the individual frame intervals so they can include slowdowns that cross report boundaries.
+
+| Build | Reports | Reports at 8,000+ draws per frame (fps) | Audio gaps | Dropped blocks |
+| --- | ---: | --- | ---: | ---: |
+| reference | 38 | 21.9, 21.4, 22.0 | 2 | 0 |
+| larger_cache | 36 | 21.8, 21.1 | 1 | 0 |
+| worker | 36 | 21.5, 20.9 | 3 | 0 |
+| direct | 37 | 22.2, 21.6, 22.3 | 3 | 0 |
+| exchange | 34 | 22.5, 21.7, 22.0 | 3 | 0 |
+| pooled | 39 | 21.8, 22.1 | 5 | 0 |
+| partial | 36 | 21.0, 20.5 | 3 | 0 |
+| distance | 34 | 21.6, 20.9 | 1 | 0 |
+
+We measured the time between returns from the main display call. A late interval exceeds 1/30 second. The five-second low uses each possible start and the first return at least five seconds later within the same control segment. P95 and P99 use nearest ranks. The results describe delivery to the display system. A camera would be needed to measure the panel directly.
+
+The [summary](docs/renderer-results.csv) and [individual frame intervals](docs/renderer-gaps.csv) come with a [Python verifier](docs/check_renderer.py). Run `python docs/check_renderer.py` from the repository root to reproduce the table without a game build. Each configuration has one run on one RG CubeXX. Enemy activity, loading and time under control vary between runs.
+
 ### Rogue Squadron II
 
 **Battle of Endor** is a heavier test than the Death Star Attack opening. We verified level 9, player control and the fleet battle on an RG CubeXX. Both flights used the same program, scripted controller inputs, reduced resolution and distant detail. The second flight reused the first flight's OpenGL program cache. No change to those graphics settings was needed.
