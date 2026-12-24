@@ -8,7 +8,7 @@ The [games table](README.md#games) lists releases and playable development build
 
 ### What slows down the Endor fleet battle?
 
-In Rogue Squadron II, sending more triangle strips directly to the graphics driver yielded **29.10 fps** across the Endor flight at 416×312. The slowest five seconds averaged **20.91 fps**. Three heavy fleet reports came in at 22.2, 21.6 and 22.3 fps. Those sections still need about 12 milliseconds less work per frame to hold 30 fps.
+In **Rogue Squadron II** at 416?312, a worker prepared texture updates while the graphics thread submitted draws. Two Endor flights with the same build averaged **30.31 and 29.86 fps**. The slowest five seconds averaged **22.07 and 20.39 fps**. The busiest fleet sections still fall below 30 fps.
 
 | Build | Seconds | Mean fps | Low 5 s | P95 ms | P99 ms | Max ms | Late at 30 fps |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -30,6 +30,9 @@ In Rogue Squadron II, sending more triangle strips directly to the graphics driv
 | texture | 208.10 | 27.02 | 17.56 | 80.85 | 98.94 | 331.26 | 2939 / 5623 |
 | player | 200.96 | 29.47 | 20.56 | 47.35 | 56.80 | 237.33 | 2827 / 5923 |
 | short | 204.01 | 28.80 | 21.31 | 47.41 | 66.60 | 238.85 | 3137 / 5875 |
+| parallel | 204.99 | 30.31 | 22.07 | 46.98 | 60.14 | 209.52 | 2706 / 6213 |
+| repeat | 204.91 | 29.86 | 20.39 | 47.69 | 58.69 | 208.29 | 2597 / 6119 |
+| third | 206.53 | 30.33 | 20.65 | 47.18 | 52.58 | 211.55 | 2568 / 6264 |
 
 The reference flight also appears in the earlier resolution comparison. All flights used Knulli, audio and a cache of 774 pipelines. The first three used 458 stored graphics programs. The later runs used 460, including two encountered on the worker run.
 
@@ -46,6 +49,13 @@ The reference flight also appears in the earlier resolution comparison. All flig
 - **texture** sends selected integer textures directly through the graphics context to avoid one copy. This run averaged 27.02 fps and recorded 31 audio gaps and nine dropped blocks.
 - **player** repeats **bounds** with 466 cached programs. The player build averaged 29.47 fps over 200.96 seconds of flight. Its slowest five seconds averaged 20.56 fps. Three dense fleet reports ranged from 22.6 to 23.7 fps.
 - **short** also supplies index ranges for small triangle draws. The five-second low rose to 21.31 fps, while the mean fell to 28.80 fps. Each row covers one flight, so small differences need a repeat test.
+- **parallel** uses the same visibility tests, draw calls and 466 cached programs as **player**. A worker compares the vertex and attribute textures while the render thread submits work. It only uploads changed rows and keeps the frame data until both tasks finish.
+- **repeat** uses the same executable and settings. The two flights averaged 30.31 and 29.86 fps. The slowest five seconds averaged 22.07 and 20.39 fps. The busiest fleet reports still fell below 30 fps.
+- **third** rotates three graphics buffers with the same worker. The mean reached 30.33 fps. The two busiest reports averaged 21.8 and 22.1 fps. The third buffer did not improve the fleet battle in this test.
+
+In reports with at least 8,000 game draws per frame, the worker reduced average upload time from 6.10 ms in **player** to 5.07 and 5.02 ms. The gap between finishing the previous frame and reaching the end of recording the next frame grew from 11.73 ms to 12.55 and 14.16 ms. The full frame intervals averaged 43.35, 43.65 and 44.44 ms respectively. We excluded the first and last quarter second of each five-second report to align the clocks. These samples cover 308, 203 and 200 frame intervals. A third buffer gave 45.73 ms across 194 intervals using the same rule.
+
+The game thread also needs attention. In one scheduler sample per flight with at least 99% of its duration inside the busy fleet reports, the game thread used 34.41 and 34.19 ms of CPU time per frame in **parallel** and **repeat**. The render thread used 29.62 and 28.76 ms. Those threads run concurrently, so their times overlap. The 30 fps budget is 33.33 ms.
 
 #### Fleet density and sound
 
@@ -71,6 +81,9 @@ These [complete game reports](docs/renderer-load.csv) usually cover five seconds
 | texture | 38 | 22.6, 22.5 | 31 | 9 |
 | player | 34 | 23.7, 22.6, 22.8 | 3 | 0 |
 | short | 37 | 23.5, 22.5 | 4 | 1 |
+| parallel | 36 | 23.3, 22.4 | 2 | 0 |
+| repeat | 35 | 22.7, 22.3 | 2 | 0 |
+| third | 35 | 21.8, 22.1 | 1 | 0 |
 
 We measured the time between returns from the main display call. A late interval exceeds 1/30 second. The five-second low uses each possible start and the first return at least five seconds later within the same control segment. P95 and P99 use nearest ranks. The results describe delivery to the display system. A camera would be needed to measure the panel directly.
 
