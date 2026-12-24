@@ -86,6 +86,41 @@ def check_stages(rows, groups, reports):
     return totals
 
 
+def check_lows(rows, groups):
+    """Recover each player's worst rolling window, then account for every interval in it."""
+    remaining = iter(rows)
+    for run in ("player", "player468"):
+        spans = groups[run, "flight"]
+        windows = []
+        for seg, times in enumerate(spans, 1):
+            for i, start in enumerate(times):
+                j = bisect_left(times, start + 5_000_000_000)
+                if j < len(times):
+                    windows.append(((j - i) * 1e9 / (times[j] - start), seg, i, j))
+        if not windows:
+            raise ValueError(f"No five-second window for {run}")
+        _, seg, first, last = min(windows)
+        stamps = spans[seg - 1]
+        sums = [0] * 6
+        late = 0
+        for index in range(first + 1, last + 1):
+            row = next(remaining, None)
+            if row is None or len(row) != 9 or row[:3] != [run, str(seg), str(index)]:
+                raise ValueError(f"Missing or misordered frame in the {run} low")
+            parts = list(map(int, row[3:]))
+            gap = stamps[index] - stamps[index - 1]
+            if min(parts) < 0 or sum(parts) != gap:
+                raise ValueError(f"Stage durations disagree with {run} interval {index}")
+            late += gap * 30 > 1_000_000_000
+            sums = [total + ns for total, ns in zip(sums, parts)]
+        n = last - first
+        means = " ".join(f"{v / n / 1e6:.2f}" for v in [*sums, sum(sums)])
+        print(f"{run} low segment {seg} intervals {first + 1}-{last}, {late}/{n} late, "
+              f"mean ms tail, recording gap, dispatch, upload, submit, display, total {means}")
+    if next(remaining, None) is not None:
+        raise ValueError("Extra frames outside the two player lows")
+
+
 def check():
     gaps = read("renderer-gaps.csv", "run section segment interval elapsed_ns")
     summary = read("renderer-results.csv",
@@ -121,6 +156,10 @@ def check():
         stages = read("renderer-stages.csv",
                       "run report_end_s segment interval before_upload_ns upload_ns submit_ns display_ns")
         check_stages(stages, groups, seen)
+        if ("player468", "flight") in groups:
+            lows = read("renderer-lows.csv",
+                        "run segment interval tail_ns record_ns dispatch_ns upload_ns submit_ns display_ns")
+            check_lows(lows, groups)
     return actual
 
 

@@ -89,6 +89,19 @@ The two runs of **parallel** missed the deadline on 398 of 403 busy frames. Both
 
 Run `python docs/check_renderer.py` to match each row to the recorded frame, sum its four durations and check that each busy report has data.
 
+#### How much time does each stage take in the slowest five seconds?
+
+The two flights with the same player missed the 33.33 ms deadline on **every frame** in their slowest five seconds. With 468 programs cached, the gap before the game reached the end of recording the next frame averaged **19.68 ms**. The submission callback averaged **18.71 ms**. Those two parts alone total **38.39 ms**. This makes both the game thread and graphics submission worth profiling further.
+
+| Player cache | Segment | Intervals | Late | Previous tail | Recording gap | Dispatch | Upload | Submit | Display | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 466 programs | 3 | 123–225 | 103/103 | 0.07 | 18.45 | 1.07 | 4.15 | 21.92 | 2.98 | 48.64 |
+| 468 programs | 3 | 1–109 | 109/109 | 0.08 | 19.68 | 0.96 | 3.50 | 18.71 | 3.14 | 46.06 |
+
+Each row gives mean milliseconds per frame. The previous tail runs from the last display return to the end of that frame's presentation loop. The recording gap runs from there until the game calls `end_recording()`, or zero if the game reached it earlier. Dispatch covers the remaining time before upload begins. The last three columns of work use the same boundaries as the fleet table above. These elapsed times include waiting. The recording gap cannot tell us how much CPU time the game thread used.
+
+The [individual frame timings](docs/renderer-lows.csv) cover the lowest rolling window of each flight, which can fall outside the busiest fleet reports. Run `python docs/check_renderer.py` to find those windows independently in the full interval series, check all 212 frames and sum the six durations. The two samples cover different parts of the flight, so they cannot establish a speedup from the extra shaders.
+
 #### Fleet density and sound
 
 These [complete game reports](docs/renderer-load.csv) usually cover five seconds. They exclude partial reports at the ends of control segments. One worker report covers six seconds. The five-second lows above use the individual frame intervals so they can include slowdowns that cross report boundaries.
