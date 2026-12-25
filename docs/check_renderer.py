@@ -126,7 +126,7 @@ def check_threads(groups):
     rows = iter(read("endor-threads.csv",
                      "run segment interval draws game_wall_ns game_cpu_ns draw_cpu_ns "
                      "gx_wait_ns fifo_wait_ns submit_wall_ns submit_cpu_ns"))
-    for run in ("timed", "combined", "planes", "queue"):
+    for run in ("timed", "combined", "planes", "queue", "scan", "registers"):
         samples = {}
         lows = []
         for segment, stamps in enumerate(groups[run, "flight"], 1):
@@ -154,6 +154,10 @@ def check_threads(groups):
                 raise ValueError(f"Empty {label} sample in {run}")
             n = len(group)
             over = sum(x[0] * 30 > 1_000_000_000 for x in group)
+            if label == "fleet":
+                game = sum(row[3] * 30 > 1_000_000_000 for row in group)
+                draw = sum(row[4] * 30 > 1_000_000_000 for row in group)
+                print(f"{run} over 1/30 second of game CPU {game}/{n}, drawing alone {draw}/{n}")
             means = [sum(col) / n for col in zip(*group)]
             times = " ".join(f"{v / 1e6:.2f}" for v in means[2:])
             print(f"{run} {label} {over}/{n} late, {means[1]:.1f} draws, "

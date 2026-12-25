@@ -6,6 +6,27 @@ The [games table](README.md#games) lists releases and playable development build
 
 ## 2026-12-24
 
+### Does reading graphics commands in groups help Rogue Leader?
+
+Two Endor flights tested separate changes to the [timed control](#how-much-cpu-time-does-rogue-squadron-ii-use-at-endor). All three used 416×312, 468 cached programs, the same controls and the same graphics settings. The first three measurements cover the full flight under control. The last five cover frames with at least 8,000 game draws. Late frames exceeded 1/30 second.
+
+| Trial | Mean fps | Low 5 s | Late / total | Fleet late / total | Interval ms | Game CPU ms | FIFO wait ms | Submit ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| scan | 28.56 | 21.23 | 3,040 / 5,721 | 238 / 239 | 45.04 | 34.26 | 7.63 | 21.42 |
+| registers | 29.31 | 20.56 | 2,859 / 5,792 | 320 / 321 | 45.86 | 35.60 | 7.04 | 21.85 |
+
+**scan** grouped 35,651,585 five-byte commands into 6,449,998 runs on the game thread. Of those runs, 5,286,105 contained more than one command. It stops at incomplete data, a different command size, a copy or a synchronization marker. Host and emulated ARM64 checks agreed with the scalar reader for 820,897 inputs each.
+
+**registers** ran separately on the graphics worker. It forwarded 32,505,858 register writes in 5,777,092 runs, including 1,086,374 single writes. It preserved write order and updated the register mask and texture state for every write. Special commands took the existing path. Host and emulated ARM64 checks each matched 786,432 state transitions.
+
+Command totals include loading and stop at the last complete sample. Across the two flights, **558 of 560 fleet frames missed the 30 fps deadline**. The game thread alone used more than 33.33 ms of CPU in 406 fleet frames. The drawing part alone exceeded that threshold in 304. These counts overlap. The game still waits for queued work before reusing memory. Run `python docs/check_renderer.py` to verify the [frame times](docs/renderer-gaps.csv) and [thread measurements](docs/endor-threads.csv).
+
+#### How long do the frame drops last?
+
+The longest continuous stretch of late frames lasted **19.916 s (456 frames)** in `scan` and **17.078 s (373 frames)** in `registers`. On the unchanged `player468` it lasted 16.551 s (390 frames). These stretches include every frame between the first and last missed deadline in a row. A single on-time frame or a break in player control ends the stretch.
+
+Run `python docs/check_pacing.py player468 scan registers` to find the longest late and on-time stretches in each flight. The [checker](docs/check_pacing.py) uses integer nanoseconds for the deadline. It accepts `--fps 60` for the higher target. For Halo 2, download the [Cairo frame data](https://github.com/kirklandsig/halo-2-anbernic-h700/blob/main/docs/renderer-gaps.csv) as `cairo-gaps.csv` and run `python docs/check_pacing.py --csv cairo-gaps.csv selector rgba overlap_idle overlap_idle_repeat`. Run `python docs/test_pacing.py` to verify the boundary cases and published totals.
+
 ### How much CPU time does Rogue Squadron II use at Endor?
 
 We timed four more flights at 416×312 on the same CubeXX. Each started with 468 cached graphics programs and the same controller inputs. **All four still dip below 30 fps.** Mean fps, the five-second low and the late count cover the full flight under player control. The fleet columns cover individual frames with at least 8,000 game draw calls.
