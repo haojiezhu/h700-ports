@@ -8,21 +8,32 @@ The [games table](README.md#games) lists releases and playable development build
 
 ### How much CPU time does Rogue Squadron II use at Endor?
 
-We timed three more flights at 416×312 on the same CubeXX. Each started with 468 cached graphics programs and the same controller inputs. **All three still dip below 30 fps.** Mean fps, the five-second low and the late count cover the full flight under player control. The fleet columns cover individual frames with at least 8,000 game draw calls.
+We timed four more flights at 416×312 on the same CubeXX. Each started with 468 cached graphics programs and the same controller inputs. **All four still dip below 30 fps.** Mean fps, the five-second low and the late count cover the full flight under player control. The fleet columns cover individual frames with at least 8,000 game draw calls.
 
 | Trial | Mean fps | Low 5 s | Late / total | Fleet frames | Interval ms | Game CPU ms | FIFO wait ms | Submit ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | timed | 29.49 | 21.24 | 2,883 / 5,924 | 294 | 45.01 | 34.63 | 7.20 | 21.25 |
 | combined | 28.83 | 21.08 | 3,107 / 5,866 | 313 | 45.51 | 34.66 | 7.72 | 21.46 |
 | planes | 29.93 | 21.39 | 2,659 / 6,113 | 264 | 45.72 | 35.07 | 7.68 | 20.50 |
+| queue | 29.34 | 21.54 | 2,820 / 5,771 | 250 | 44.68 | 34.06 | 7.33 | 21.26 |
 
 **timed** adds clocks to the current player. **combined** compiles 13 frequently sampled game modules together at a higher optimization level. **planes** starts from the timed build and defers perspective division while every vertex lies outside a common clipping plane. If the next group crosses the plane, it rechecks the whole draw. Across 28,573,696 checks through the last counter report, including menus, 6,980,732 avoided the extra work and 152,788 required a second pass. The visibility decisions and fallbacks matched the previous code on 2,036,000 synthetic inputs.
 
-The game thread alone used more than the 33.33 ms frame budget on average in the fleet sample. Of 871 fleet intervals across the three flights, 868 exceeded the budget. We kept the current player build.
+**queue** lets the game thread publish up to four graphics packets together. It publishes immediately after 512 bytes, before a wait for space and when the game needs the queue to drain. The last complete counter sample recorded 1,040,844 publications for 2,097,152 packets, including synchronization markers and time outside the flight. This cut updates to the shared queue position by 50.4%. The test preserved order across two million records in a small queue on the host and another 240,000 under emulated ARM64.
+
+The game thread alone used more than the 33.33 ms frame budget on average in the fleet sample. Of 1,121 fleet intervals across the four flights, 1,118 exceeded the budget. We kept the current player build.
 
 Game CPU measures the time the game thread ran between consecutive frame completions. FIFO wait measures elapsed time waiting for the graphics command queue. Submission runs on another thread. These numbers overlap and cannot be added. Flights can differ in draw count, shader compilation and timing, so small changes in one flight need another run.
 
 Run `python docs/check_renderer.py` to recalculate the table and the slowest five seconds from the [thread measurements](docs/endor-threads.csv) and [frame intervals](docs/renderer-gaps.csv). The earlier [fleet comparison](#what-slows-down-the-endor-fleet-battle) groups frames by the average draw count of a whole report.
+
+### Did seven more cached programs help Rogue Squadron II?
+
+The unchanged player started an Endor flight with **475 cached graphics programs**. It averaged **29.35 fps** in 205.29 seconds under control. The slowest five seconds averaged **15.27 fps**. The busiest complete reports, each with at least 8,000 game draws per frame, measured 22.5, 22.8 fps.
+
+The [frame intervals](docs/renderer-gaps.csv) and [load reports](docs/renderer-load.csv) label this test `player475`. It used the same settings, controls and executable as `player468`. Seven unique entries collected on this handheld increased the cache by 78,956 bytes. Late in the flight a new shader took 765.6 ms to compile. The adjacent graphics submission took 1,468.99 ms. These timings can overlap. The last printed counter reported one compile. The saved cache contained two additional programs. P95 was 46.84 ms, P99 was 60.00 ms and the longest interval was 1571.06 ms. 3,006 of 6,025 intervals exceeded 1/30 second.
+
+The earlier queue trial recorded an 845.9 ms shader compilation and a 1,039.61 ms frame interval. The cache can only cover programs the device has seen before. Battle load and flight paths vary between trials. The 30 fps floor is still open.
 
 ### What slows down the Endor fleet battle?
 

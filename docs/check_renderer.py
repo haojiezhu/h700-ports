@@ -126,7 +126,7 @@ def check_threads(groups):
     rows = iter(read("endor-threads.csv",
                      "run segment interval draws game_wall_ns game_cpu_ns draw_cpu_ns "
                      "gx_wait_ns fifo_wait_ns submit_wall_ns submit_cpu_ns"))
-    for run in ("timed", "combined", "planes"):
+    for run in ("timed", "combined", "planes", "queue"):
         samples = {}
         lows = []
         for segment, stamps in enumerate(groups[run, "flight"], 1):
